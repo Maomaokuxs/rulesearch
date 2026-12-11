@@ -116,7 +116,7 @@ fun ResultSheet(
         val cached = vm?.linkStatus?.get(result.url)
         status = when {
             isMagnet -> LinkStatus.Skipped
-            cached != null -> if (cached) LinkStatus.Reachable else LinkStatus.Unreachable
+            cached != null && cached != LinkStatus.Checking -> cached
             else -> checkLink(result.url)
         }
     }

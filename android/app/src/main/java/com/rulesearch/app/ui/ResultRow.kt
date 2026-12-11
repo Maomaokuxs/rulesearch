@@ -15,12 +15,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -28,6 +30,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.rulesearch.app.LinkStatus
 import com.rulesearch.app.SearchResultUi
 import com.rulesearch.app.panBrandOf
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -61,7 +64,7 @@ fun ResultMetaLine(r: SearchResultUi) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         val meta = r.size.ifEmpty { r.time }
         if (brand == null) {
-            // 磁力：保留来源站点名
+            // 磁力：保留来源站点名；磁力不参与链接检测，标注仅格式校验
             Box(
                 modifier = Modifier.size(8.dp).clip(CircleShape)
                     .background(MiuixTheme.colorScheme.secondary.copy(alpha = 0.45f)),
@@ -71,6 +74,7 @@ fun ResultMetaLine(r: SearchResultUi) {
             if (meta.isNotEmpty()) {
                 TextLine(" · $meta")
             }
+            TextLine(" · 仅格式校验")
         } else {
             // 网盘：[网盘徽章] [源名称] · 大小/时间
             val primary = MiuixTheme.colorScheme.primary
@@ -107,24 +111,29 @@ private fun TextLine(s: String) {
     )
 }
 
-/** 极简结果行：标题（关键词高亮）+ 元信息行；右侧按状态显示 有效/失效 或多选勾选圈。 */
+/** 极简结果行：标题（关键词高亮）+ 元信息行；右侧按检测状态显示 转圈/有效/失效/未测出 或多选勾选圈。 */
 @Composable
 fun ResultRow(
     r: SearchResultUi,
     keyword: String,
+    modifier: Modifier = Modifier,
     selectionMode: Boolean = false,
     selected: Boolean = false,
-    /** null=未检测，true=可访问，false=疑似失效 */
-    linkOk: Boolean? = null,
+    /** 链接检测状态：null=未检测/磁力不参与 */
+    linkState: LinkStatus? = null,
     onClick: () -> Unit,
     onLongClick: () -> Unit = {},
 ) {
     val primary = MiuixTheme.colorScheme.primary
+    val secondary = MiuixTheme.colorScheme.secondary
+    // 已失效的卡整条变灰、标题变灰
+    val dimmed = linkState == LinkStatus.Unreachable
     Row(
-        modifier = Modifier.fillMaxWidth()
+        modifier = modifier.fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .background(cardBackground())
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .graphicsLayer { alpha = if (dimmed) 0.6f else 1f }
             .padding(horizontal = 16.dp, vertical = 16.dp),
         // 顶部对齐：标题 1 行/2 行时右侧指示器位置不动
         verticalAlignment = Alignment.Top,
@@ -139,27 +148,57 @@ fun ResultRow(
                     lineHeight = 23.8.sp,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
+                    color = if (dimmed) secondary else MiuixTheme.colorScheme.onSurface,
                 )
                 Box(modifier = Modifier.padding(top = 6.dp)) {
                     ResultMetaLine(r)
                 }
             }
-            // 右侧指示区定宽 48dp：三种状态（无/勾选圈/有效失效）标题列宽度一致
+            // 右侧指示区定宽 80dp：状态文字（有效/已失效/未测出）+ › 箭头，标题列宽度一致
             Box(
-                modifier = Modifier.width(48.dp).padding(top = 2.dp),
+                modifier = Modifier.width(80.dp).padding(top = 2.dp),
                 contentAlignment = Alignment.TopEnd,
             ) {
                 when {
                     selectionMode -> SelectCircle(selected = selected)
-                    else -> Row(verticalAlignment = Alignment.Top) {
-                        if (linkOk != null) {
-                            top.yukonga.miuix.kmp.basic.Text(
-                                text = if (linkOk) "有效" else "失效",
-                                fontSize = 12.sp,
-                                color = if (linkOk) COLOR_REACHABLE else MiuixTheme.colorScheme.error,
-                                maxLines = 1,
-                            )
-                            Spacer(Modifier.width(4.dp))
+                    else -> Row(verticalAlignment = Alignment.CenterVertically) {
+                        when (linkState) {
+                            LinkStatus.Checking -> {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(14.dp),
+                                    strokeWidth = 2.dp,
+                                    color = primary,
+                                )
+                                Spacer(Modifier.width(4.dp))
+                            }
+                            LinkStatus.Reachable -> {
+                                top.yukonga.miuix.kmp.basic.Text(
+                                    text = "✓ 有效",
+                                    fontSize = 12.sp,
+                                    color = COLOR_REACHABLE,
+                                    maxLines = 1,
+                                )
+                                Spacer(Modifier.width(4.dp))
+                            }
+                            LinkStatus.Unreachable -> {
+                                top.yukonga.miuix.kmp.basic.Text(
+                                    text = "✗ 已失效",
+                                    fontSize = 12.sp,
+                                    color = secondary,
+                                    maxLines = 1,
+                                )
+                                Spacer(Modifier.width(4.dp))
+                            }
+                            LinkStatus.Unknown -> {
+                                top.yukonga.miuix.kmp.basic.Text(
+                                    text = "未测出",
+                                    fontSize = 12.sp,
+                                    color = secondary,
+                                    maxLines = 1,
+                                )
+                                Spacer(Modifier.width(4.dp))
+                            }
+                            LinkStatus.Skipped, null -> {}
                         }
                         // 非多选模式的浅灰 › 箭头，与标题列顶部对齐
                         top.yukonga.miuix.kmp.basic.Text(

@@ -62,7 +62,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** 规则管理页（我的里的二级页面）：添加/检测/已添加列表，点行进详情。 */
 @Composable
-fun ManageTab(vm: SearchViewModel) {
+fun ManageTab(vm: SearchViewModel, onOpenStore: () -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var selectedRule by remember { mutableStateOf<RuleUi?>(null) }
@@ -132,6 +132,11 @@ fun ManageTab(vm: SearchViewModel) {
                         rp?.let { "检测中 ${it.first}/${it.second}…" } ?: "检测中…"
                     } else null,
                     onClick = { if (!vm.testingAllRules) vm.testAllRules() },
+                )
+                ManageDivider()
+                ManageMenuRow(
+                    title = "规则商店",
+                    onClick = onOpenStore,
                 )
                 ManageDivider()
                 ManageMenuRow(

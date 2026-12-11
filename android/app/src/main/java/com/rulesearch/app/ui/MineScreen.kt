@@ -60,11 +60,12 @@ fun MineTab(vm: SearchViewModel) {
     var page by remember { mutableStateOf<String?>(null) } // null=菜单
     var selectedLicense by remember { mutableStateOf<LicenseEntry?>(null) }
 
-    // 层级返回：详情 -> 许可列表 -> 关于 -> 我的菜单
+    // 层级返回：详情 -> 许可列表 -> 关于 -> 我的菜单；商店 -> 规则管理
     BackHandler(enabled = page != null || selectedLicense != null) {
         when {
             selectedLicense != null -> selectedLicense = null
             page == "license" -> page = "about"
+            page == "store" -> page = "rules"
             else -> page = null
         }
     }
@@ -84,7 +85,8 @@ fun MineTab(vm: SearchViewModel) {
     ) { p ->
         when (p) {
             "footprints" -> MineSubPage(onBack = { page = null }) { FootprintsTab(vm = vm) }
-            "rules" -> MineSubPage(onBack = { page = null }) { ManageTab(vm = vm) }
+            "rules" -> MineSubPage(onBack = { page = null }) { ManageTab(vm = vm, onOpenStore = { page = "store" }) }
+            "store" -> MineSubPage(onBack = { page = "rules" }) { RuleStoreScreen(vm = vm) }
             "blocklist" -> MineSubPage(onBack = { page = null }) { BlocklistPage(vm = vm) }
             "appearance" -> MineSubPage(onBack = { page = null }) { AppearancePage(vm = vm) }
             "about" -> MineSubPage(onBack = { page = null }) { AboutPage(vm = vm, onLicense = { page = "license" }) }
