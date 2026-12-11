@@ -54,6 +54,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.runtime.LaunchedEffect
@@ -211,9 +212,14 @@ internal fun ResultsView(
                                     ResultRow(
                                         r = r,
                                         keyword = keyword,
+                                        modifier = Modifier.animateItem(
+                                            placementSpec = tween(220, easing = FastOutSlowInEasing),
+                                            fadeInSpec = tween(180, easing = FastOutSlowInEasing),
+                                            fadeOutSpec = tween(150),
+                                        ),
                                         selectionMode = vm.selectionMode,
                                         selected = r.url in vm.selectedUrls,
-                                        linkOk = vm.linkStatus[r.url],
+                                        linkState = vm.linkStatus[r.url],
                                         onClick = {
                                             if (vm.selectionMode) vm.toggleSelect(r.url)
                                             else onResultClick(r)

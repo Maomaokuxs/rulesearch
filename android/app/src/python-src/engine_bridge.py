@@ -5,6 +5,8 @@ rules/ 目录与本文件同级（构建时由 gradle syncPython 任务从仓库
 """
 import json
 import os
+import re
+import requests
 import sys
 import time
 
@@ -218,11 +220,10 @@ def get_rule_yaml(name):
 
 def _fetch_rule_yaml(url):
     """下载并校验一条规则，返回 (name, version, yaml_text)。"""
-    resp = new_session().get(url, timeout=15)
-    resp.raise_for_status()
-    data = yaml.safe_load(resp.text)
+    text = _http_get_text(url)
+    data = yaml.safe_load(text)
     rule = validate(data, "<update>")
-    return rule.name, str(data.get("version") or ""), resp.text
+    return rule.name, str(data.get("version") or ""), text
 
 
 def check_updates():
@@ -233,12 +234,7 @@ def check_updates():
     清单里没有、本地有的不动。清单拉不到时回落到旧的逐条 update_url 检查。
     """
     try:
-        resp = new_session().get(_MANIFEST_URL, timeout=15)
-        resp.raise_for_status()
-        manifest = json.loads(resp.text)
-        entries = manifest.get("rules") or []
-        if not isinstance(entries, list):
-            raise ValueError("manifest 格式不对：rules 不是列表")
+        entries = _fetch_manifest()
     except Exception:  # noqa: BLE001 —— 清单拉不到时回落旧逻辑
         return _check_updates_legacy()
     out = []
@@ -327,6 +323,173 @@ def _check_updates_legacy():
             {"name": "部分规则", "error": f"{failed} 条暂时查不到更新，可稍后再试"}
         )
     return json.dumps(out, ensure_ascii=False)
+
+
+# Mirror for raw.githubusercontent.com, used when the primary host is unreachable.
+_RAW_BASE = "https://raw.githubusercontent.com/Maomaokuxs/rulesearch/master/"
+_JSDELIVR_BASE = "https://cdn.jsdelivr.net/gh/Maomaokuxs/rulesearch@master/"
+
+
+def _mirror_url(url):
+    """Map a raw.githubusercontent.com URL to its jsdelivr mirror; None otherwise."""
+    if url.startswith(_RAW_BASE):
+        return _JSDELIVR_BASE + url[len(_RAW_BASE):]
+    return None
+
+
+def _http_get_text(url, timeout=15):
+    """GET text; on failure retry via the jsdelivr mirror for raw.githubusercontent URLs."""
+    try:
+        resp = new_session().get(url, timeout=timeout)
+        resp.raise_for_status()
+        return resp.text
+    except Exception:
+        mirror = _mirror_url(url)
+        if mirror is None:
+            raise
+        resp = new_session().get(mirror, timeout=timeout)
+        resp.raise_for_status()
+        return resp.text
+
+
+def _fetch_manifest():
+    """拉规则清单，返回 entries 列表；拉不到抛异常。"""
+    manifest = json.loads(_http_get_text(_MANIFEST_URL))
+    entries = manifest.get("rules") or []
+    if not isinstance(entries, list):
+        raise ValueError("manifest 格式不对：rules 不是列表")
+    return entries
+
+
+def fetch_store():
+    """规则商店：拉清单并与本地比 version，返回每条的安装状态。
+
+    status: installed=已装且最新 / update=有新版 / new=清单有、本地没有。
+    清单拉不到时返回 [{"error": ...}]，Kotlin 层弹 Toast。
+    """
+    try:
+        entries = _fetch_manifest()
+    except requests.exceptions.RequestException:
+        return json.dumps(
+            [{"error": "网络连接失败，请检查网络或 Clash 代理后重试"}],
+            ensure_ascii=False,
+        )
+    except Exception:  # noqa: BLE001
+        return json.dumps([{"error": "清单拉取失败，请稍后再试"}], ensure_ascii=False)
+    local = {r.name: r for r in _rules()}
+    out = []
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        name = entry.get("name") or ""
+        url = entry.get("update_url") or ""
+        if not name or not url:
+            continue
+        ver = str(entry.get("version") or "")
+        item = {
+            "name": name,
+            "type": entry.get("type") or "pan",
+            "version": ver,
+            "file": entry.get("file") or os.path.basename(url),
+            "update_url": url,
+        }
+        if name in local:
+            local_ver = _rule_meta(local[name])["version"]
+            item["local_version"] = local_ver
+            item["status"] = "update" if (ver and ver != local_ver) else "installed"
+        else:
+            item["local_version"] = ""
+            item["status"] = "new"
+        out.append(item)
+    return json.dumps(out, ensure_ascii=False)
+
+
+_HOOKS_URL_BASE = (
+    "https://raw.githubusercontent.com/Maomaokuxs/rulesearch/master/hooks/"
+)
+_MODULE_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+
+def _download_hook_if_missing(yaml_text):
+    """yaml 声明了 hook 且本地 hooks 目录没有对应模块时，一并下载。
+
+    已打包进 APK 的钩子不重复下载；下载的 py 先编译校验再写入。
+    """
+    try:
+        data = yaml.safe_load(yaml_text) or {}
+    except Exception:  # noqa: BLE001
+        return
+    hook = data.get("hook") or ""
+    if ":" not in hook:
+        return
+    module = hook.split(":", 1)[0].strip()
+    if not _MODULE_RE.match(module):
+        return
+    hooks_dir = os.path.join(_HERE, "hooks")
+    hook_path = os.path.join(hooks_dir, module + ".py")
+    if os.path.exists(hook_path):
+        return
+    text = _http_get_text(_HOOKS_URL_BASE + module + ".py")
+    compile(text, module + ".py", "exec")
+    os.makedirs(hooks_dir, exist_ok=True)
+    with open(hook_path, "w", encoding="utf-8") as f:
+        f.write(text)
+
+
+def _install_one(entry):
+    """按清单条目下载并安装一条规则，返回 (ok, error)。"""
+    name = entry.get("name") or ""
+    url = entry.get("update_url") or ""
+    filename = entry.get("file") or os.path.basename(url)
+    if not name or not url:
+        return False, "没有下载地址"
+    try:
+        remote_name, _new_ver, new_yaml = _fetch_rule_yaml(url)
+        if remote_name != name:
+            return False, "规则名不匹配"
+        _download_hook_if_missing(new_yaml)
+        if not apply_rule_update(name, new_yaml, filename):
+            return False, "写入失败"
+        return True, ""
+    except Exception as e:  # noqa: BLE001
+        return False, str(e)
+
+
+def install_store_rules(names_json):
+    """规则商店批量安装：清单只拉一次，返回 {"installed": [...], "failed": {name: error}}。"""
+    try:
+        names = json.loads(names_json)
+    except Exception:  # noqa: BLE001
+        names = []
+    if not isinstance(names, list):
+        names = []
+    try:
+        entries = _fetch_manifest()
+    except Exception:  # noqa: BLE001
+        return json.dumps(
+            {"installed": [], "failed": {n: "清单拉取失败" for n in names}},
+            ensure_ascii=False,
+        )
+    by_name = {
+        e.get("name"): e
+        for e in entries
+        if isinstance(e, dict) and e.get("name")
+    }
+    installed = []
+    failed = {}
+    for name in names:
+        entry = by_name.get(name)
+        if entry is None:
+            failed[name] = "清单里没有这条规则"
+            continue
+        ok, err = _install_one(entry)
+        if ok:
+            installed.append(name)
+        else:
+            failed[name] = err
+    return json.dumps(
+        {"installed": installed, "failed": failed}, ensure_ascii=False
+    )
 
 
 def delete_user_rule(name):
