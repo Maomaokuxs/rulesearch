@@ -1,4 +1,4 @@
-package dev.rulesearch.app
+package com.rulesearch.app
 
 import android.app.Application
 import android.content.Context
@@ -34,31 +34,79 @@ sealed interface LinkStatus {
     data object Checking : LinkStatus
     data object Reachable : LinkStatus
     data object Unreachable : LinkStatus
+    /** 网络异常/超时/被限流：测不出来，不算失效 */
+    data object Unknown : LinkStatus
     /** 磁力等非 http(s) 链接：不检测 */
     data object Skipped : LinkStatus
 }
 
-/** HEAD 优先、失败降级 GET，只取响应头不下载正文。 */
+/** 失效页正文特征：出现这些词，基本就是分享已死（百度死链是 JS 壳，正文里没有，全靠落地 URL 判）。 */
+private val DEAD_BODY_MARKERS = listOf(
+    "链接不存在", "链接已失效", "链接失效", "分享已失效", "分享链接已失效",
+    "已被删除", "已经被删除", "文件已被删除", "分享已取消", "已取消分享",
+    "链接已过期", "分享已过期", "链接过期", "内容不存在", "文件不存在",
+    "页面不存在", "链接错误", "分享的文件已经被删除", "分享内容可能因为涉及侵权",
+    "该分享已删除", "资源不存在", "文件取消分享",
+    "has been deleted", "link has expired", "file not found", "page not found",
+)
+
+/** 失效页落地 URL 特征：百度死链会 302 到 /wap/error。 */
+private val DEAD_URL_MARKERS = listOf("/wap/error", "errortype=", "/share/error", "error.html")
+
+/**
+ * 链接有效性检测：GET 正文 + 状态码 + 落地 URL 三重判断。
+ * 200 且正文无失效标记 -> Reachable；404/410、落地到错误页、正文含失效标记 -> Unreachable；
+ * 网络异常/超时/403/429/5xx -> Unknown（测不出来，不算失效）。
+ * 只读正文前 128KB，不下载整个文件。
+ */
 suspend fun checkLink(url: String): LinkStatus = withContext(Dispatchers.IO) {
-    fun probe(method: String): Int? = try {
-        val conn = URL(url).openConnection() as HttpURLConnection
-        conn.requestMethod = method
-        conn.connectTimeout = 8000
-        conn.readTimeout = 8000
-        conn.instanceFollowRedirects = true
-        conn.setRequestProperty(
-            "User-Agent",
-            "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36",
-        )
-        conn.setRequestProperty("Range", "bytes=0-0")
-        val code = conn.responseCode
-        conn.disconnect()
-        code
+    val conn = try {
+        (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 8000
+            readTimeout = 8000
+            instanceFollowRedirects = true
+            setRequestProperty(
+                "User-Agent",
+                "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36",
+            )
+        }
     } catch (e: Exception) {
-        null
+        return@withContext LinkStatus.Unknown
     }
-    val code = probe("HEAD") ?: probe("GET")
-    if (code != null && code in 200..399) LinkStatus.Reachable else LinkStatus.Unreachable
+    try {
+        val code = conn.responseCode
+        if (code == 404 || code == 410) return@withContext LinkStatus.Unreachable
+        if (code == 403 || code == 429 || code >= 500) return@withContext LinkStatus.Unknown
+        if (code !in 200..399) return@withContext LinkStatus.Unknown
+        val finalUrl = conn.url.toString()
+        if (DEAD_URL_MARKERS.any { finalUrl.contains(it) }) return@withContext LinkStatus.Unreachable
+        val body = try {
+            conn.inputStream.bufferedReader(Charsets.UTF_8).use { r ->
+                val sb = StringBuilder()
+                val buf = CharArray(8192)
+                var total = 0
+                while (total < 128 * 1024) {
+                    val n = r.read(buf)
+                    if (n < 0) break
+                    sb.append(buf, 0, n)
+                    total += n
+                }
+                sb.toString()
+            }
+        } catch (e: Exception) {
+            ""
+        }
+        if (body.isNotEmpty() && DEAD_BODY_MARKERS.any { body.contains(it, ignoreCase = true) }) {
+            LinkStatus.Unreachable
+        } else {
+            LinkStatus.Reachable
+        }
+    } catch (e: Exception) {
+        LinkStatus.Unknown
+    } finally {
+        conn.disconnect()
+    }
 }
 
 data class SearchResultUi(
@@ -113,13 +161,15 @@ data class RuleHealth(
     val error: String? = null,
 )
 
-/** 规则更新信息。 */
+/** 规则更新信息。isNew = 清单里有、本地没有的新规则。 */
 data class RuleUpdate(
     val name: String,
     val currentVersion: String = "",
     val newVersion: String = "",
     val newYaml: String = "",
     val error: String? = null,
+    val isNew: Boolean = false,
+    val file: String = "",
 )
 
 /** 规则导入结果。 */
@@ -127,6 +177,16 @@ data class ImportResult(
     val ok: Boolean,
     val name: String = "",
     val error: String = "",
+)
+
+/** 规则商店里的一条规则。status: installed=已装且最新 / new=未安装 / update=有新版。 */
+data class StoreRule(
+    val name: String,
+    val type: String, // pan | magnet
+    val version: String = "",
+    val localVersion: String = "",
+    val file: String = "",
+    val status: String = "",
 )
 
 /** 网盘品牌定义：key、显示名、域名子串 */
@@ -171,6 +231,22 @@ enum class SortMode(val label: String) {
     SOURCE("来源"),
 }
 
+/** 文件大小筛选。 */
+enum class SizeFilter(val label: String) {
+    ALL("全部"),
+    SMALL("< 1GB"),
+    MEDIUM("1-5GB"),
+    LARGE("> 5GB"),
+}
+
+/** 更新时间筛选。 */
+enum class TimeFilter(val label: String) {
+    ALL("全部"),
+    TODAY("今天"),
+    LAST_3_DAYS("近 3 天"),
+    LAST_7_DAYS("近 7 天"),
+}
+
 /** 把 "1.2GB"/"500 MB"/"800KB" 转成字节数，解析不出返回 null。 */
 fun parseSizeBytes(s: String): Long? {
     val t = s.trim().uppercase(Locale.ROOT).replace(" ", "")
@@ -205,6 +281,47 @@ fun parseTimeMs(s: String): Long? {
 }
 
 /** 薄 ViewModel：调 Python 引擎 + 解析 JSON + 本地状态持久化。 */
+/** 检查更新状态 */
+sealed interface UpdateState {
+    data object Idle : UpdateState
+    data object Checking : UpdateState
+    data object UpToDate : UpdateState
+    data class Available(val latest: String, val url: String, val notes: String) : UpdateState
+    data object Error : UpdateState
+}
+
+/** 比较版本号：返回 >0 表示 latest 更新，0 表示相等，<0 表示 current 更新 */
+fun compareVersions(current: String, latest: String): Int {
+    val cur = current.trimStart('v').split(".").map { it.toIntOrNull() ?: 0 }
+    val lat = latest.trimStart('v').split(".").map { it.toIntOrNull() ?: 0 }
+    val n = maxOf(cur.size, lat.size)
+    for (i in 0 until n) {
+        val c = cur.getOrElse(i) { 0 }
+        val l = lat.getOrElse(i) { 0 }
+        if (l != c) return l - c
+    }
+    return 0
+}
+
+/** 关联性打分：标题与关键词越相关分越高（只用于默认排序）。 */
+fun relevanceScore(title: String, keyword: String): Int {
+    val t = title.lowercase(Locale.ROOT)
+    val kw = keyword.trim().lowercase(Locale.ROOT)
+    if (kw.isEmpty()) return 0
+    var score = 0
+    if (t == kw) score += 200 // 标题就是关键词
+    if (t.contains(kw)) score += 100 // 含完整关键词
+    // 关键词带空格/分隔符时，标题常连写（如搜"哈利 波特"命中"哈利波特"）
+    val kwCompact = kw.replace(" ", "").replace(",", "").replace("\uFF0C", "").replace("\u3001", "")
+    if (kwCompact != kw && t.contains(kwCompact)) score += 100
+    val tokens = kw.split(" ", ",", "\uFF0C", "\u3001").filter { it.isNotEmpty() }
+    var matched = 0
+    for (tok in tokens) if (t.contains(tok)) matched++
+    score += matched * 10 // 命中词越多分越高
+    if (tokens.isNotEmpty() && t.startsWith(tokens[0])) score += 5
+    return score
+}
+
 class SearchViewModel(app: Application) : AndroidViewModel(app) {
     private val prefs = app.getSharedPreferences("rulesearch", Context.MODE_PRIVATE)
 
@@ -213,11 +330,16 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
     var loading by mutableStateOf(false)
     var error by mutableStateOf<String?>(null)
     private var searchJob: Job? = null
+    private var searchGen = 0
 
-    // 一键检测：url -> true(可访问)/false(疑似失效)，磁力不参与
-    var linkStatus by mutableStateOf<Map<String, Boolean>>(emptyMap())
+    // 链接检测：url -> 检测状态，磁力不参与；检测结果按链接缓存 30 分钟
+    var linkStatus by mutableStateOf<Map<String, LinkStatus>>(emptyMap())
     var checkingLinks by mutableStateOf(false)
     var checkProgress by mutableStateOf<Pair<Int, Int>?>(null) // (已测, 总数)
+    /** 链接检测结果缓存：url -> (状态, 测出时间)，30 分钟内不重复请求 */
+    private val linkCheckCache = mutableMapOf<String, Pair<LinkStatus, Long>>()
+    /** 检测任务代号：旧检测收尾时不再动 checkingLinks，避免覆盖新检测的状态 */
+    private var checkGen = 0
     /** 当前选中的 tab（按分组顺序：网盘在前，磁力在后） */
     var selectedTab by mutableIntStateOf(0)
         private set
@@ -240,12 +362,19 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         private set
     /** 排序方式 */
     var sortMode by mutableStateOf(SortMode.DEFAULT)
-    /** 只显示可访问的链接（筛选框选项，开启后自动检测） */
-    var onlyReachable by mutableStateOf(false)
+    /** 只显示可访问的链接（筛选框选项，开启后自动检测；持久化，重启仍保持） */
+    var onlyReachable by mutableStateOf(prefs.getBoolean("only_reachable", false))
+        private set
+    /** 外观模式（跟随系统/浅色/深色，持久化，重启仍保持） */
+    var themeMode by mutableStateOf(ThemeMode.fromKey(prefs.getString(KEY_THEME_MODE, null)))
         private set
     /** 被筛掉的网盘品牌（在筛选框里取消勾选的） */
     var hiddenPanBrands by mutableStateOf<Set<String>>(emptySet())
         private set
+    /** 文件大小筛选 */
+    var sizeFilter by mutableStateOf(SizeFilter.ALL)
+    /** 更新时间筛选 */
+    var timeFilter by mutableStateOf(TimeFilter.ALL)
     /** 收藏列表 */
     var favorites by mutableStateOf<List<FavoriteUi>>(emptyList())
         private set
@@ -261,12 +390,112 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
     private var allBlockedWords: List<String> = emptyList()
     /** 内置词表（Python 侧读取，用于界面过滤显示） */
     private var builtinWords: Set<String> = emptySet()
+
+    /** 内置词表（只读，供内容过滤页展示；不可删除）。 */
+    val builtinBlockedWords: List<String> get() = builtinWords.sorted()
     /** 本次搜索被过滤掉的条数 */
     var filteredCount by mutableIntStateOf(0)
         private set
     /** 累计过滤掉的条数（持久化，设置页内容过滤中展示） */
     var totalFiltered by mutableStateOf(0L)
         private set
+
+    /** 检查更新状态 */
+    var updateState by mutableStateOf<UpdateState>(UpdateState.Idle)
+        private set
+
+    /** Check GitHub latest release and compare with current version.
+     *  API first; on non-200 (e.g. 403 rate limit) fall back to the web page
+     *  /releases/latest and take the tag from the 302 Location header.
+     *  404 means no release yet -> treated as up to date. No token is used. */
+    fun checkForUpdate() {
+        if (updateState is UpdateState.Checking) return
+        updateState = UpdateState.Checking
+        viewModelScope.launch(Dispatchers.IO) {
+            val result = try {
+                fetchLatestRelease()
+            } catch (e: Exception) {
+                UpdateState.Error
+            }
+            withContext(Dispatchers.Main) { updateState = result }
+        }
+    }
+
+    /** API first, web fallback. Runs on IO dispatcher. */
+    private fun fetchLatestRelease(): UpdateState {
+        val current = currentVersionName()
+        // 1. GitHub API
+        try {
+            val conn = URL("https://api.github.com/repos/Maomaokuxs/rulesearch/releases/latest").openConnection() as HttpURLConnection
+            conn.requestMethod = "GET"
+            conn.connectTimeout = 10000
+            conn.readTimeout = 10000
+            conn.setRequestProperty("Accept", "application/vnd.github+json")
+            conn.setRequestProperty("User-Agent", "RuleSearch")
+            val code = conn.responseCode
+            if (code == 404) {
+                conn.disconnect()
+                return UpdateState.UpToDate
+            }
+            if (code == 200) {
+                val body = conn.inputStream.bufferedReader().readText()
+                conn.disconnect()
+                val json = JSONObject(body)
+                val tagName = json.optString("tag_name", "")
+                val htmlUrl = json.optString("html_url", "https://github.com/Maomaokuxs/rulesearch/releases")
+                val notes = json.optString("body", "")
+                if (tagName.isBlank()) return UpdateState.Error
+                return compareWithCurrent(current, tagName, htmlUrl, notes)
+            }
+            conn.disconnect()
+            // Non-200 non-404 (e.g. 403 rate limit): fall through to web fallback
+        } catch (e: Exception) {
+            // Network error: try the web fallback below
+        }
+        // 2. Web fallback: /releases/latest without following redirects,
+        // take the tag from the 302 Location header (e.g. .../releases/tag/v0.1.0)
+        return try {
+            val conn = URL("https://github.com/Maomaokuxs/rulesearch/releases/latest").openConnection() as HttpURLConnection
+            conn.instanceFollowRedirects = false
+            conn.requestMethod = "GET"
+            conn.connectTimeout = 10000
+            conn.readTimeout = 10000
+            conn.setRequestProperty("User-Agent", "RuleSearch")
+            val code = conn.responseCode
+            val location = conn.getHeaderField("Location") ?: ""
+            conn.disconnect()
+            if (code !in 300..399 || location.isBlank()) return UpdateState.Error
+            val tagName = location.substringAfterLast("/tag/", "").trim()
+            if (tagName.isBlank()) return UpdateState.Error
+            compareWithCurrent(current, tagName, location, "")
+        } catch (e: Exception) {
+            UpdateState.Error
+        }
+    }
+
+    private fun compareWithCurrent(current: String, tagName: String, htmlUrl: String, notes: String): UpdateState {
+        return if (compareVersions(current, tagName) > 0) {
+            UpdateState.Available(tagName, htmlUrl, notes)
+        } else {
+            UpdateState.UpToDate
+        }
+    }
+
+    private fun currentVersionName(): String {
+        return try {
+            val info = getApplication<Application>().packageManager.getPackageInfo(
+                getApplication<Application>().packageName, 0
+            )
+            @Suppress("DEPRECATION")
+            info.versionName ?: "0.0.0"
+        } catch (e: Exception) { "0.0.0" }
+    }
+
+
+    /** 重置更新状态（弹窗关闭后调用） */
+    fun resetUpdateState() {
+        updateState = UpdateState.Idle
+    }
     /** 多选模式 */
     var selectionMode by mutableStateOf(false)
     /** 多选选中的 url */
@@ -332,9 +561,9 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         searched = true
         selectionMode = false
         selectedUrls = emptySet()
-        onlyReachable = false
         hiddenPanBrands = emptySet()
         searchJob?.cancel()
+        val gen = ++searchGen
         searchJob = viewModelScope.launch {
             loading = true
             error = null
@@ -351,10 +580,16 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
                 selectedTab = 0 // 新搜索回到第一个 tab
                 linkStatus = emptyMap()
                 checkProgress = null
+                // 搜完结果先出，检测在后台异步跑，逐条出状态
+                checkAllLinks()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                // 用户主动取消，不显示错误
+                throw e
             } catch (e: Exception) {
                 error = e.message ?: e.toString()
             } finally {
-                loading = false
+                // 只有最新任务才清 loading，避免旧任务覆盖新搜索状态
+                if (searchGen == gen) loading = false
             }
         }
     }
@@ -416,41 +651,72 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         searched = false
         selectionMode = false
         selectedUrls = emptySet()
-        onlyReachable = false
         linkStatus = emptyMap()
         checkProgress = null
     }
 
-    /** 一键检测：并发测当页所有 http(s) 链接的可访问性，磁力跳过。 */
-    fun checkAllLinks() {
+    /**
+     * 检测当页所有 http(s) 链接的可访问性，磁力跳过。
+     * 逐条出结果（先转圈再变有效/失效/未测出）；30 分钟内的缓存直接复用不重复请求；
+     * force=true 时忽略缓存。新搜索开始后，旧检测的结果不再写入，
+     * 避免覆盖新搜索的状态。
+     */
+    fun checkAllLinks(force: Boolean = false) {
         val targets = results.filter { it.url.startsWith("http") }
         if (targets.isEmpty() || checkingLinks) return
         checkingLinks = true
-        linkStatus = emptyMap()
+        val myGen = ++checkGen
+        val searchAtStart = searchGen
+        val now = SystemClock.uptimeMillis()
+        val toProbe = mutableListOf<SearchResultUi>()
+        val seeded = mutableMapOf<String, LinkStatus>()
+        for (r in targets) {
+            val cached = linkCheckCache[r.url]
+            if (!force && cached != null && now - cached.second < LINK_CACHE_TTL_MS) {
+                seeded[r.url] = cached.first
+            } else {
+                seeded[r.url] = LinkStatus.Checking
+                toProbe.add(r)
+            }
+        }
+        linkStatus = seeded
+        checkProgress = if (toProbe.isEmpty()) null else 0 to targets.size
+        if (toProbe.isEmpty()) {
+            checkingLinks = false
+            checkProgress = null
+            return
+        }
         viewModelScope.launch {
-            val total = targets.size
+            val total = toProbe.size
             val done = AtomicInteger(0)
-            val out = ConcurrentHashMap<String, Boolean>()
             // 进度条节流：最多 300ms 更新一次，避免逐条触发重组卡顿
             val lastProg = AtomicLong(0)
             try {
                 withContext(Dispatchers.IO.limitedParallelism(8)) {
-                    targets.map { r ->
+                    toProbe.map { r ->
                         async {
-                            out[r.url] = checkLink(r.url) == LinkStatus.Reachable
+                            val st = checkLink(r.url)
+                            if (searchAtStart == searchGen) {
+                                linkCheckCache[r.url] = st to SystemClock.uptimeMillis()
+                                linkStatus = linkStatus + (r.url to st)
+                            }
                             val d = done.incrementAndGet()
-                            val now = SystemClock.uptimeMillis()
-                            if (d == total || now - lastProg.get() >= 300) {
-                                lastProg.set(now)
+                            val t = SystemClock.uptimeMillis()
+                            if (searchAtStart == searchGen &&
+                                (d == total || t - lastProg.get() >= 300)
+                            ) {
+                                lastProg.set(t)
                                 checkProgress = d to total
                             }
                         }
                     }.awaitAll()
                 }
-                linkStatus = HashMap(out)
             } finally {
-                checkProgress = null
-                checkingLinks = false
+                // 只在仍是最新检测任务时清状态，避免旧检测覆盖新检测
+                if (myGen == checkGen) {
+                    checkProgress = null
+                    checkingLinks = false
+                }
             }
         }
     }
@@ -804,7 +1070,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
             .toString()
     }
 
-    /** 检查带 update_url 的规则是否有新版。 */
+    /** 检查规则更新：先拉 rules/manifest.json，发现新规则与新版本。 */
     suspend fun checkRuleUpdates(): List<RuleUpdate> = withContext(Dispatchers.IO) {
         val arr = JSONArray(
             Python.getInstance()
@@ -820,19 +1086,67 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
                 newVersion = o.optString("new_version"),
                 newYaml = o.optString("new_yaml"),
                 error = if (o.isNull("error")) null else o.optString("error").ifEmpty { null },
+                isNew = o.optBoolean("is_new", false),
+                file = o.optString("file"),
             )
         }
     }
 
-    /** 写入新版规则并重载。 */
-    suspend fun applyRuleUpdate(name: String, newYaml: String): Boolean =
+    /** 写入新版规则并重载；新规则用 file 指明写入内置规则目录的文件名。 */
+    suspend fun applyRuleUpdate(name: String, newYaml: String, file: String = ""): Boolean =
         withContext(Dispatchers.IO) {
             val ok = Python.getInstance()
                 .getModule("engine_bridge")
-                .callAttr("apply_rule_update", name, newYaml)
+                .callAttr("apply_rule_update", name, newYaml, file)
                 .toString().toBoolean()
             if (ok) loadRules()
             ok
+        }
+
+    /** 规则商店：拉清单并与本地比 version。返回（列表，错误信息）；清单拉不到时错误非空。 */
+    suspend fun fetchStore(): Pair<List<StoreRule>, String?> = withContext(Dispatchers.IO) {
+        val arr = JSONArray(
+            Python.getInstance()
+                .getModule("engine_bridge")
+                .callAttr("fetch_store")
+                .toString(),
+        )
+        if (arr.length() > 0) {
+            val first = arr.getJSONObject(0)
+            if (!first.isNull("error")) {
+                return@withContext emptyList<StoreRule>() to first.optString("error")
+            }
+        }
+        val list = List(arr.length()) { i ->
+            val o = arr.getJSONObject(i)
+            StoreRule(
+                name = o.optString("name"),
+                type = o.optString("type", "pan"),
+                version = o.optString("version"),
+                localVersion = o.optString("local_version"),
+                file = o.optString("file"),
+                status = o.optString("status"),
+            )
+        }
+        list to null
+    }
+
+    /** 规则商店批量安装：返回（装成功的规则名，失败条数）。 */
+    suspend fun installStoreRules(names: List<String>): Pair<List<String>, Int> =
+        withContext(Dispatchers.IO) {
+            val o = JSONObject(
+                Python.getInstance()
+                    .getModule("engine_bridge")
+                    .callAttr("install_store_rules", JSONArray(names).toString())
+                    .toString(),
+            )
+            val installedArr = o.optJSONArray("installed")
+            val installed = List(installedArr?.length() ?: 0) { i ->
+                installedArr!!.getString(i)
+            }
+            val failed = o.optJSONObject("failed")?.length() ?: 0
+            if (installed.isNotEmpty()) loadRules()
+            installed to failed
         }
 
     private fun loadHistory(): List<String> {
@@ -869,9 +1183,17 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
     /** 筛选框"只显示可访问的链接"开关：开启时若还没检测过就自动跑一遍。 */
     fun setOnlyReachableFilter(v: Boolean) {
         onlyReachable = v
+        prefs.edit().putBoolean("only_reachable", v).apply()
         if (v && linkStatus.isEmpty() && !checkingLinks) {
             checkAllLinks()
         }
+    }
+
+    /** 切换外观模式：themeMode 是 State，读它的组合会重组，整 App 立即变色。 */
+    // 注意：不能叫 setThemeMode——属性 themeMode 的 JVM setter 就叫这个，会平台声明冲突。
+    fun setTheme(mode: ThemeMode) {
+        themeMode = mode
+        prefs.edit().putString(KEY_THEME_MODE, mode.key).apply()
     }
 
     /** 筛选框里切换网盘品牌的勾选 */
@@ -889,15 +1211,42 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
     /** 当前 tab 的结果（含可访问筛选、网盘品牌筛选和排序） */
     val currentTabResults: List<SearchResultUi> by derivedStateOf {
         val list = (groupedResults.getOrNull(selectedTab)?.second ?: emptyList())
-            // 只显示可访问：检测失败的隐藏，未检测的（磁力等）保留
-            .filter { !onlyReachable || linkStatus[it.url] != false }
+            // 只显示可访问：检测失效的隐藏，未检测/检测中/未测出/磁力保留
+            .filter { !onlyReachable || linkStatus[it.url] != LinkStatus.Unreachable }
             // 网盘品牌筛选：非网盘链接（磁力等）不受影响
             .filter { r ->
                 val brand = panBrandOf(r.url)
                 brand == null || brand !in hiddenPanBrands
             }
+            // 文件大小筛选：无大小信息的不过滤
+            .filter { r ->
+                val bytes = parseSizeBytes(r.size)
+                bytes == null || when (sizeFilter) {
+                    SizeFilter.ALL -> true
+                    SizeFilter.SMALL -> bytes < 1L * 1024 * 1024 * 1024
+                    SizeFilter.MEDIUM -> bytes in (1L * 1024 * 1024 * 1024)..(5L * 1024 * 1024 * 1024)
+                    SizeFilter.LARGE -> bytes > 5L * 1024 * 1024 * 1024
+                }
+            }
+            // 更新时间筛选：解析失败的不过滤
+            .filter { r ->
+                val ms = parseTimeMs(r.time)
+                ms == null || when (timeFilter) {
+                    TimeFilter.ALL -> true
+                    TimeFilter.TODAY -> {
+                        val fmt = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault())
+                        fmt.format(java.util.Date(ms)) == fmt.format(java.util.Date())
+                    }
+                    TimeFilter.LAST_3_DAYS -> System.currentTimeMillis() - ms <= 3L * 24 * 60 * 60 * 1000
+                    TimeFilter.LAST_7_DAYS -> System.currentTimeMillis() - ms <= 7L * 24 * 60 * 60 * 1000
+                }
+            }
         when (sortMode) {
-            SortMode.DEFAULT -> list
+            SortMode.DEFAULT -> {
+                val kw = keyword.trim()
+                if (kw.isEmpty()) list
+                else list.sortedByDescending { relevanceScore(it.title, kw) }
+            }
             SortMode.SIZE_DESC ->
                 list.sortedByDescending { parseSizeBytes(it.size) ?: Long.MIN_VALUE }
             SortMode.SIZE_ASC ->
@@ -914,5 +1263,8 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         private const val KEY_FAVORITES = "favorites"
         private const val KEY_FOOTPRINTS = "footprints"
         private const val KEY_TOTAL_FILTERED = "total_filtered"
+        private const val KEY_THEME_MODE = "theme_mode"
+        /** 链接检测结果缓存有效期：30 分钟 */
+        private const val LINK_CACHE_TTL_MS = 30L * 60 * 1000
     }
 }
