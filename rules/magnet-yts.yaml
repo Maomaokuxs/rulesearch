@@ -1,0 +1,19 @@
+name: "YTS"
+type: magnet
+enabled: true
+version: 1
+update_url: "https://raw.githubusercontent.com/Maomaokuxs/rulesearch/master/rules/magnet-yts.yaml"
+
+request:
+  url: "https://yts.pw/api/v2/list_movies.json?query_term={keyword}"
+  method: GET
+  timeout: 20
+
+# YTS 电影磁力站 JSON API：torrents 数组带 hash，需拼成 magnet 链接（见 hooks/yts.py）
+hook: "yts:parse"
+
+parse:
+  list: "body"
+  fields:
+    title: {attr: text}
+    url: {attr: text}

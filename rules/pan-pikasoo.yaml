@@ -1,0 +1,19 @@
+name: "皮卡搜索"
+type: pan
+enabled: true
+version: 1
+update_url: "https://raw.githubusercontent.com/Maomaokuxs/rulesearch/master/rules/pan-pikasoo.yaml"
+
+request:
+  url: "https://pikasoo.top/search/?q={keyword}"
+  method: GET
+  timeout: 20
+
+# 结果项里混有站内推广（非网盘链接），用钩子只保留网盘域名（见 hooks/pikasoo.py）
+hook: "pikasoo:parse"
+
+parse:
+  list: "body"
+  fields:
+    title: {attr: text}
+    url: {attr: text}
