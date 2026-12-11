@@ -1,0 +1,16 @@
+name: "Tokyo Toshokan"
+type: magnet
+enabled: true
+version: 1
+update_url: "https://raw.githubusercontent.com/Maomaokuxs/rulesearch/master/rules/magnet-tokyotosho.yaml"
+
+request:
+  url: "https://www.tokyo-tosho.net/search.php?terms={keyword}"
+  method: GET
+  timeout: 20
+
+parse:
+  list: "td.desc-top"
+  fields:
+    title: {select: 'a[href$=".torrent"]', attr: text}
+    url: {select: 'a[href^="magnet:"]', attr: href}
