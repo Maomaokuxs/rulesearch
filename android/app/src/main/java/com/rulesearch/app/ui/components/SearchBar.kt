@@ -101,8 +101,8 @@ internal fun SearchInput(
             val boxShape = RoundedCornerShape(percent = 50)
             Row(
                 modifier = Modifier.fillMaxWidth().height(boxH)
-                    .clip(boxShape)
-                    .background(MiuixTheme.colorScheme.secondaryContainer)
+                    // 全局玻璃适配：真采样毛玻璃/液态，压层保文字清晰；关时原实心
+                    .glassSurface(boxShape, MiuixTheme.colorScheme.secondaryContainer)
                     .border(
                         width = 2.dp,
                         color = MiuixTheme.colorScheme.onSurface,
@@ -261,8 +261,8 @@ internal fun SearchBoxStatic(
                 if (shadow) Modifier.shadow(elevation = 10.dp, shape = boxShape)
                 else Modifier
             )
-            .clip(boxShape)
-            .background(MiuixTheme.colorScheme.secondaryContainer)
+            // 全局玻璃适配（仅 Miuix 生效，经典 LocalGlass 不激活回原实心）
+            .glassSurface(boxShape, MiuixTheme.colorScheme.secondaryContainer)
             .border(
                 // Miuix：2dp 文字色描边加厚（深色反白）；经典 1dp 25% alpha
                 width = if (hyper) 2.dp else 1.dp,

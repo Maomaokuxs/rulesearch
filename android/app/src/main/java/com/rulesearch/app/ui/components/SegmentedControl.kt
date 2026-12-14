@@ -101,8 +101,8 @@ internal fun SegmentedControl(
     val innerShape = if (hyper) RoundedCornerShape(50) else RoundedCornerShape(8.dp)
     BoxWithConstraints(
         modifier = modifier
-            .clip(outerShape)
-            .background(track)
+            // 全局玻璃适配：容器真采样玻璃，选中指示器保持实心保文字清晰
+            .glassSurface(outerShape, track)
             .padding(pad),
     ) {
         val count = tabs.size.coerceAtLeast(1)
