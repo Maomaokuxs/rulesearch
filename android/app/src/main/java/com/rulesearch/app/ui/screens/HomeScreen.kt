@@ -66,7 +66,7 @@ internal fun HomeView(
             Text(
                 text = "搜索",
                 fontWeight = FontWeight.ExtraBold,
-                fontSize = 28.sp,
+                fontSize = 32.sp,
                 color = MiuixTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(start = 24.dp, end = 20.dp, top = 64.dp, bottom = 16.dp),
             )
