@@ -81,20 +81,9 @@ internal fun SegmentedControl(
     } else {
         cardGray()
     }
-    val indicatorBg = if (hyper) {
-        MiuixTheme.colorScheme.primary
-    } else if (dark) {
-        Color(0xFF5A5A5A)
-    } else {
-        Color.White
-    }
-    val selectedText = if (hyper) {
-        MiuixTheme.colorScheme.onPrimary
-    } else if (dark) {
-        Color.White
-    } else {
-        Color.Black
-    }
+    // 指示器两样式都跟随高亮色 primary，全域点缀
+    val indicatorBg = MiuixTheme.colorScheme.primary
+    val selectedText = MiuixTheme.colorScheme.onPrimary
     val pad = if (hyper) 3.dp else 4.dp
     val gap = if (hyper) 3.dp else 4.dp
     val outerShape = if (hyper) RoundedCornerShape(50) else RoundedCornerShape(12.dp)
