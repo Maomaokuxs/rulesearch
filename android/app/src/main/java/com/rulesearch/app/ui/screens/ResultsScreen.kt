@@ -408,7 +408,8 @@ private fun SearchStatusLine(vm: SearchViewModel) {
         vm.searchTotalRules > 0 -> {
             val sources = vm.results.map { it.source }.distinct().size
             val elapsed = String.format(Locale.US, "%.1f", vm.searchElapsedSec)
-            "共 ${vm.results.size} 条 · $sources 个来源 · 用时 $elapsed 秒"
+            "共 ${vm.results.size} 条 · $sources 个来源 · 用时 $elapsed 秒" +
+                if (vm.searchSkippedDeadRules > 0) " · 已跳过 ${vm.searchSkippedDeadRules} 条失效规则" else ""
         }
         else -> return
     }

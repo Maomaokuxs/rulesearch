@@ -366,6 +366,9 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var searchTotalRules by mutableIntStateOf(0)
         private set
+    /** 本次搜索跳过的已标记失效规则数（状态行展示，免得以为规则丢了） */
+    var searchSkippedDeadRules by mutableIntStateOf(0)
+        private set
     /** 本次搜索用时（秒，搜完定格；搜索中为 0） */
     var searchElapsedSec by mutableDoubleStateOf(0.0)
         private set
@@ -920,10 +923,15 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         prefs.edit().putStringSet(KEY_DISABLED, disabledRules).apply()
     }
 
-    /** 当前启用的搜索源名；规则未加载完时返回 null（表示全部）。 */
+    /** 当前启用的搜索源名；规则未加载完时返回 null（表示全部）。
+     * 已标记失效（健康检测 ok=false）的规则直接跳过不参与搜索，
+     * 未检测过的照常参与；手动检测更新后下次搜索自动按新名单。 */
     private fun enabledRuleNames(): List<String>? {
         if (rules.isEmpty()) return null
-        return rules.filter { isRuleEnabled(it.name) }.map { it.name }
+        val enabled = rules.filter { isRuleEnabled(it.name) }
+        val alive = enabled.filter { ruleHealth[it.name]?.ok != false }
+        searchSkippedDeadRules = enabled.size - alive.size
+        return alive.map { it.name }
     }
 
     fun search() {
@@ -931,7 +939,11 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         if (kw.isEmpty() || loading) return
         val enabled = enabledRuleNames()
         if (enabled != null && enabled.isEmpty()) {
-            error = "请至少启用一个搜索源"
+            error = if (searchSkippedDeadRules > 0) {
+                "启用的规则均已标记失效，请到规则管理重新检测"
+            } else {
+                "请至少启用一个搜索源"
+            }
             return
         }
         addToHistory(kw)
@@ -963,7 +975,13 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
                 if (searchGen != gen) return@launch
                 if (names.isEmpty()) {
                     // 零规则（还没装）与全部禁用分开：前者走零规则空态，后者报错
-                    if (rules.isNotEmpty()) error = "请至少启用一个搜索源"
+                    if (rules.isNotEmpty()) {
+                        error = if (searchSkippedDeadRules > 0) {
+                            "启用的规则均已标记失效，请到规则管理重新检测"
+                        } else {
+                            "请至少启用一个搜索源"
+                        }
+                    }
                     return@launch
                 }
                 searchTotalRules = names.size
