@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.rulesearch.app.UiStyle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -45,7 +46,10 @@ internal fun FunnelIcon(tint: Color, modifier: Modifier = Modifier) {
     }
 }
 
-/** 分段控件（mock 样式）：浅灰圆角容器，选中项白底黑字+阴影。 */
+/**
+ * 分段控件：经典浅灰圆角容器、选中项白底黑字+阴影；
+ * Miuix 全圆胶囊、选中项 primary 底（默认黑、深色反白）+ onPrimary 字。
+ */
 @Composable
 internal fun SegmentedControl(
     tabs: List<String>,
@@ -53,6 +57,42 @@ internal fun SegmentedControl(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    if (LocalUiStyle.current == UiStyle.HYPER) {
+        val dark = LocalIsDark.current
+        val track = if (dark) Color(0xFF2A2A2D) else Color(0xFFE9E9EC)
+        Row(
+            modifier = modifier
+                .clip(RoundedCornerShape(50))
+                .background(track)
+                .padding(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            tabs.forEachIndexed { i, label ->
+                val selected = i == selectedIndex
+                Box(
+                    modifier = Modifier.weight(1f)
+                        .clip(RoundedCornerShape(50))
+                        .background(
+                            if (selected) MiuixTheme.colorScheme.primary
+                            else Color.Transparent
+                        )
+                        .clickable { onSelect(i) }
+                        .padding(vertical = 7.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = label,
+                        fontSize = 14.sp,
+                        color = if (selected) MiuixTheme.colorScheme.onPrimary
+                        else MiuixTheme.colorScheme.secondary,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+        return
+    }
     val dark = LocalIsDark.current
     // 深色：选中项比卡片 #3f3f3f 亮一档；浅色：白底黑字
     val selectedBg = if (dark) Color(0xFF5A5A5A) else Color.White

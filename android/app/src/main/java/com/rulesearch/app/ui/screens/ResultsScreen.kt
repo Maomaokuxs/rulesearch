@@ -1,70 +1,66 @@
 package com.rulesearch.app.ui
 
 import android.content.Intent
+import android.os.SystemClock
 import android.widget.Toast
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.AnimatedContentScope
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rulesearch.app.SearchResultUi
-import com.rulesearch.app.SortMode
 import com.rulesearch.app.SearchViewModel
+import com.rulesearch.app.SortMode
+import com.rulesearch.app.UiStyle
+import java.util.Locale
+import kotlinx.coroutines.delay
 import top.yukonga.miuix.kmp.basic.Button
+import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import android.os.SystemClock
-import androidx.compose.animation.AnimatedContentScope
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.ExperimentalSharedTransitionApi
-import androidx.compose.animation.SharedTransitionScope
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import kotlinx.coroutines.delay
 
-/** 结果页：单列结果行 + 顶部筛选入口（无 FAB）。 */
+/** 结果页：流式出结果（进度条 + 状态行 + 卡片逐条入场）+ 顶部筛选入口（无 FAB）。 */
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 internal fun ResultsView(
@@ -76,27 +72,13 @@ internal fun ResultsView(
 ) {
     var showFilterSheet by remember { mutableStateOf(false) }
     val keyword = vm.keyword
-    val focusManager = LocalFocusManager.current
-
-    var showSkeleton by remember { mutableStateOf(vm.loading) }
-    val skeletonStart = remember { mutableLongStateOf(if (vm.loading) SystemClock.uptimeMillis() else 0L) }
-    LaunchedEffect(vm.loading) {
-        if (vm.loading) {
-            skeletonStart.longValue = SystemClock.uptimeMillis()
-            showSkeleton = true
-        } else {
-            val elapsed = SystemClock.uptimeMillis() - skeletonStart.longValue
-            val remain = 800L - elapsed
-            if (remain > 0) delay(remain)
-            if (!vm.loading) showSkeleton = false
-        }
-    }
+    val hyper = LocalUiStyle.current == UiStyle.HYPER
 
     Column(
         modifier = Modifier.fillMaxSize()
     ) {
         // 顶栏搜索框：静态展示，点开独立搜索页；与搜索页输入框共享元素过渡
-        // 漏斗筛选按钮：无底灰色线形图标，有筛选条件时染蓝
+        // 漏斗筛选按钮：无底灰色线形图标，有筛选条件时染主色
         val filterActive = vm.sortMode != SortMode.DEFAULT ||
             vm.hiddenPanBrands.isNotEmpty() || vm.onlyReachable
         SearchBoxStatic(
@@ -110,7 +92,9 @@ internal fun ResultsView(
             sharedTransitionScope = sharedTransitionScope,
             animatedVisibilityScope = animatedVisibilityScope,
         )
-        // 多选模式指示行：已选 N 17sp 加粗黑 + 右取消 15sp 蓝
+        // 搜索进度条：按已完成规则比例增长，搜完淡出收起（两套样式共用）
+        SearchProgressBar(vm)
+        // 多选模式指示行：已选 N 17sp 加粗 + 右取消 15sp 主色
         if (vm.selectionMode) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 4.dp),
@@ -140,10 +124,9 @@ internal fun ResultsView(
         when {
             vm.error != null -> {
                 Column(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                    val tabTitles = vm.groupedResults.map { (title, list) -> "$title ${list.size}" }
-                    if (tabTitles.isNotEmpty()) {
+                    if (vm.results.isNotEmpty()) {
                         SegmentedControl(
-                            tabs = tabTitles,
+                            tabs = vm.groupedResults.map { (title, list) -> "$title ${list.size}" },
                             selectedIndex = vm.selectedTab,
                             onSelect = vm::selectTab,
                             modifier = Modifier.fillMaxWidth()
@@ -164,103 +147,141 @@ internal fun ResultsView(
                 }
             }
             else -> Column(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                // 分段控件：始终显示，骨架屏时也不隐藏（加载时用占位）
-                val tabTitles = vm.groupedResults.map { (title, list) -> "$title ${list.size}" }
-                    .ifEmpty { listOf("网盘", "磁力") }
+                // 分段控件：两组恒定，流式搜索中计数实时涨
                 SegmentedControl(
-                    tabs = tabTitles,
+                    tabs = vm.groupedResults.map { (title, list) -> "$title ${list.size}" },
                     selectedIndex = vm.selectedTab,
                     onSelect = vm::selectTab,
                     modifier = Modifier.fillMaxWidth()
                         .padding(horizontal = 16.dp)
                         .padding(top = 12.dp),
                 )
-                // 结果列表：进结果页时淡入（框先飞到位、列表晚 80ms 再出现）；
-                // 每条独立卡片流（无大容器）
-                AnimatedVisibility(
-                    visible = true,
-                    enter = fadeIn(tween(durationMillis = 300, delayMillis = 80)),
-                    exit = fadeOut(tween(durationMillis = 200)),
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                ) {
-                    Crossfade(
-                        targetState = showSkeleton,
-                        animationSpec = tween(200),
-                        modifier = Modifier.fillMaxSize(),
-                        label = "skeleton_content",
-                    ) { skeleton ->
-                        if (skeleton) {
-                            SkeletonRows()
-                        } else if (vm.results.isEmpty()) {
-                            Box(
-                                modifier = Modifier.fillMaxSize(),
-                                contentAlignment = Alignment.Center,
+                // 状态行：搜索中报已找到条数，搜完变汇总
+                SearchStatusLine(vm)
+                // 卡片入场记账：已入场过的 url 不重播（滚动回收/切分段/筛选重现都不播），
+                // 新搜索代际变化时清空；同批到达的卡片按序号错开入场
+                val seenUrls = remember(vm.searchGen) { mutableSetOf<String>() }
+                val enterStagger = remember(vm.searchGen) { EnterStagger() }
+                when {
+                    // 搜索中列表还空：只靠进度条与状态行，不显示空态文案
+                    vm.loading && vm.results.isEmpty() -> {
+                        Box(modifier = Modifier.weight(1f).fillMaxWidth())
+                    }
+                    // 搜索中当前类还没结果：不提前报空，等全部检索完再说
+                    vm.loading && vm.currentTabResults.isEmpty() -> {
+                        Box(modifier = Modifier.weight(1f).fillMaxWidth())
+                    }
+                    vm.results.isEmpty() -> {
+                        Box(
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier.padding(horizontal = 24.dp),
                             ) {
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    modifier = Modifier.padding(horizontal = 24.dp),
-                                ) {
+                                Text(
+                                    "没有搜到相关资源，换个关键词试试",
+                                    color = MiuixTheme.colorScheme.secondary,
+                                    fontSize = 14.sp,
+                                )
+                                // 零规则时搜不到是正常的：给进商店的入口
+                                if (vm.rulesLoaded && vm.rules.isEmpty()) {
                                     Text(
-                                        "没有搜到相关资源，换个关键词试试",
+                                        text = "暂无规则，去规则商店安装后就能搜了",
                                         color = MiuixTheme.colorScheme.secondary,
                                         fontSize = 14.sp,
+                                        modifier = Modifier.padding(top = 8.dp),
                                     )
-                                    // 零规则时搜不到是正常的：给进商店的入口
-                                    if (vm.rulesLoaded && vm.rules.isEmpty()) {
+                                    Box(
+                                        modifier = Modifier.padding(top = 16.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(MiuixTheme.colorScheme.primary)
+                                            .clickable { vm.requestOpenStore() }
+                                            .padding(horizontal = 20.dp, vertical = 10.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
                                         Text(
-                                            text = "暂无规则，去规则商店安装后就能搜了",
-                                            color = MiuixTheme.colorScheme.secondary,
-                                            fontSize = 14.sp,
-                                            modifier = Modifier.padding(top = 8.dp),
+                                            text = "去规则商店",
+                                            color = MiuixTheme.colorScheme.onPrimary,
+                                            fontSize = 15.sp,
+                                            fontWeight = FontWeight.Bold,
                                         )
-                                        Box(
-                                            modifier = Modifier.padding(top = 16.dp)
-                                                .clip(RoundedCornerShape(12.dp))
-                                                .background(MiuixTheme.colorScheme.primary)
-                                                .clickable { vm.requestOpenStore() }
-                                                .padding(horizontal = 20.dp, vertical = 10.dp),
-                                            contentAlignment = Alignment.Center,
-                                        ) {
-                                            Text(
-                                                text = "去规则商店",
-                                                color = Color.White,
-                                                fontSize = 15.sp,
-                                                fontWeight = FontWeight.Bold,
-                                            )
-                                        }
                                     }
                                 }
                             }
-                        } else {
-                            LazyColumn(
-                                modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                items(vm.currentTabResults, key = { it.url }) { r ->
-                                    ResultRow(
-                                        r = r,
-                                        keyword = keyword,
-                                        modifier = Modifier.animateItem(
-                                            placementSpec = tween(220, easing = FastOutSlowInEasing),
-                                            fadeInSpec = tween(180, easing = FastOutSlowInEasing),
-                                            fadeOutSpec = tween(150),
-                                        ),
-                                        selectionMode = vm.selectionMode,
-                                        selected = r.url in vm.selectedUrls,
-                                        linkState = vm.linkStatus[r.url],
-                                        onClick = {
-                                            if (vm.selectionMode) vm.toggleSelect(r.url)
-                                            else onResultClick(r)
-                                        },
-                                        onLongClick = {
-                                            if (!vm.selectionMode) {
-                                                vm.toggleSelectionMode()
-                                                vm.toggleSelect(r.url)
-                                            }
-                                        },
-                                    )
+                        }
+                    }
+                    vm.currentTabResults.isEmpty() -> {
+                        Box(
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = if (filterActive) "没有符合条件的结果" else "这一类没有结果",
+                                color = MiuixTheme.colorScheme.secondary,
+                                fontSize = 14.sp,
+                            )
+                        }
+                    }
+                    else -> {
+                        LazyColumn(
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(if (hyper) 10.dp else 8.dp),
+                        ) {
+                            items(vm.currentTabResults, key = { it.url }) { r ->
+                                // 首次出现的卡片错开入场：同批序号 × 70ms，封顶 560ms；
+                                // 已入场过的直接显示，不重播
+                                val enterDelay = remember {
+                                    if (r.url in seenUrls) -1 else enterStagger.nextDelay()
                                 }
+                                var shown by remember { mutableStateOf(enterDelay < 0) }
+                                LaunchedEffect(Unit) {
+                                    seenUrls.add(r.url)
+                                    shown = true
+                                }
+                                val enterProgress by animateFloatAsState(
+                                    targetValue = if (shown) 1f else 0f,
+                                    animationSpec = tween(
+                                        durationMillis = 420,
+                                        delayMillis = maxOf(enterDelay, 0),
+                                        easing = FastOutSlowInEasing,
+                                    ),
+                                    label = "card_enter",
+                                )
+                                val enterOffsetPx = with(LocalDensity.current) { 28.dp.toPx() }
+                                ResultRow(
+                                    r = r,
+                                    keyword = keyword,
+                                    modifier = Modifier
+                                        .animateItem(
+                                            placementSpec = tween(220, easing = FastOutSlowInEasing),
+                                            // 入场淡入由下方 graphicsLayer 统一做，这里关掉避免叠快
+                                            fadeInSpec = null,
+                                            fadeOutSpec = tween(150),
+                                        )
+                                        .graphicsLayer {
+                                            alpha = enterProgress
+                                            translationY = (1f - enterProgress) * enterOffsetPx
+                                            val enterScale = 0.97f + 0.03f * enterProgress
+                                            scaleX = enterScale
+                                            scaleY = enterScale
+                                        },
+                                    selectionMode = vm.selectionMode,
+                                    selected = r.url in vm.selectedUrls,
+                                    linkState = vm.linkStatus[r.url],
+                                    onClick = {
+                                        if (vm.selectionMode) vm.toggleSelect(r.url)
+                                        else onResultClick(r)
+                                    },
+                                    onLongClick = {
+                                        if (!vm.selectionMode) {
+                                            vm.toggleSelectionMode()
+                                            vm.toggleSelect(r.url)
+                                        }
+                                    },
+                                )
                             }
                         }
                     }
@@ -279,67 +300,87 @@ internal fun ResultsView(
     }
 }
 
-
-/** 加载中的骨架行：mock 方案1 —— 4 条，标题行 + meta 行，shimmer 扫光。 */
+/** 搜索进度条：3dp，轨道灰、填充 primary 按已完成规则比例，搜完淡出收起。 */
 @Composable
-private fun SkeletonRows() {
-    val brush = shimmerBrush()
-    Column(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+private fun SearchProgressBar(vm: SearchViewModel) {
+    AnimatedVisibility(
+        visible = vm.loading,
+        enter = fadeIn(tween(200)) + expandVertically(tween(200)),
+        exit = fadeOut(tween(300)) + shrinkVertically(tween(300)),
     ) {
-        repeat(8) {
-            Row(
-                modifier = Modifier.fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(cardBackground())
-                    .padding(horizontal = 16.dp, vertical = 13.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Box(
-                        modifier = Modifier.fillMaxWidth(0.75f).height(18.dp)
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(brush),
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Box(
-                        modifier = Modifier.fillMaxWidth(0.45f).height(12.dp)
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(brush),
-                    )
-                }
-                // 右侧有效占位小圆点
-                Box(
-                    modifier = Modifier.size(8.dp)
-                        .clip(CircleShape)
-                        .background(brush),
-                )
-            }
+        val fraction by animateFloatAsState(
+            targetValue = if (vm.searchTotalRules > 0) {
+                vm.searchDoneRules.toFloat() / vm.searchTotalRules
+            } else {
+                0f
+            },
+            animationSpec = tween(450, easing = FastOutSlowInEasing),
+            label = "search_progress",
+        )
+        val dark = LocalIsDark.current
+        val track = when {
+            LocalUiStyle.current == UiStyle.HYPER ->
+                if (dark) Color(0xFF2A2A2D) else Color(0xFFE9E9EC)
+            dark -> Color(0xFF3F3F3F)
+            else -> Color(0xFFE4E6EA)
+        }
+        Box(
+            modifier = Modifier.fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(top = 10.dp)
+                .height(3.dp)
+                .clip(RoundedCornerShape(50))
+                .background(track),
+        ) {
+            Box(
+                modifier = Modifier.fillMaxWidth(fraction)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(50))
+                    .background(MiuixTheme.colorScheme.primary),
+            )
         }
     }
 }
 
-/** shimmer 扫光笔刷：深浅自适应。 */
+/**
+ * 状态行：搜索中「正在搜索 · 已找到 N 条」（省略号逐个出现），
+ * 搜完「共 N 条 · M 个来源 · 用时 X.X 秒」。两套样式同文案，
+ * Miuix 用 SmallTitle，经典用次级色小字。
+ */
 @Composable
-private fun shimmerBrush(): Brush {
-    val base = cardGray()
-    val highlight = if (LocalIsDark.current) Color(0xFF525252) else Color.White
-    val transition = rememberInfiniteTransition(label = "shimmer")
-    val translate by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1200f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1300, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "shimmer_translate",
-    )
-    return Brush.linearGradient(
-        colors = listOf(base, highlight, base),
-        start = Offset(translate - 500f, 0f),
-        end = Offset(translate, 0f),
-    )
+private fun SearchStatusLine(vm: SearchViewModel) {
+    var dots by remember { mutableIntStateOf(0) }
+    LaunchedEffect(vm.loading) {
+        if (vm.loading) {
+            dots = 0
+            while (true) {
+                delay(400)
+                dots = (dots + 1) % 4
+            }
+        }
+    }
+    val text = when {
+        vm.loading -> "正在搜索 · 已找到 ${vm.results.size} 条" + "·".repeat(dots)
+        vm.searchTotalRules > 0 -> {
+            val sources = vm.results.map { it.source }.distinct().size
+            val elapsed = String.format(Locale.US, "%.1f", vm.searchElapsedSec)
+            "共 ${vm.results.size} 条 · $sources 个来源 · 用时 $elapsed 秒"
+        }
+        else -> return
+    }
+    if (LocalUiStyle.current == UiStyle.HYPER) {
+        SmallTitle(
+            text = text,
+            insideMargin = PaddingValues(start = 20.dp, top = 12.dp, bottom = 2.dp),
+        )
+    } else {
+        Text(
+            text = text,
+            fontSize = 12.sp,
+            color = MiuixTheme.colorScheme.secondary,
+            modifier = Modifier.padding(start = 20.dp, end = 16.dp, top = 10.dp, bottom = 2.dp),
+        )
+    }
 }
 
 /** 多选模式底部操作条：复制所选 / 分享。 */
@@ -383,5 +424,23 @@ private fun SelectionBar(vm: SearchViewModel) {
             Text("分享")
         }
     }
+}
 
+
+/**
+ * 卡片入场错开计时：120ms 内连续首次出现的卡片算同一批，
+ * 延迟 = 批内序号 × 70ms，封顶 560ms；隔得久的新批次从 0 重新算。
+ */
+private class EnterStagger {
+    private var lastMs = 0L
+    private var countInBatch = 0
+
+    fun nextDelay(): Int {
+        val now = SystemClock.uptimeMillis()
+        if (now - lastMs > 120L) countInBatch = 0
+        lastMs = now
+        val delay = minOf(countInBatch * 70, 560)
+        countInBatch++
+        return delay
+    }
 }

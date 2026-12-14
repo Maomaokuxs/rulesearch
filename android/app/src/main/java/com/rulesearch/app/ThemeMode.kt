@@ -11,3 +11,33 @@ enum class ThemeMode(val key: String, val label: String) {
             entries.firstOrNull { it.key == key } ?: SYSTEM
     }
 }
+
+/** 界面样式：经典（现有样子）/ Miuix（仿 HyperCopy）。SharedPreferences "rulesearch" 的 ui_style 键，默认 Miuix。 */
+enum class UiStyle(val key: String, val label: String) {
+    CLASSIC("classic", "经典"),
+    HYPER("hyper", "Miuix");
+
+    companion object {
+        fun fromKey(key: String?): UiStyle =
+            entries.firstOrNull { it.key == key } ?: HYPER
+    }
+}
+
+/**
+ * 高亮色（强调色）：默认跟随样式（经典蓝 / Miuix 黑且深色反白），显式选色两套样式都适用。
+ * SharedPreferences "rulesearch" 的 accent_color 键，默认 DEFAULT。colorArgb 为 null 表示跟随样式。
+ */
+enum class AccentColor(val key: String, val label: String, val colorArgb: Long?) {
+    DEFAULT("default", "默认", null),
+    BLACK("black", "黑", 0xFF141414),
+    BLUE("blue", "蓝", 0xFF2F7CF6),
+    GREEN("green", "绿", 0xFF34C759),
+    ORANGE("orange", "橙", 0xFFFF9500),
+    RED("red", "红", 0xFFE5484D),
+    PURPLE("purple", "紫", 0xFF704DF0);
+
+    companion object {
+        fun fromKey(key: String?): AccentColor =
+            entries.firstOrNull { it.key == key } ?: DEFAULT
+    }
+}

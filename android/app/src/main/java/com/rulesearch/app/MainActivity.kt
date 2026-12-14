@@ -7,14 +7,18 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.chaquo.python.Python
 import com.chaquo.python.android.AndroidPlatform
 import com.rulesearch.app.ui.AppRoot
 import com.rulesearch.app.ui.LocalIsDark
+import com.rulesearch.app.ui.LocalUiStyle
 import com.rulesearch.app.ui.isDarkTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.darkColorScheme
@@ -36,14 +40,76 @@ class MainActivity : ComponentActivity() {
             // 同一个 ViewModel 实例传给 AppRoot，避免建两份。
             val vm: SearchViewModel = viewModel()
             val dark = isDarkTheme(vm)
-            CompositionLocalProvider(LocalIsDark provides dark) {
+            // 状态栏/导航栏图标明暗跟随应用深浅模式：enableEdgeToEdge 默认跟系统，
+            // 手动切深色（系统仍浅色）时图标不变色会压在深底上看不清，这里按 dark 覆盖
+            val view = LocalView.current
+            SideEffect {
+                val controller = WindowCompat.getInsetsController(window, view)
+                controller.isAppearanceLightStatusBars = !dark
+                controller.isAppearanceLightNavigationBars = !dark
+            }
+            val hyper = vm.uiStyle == UiStyle.HYPER
+            // 高亮色：默认跟随样式（经典蓝 / Miuix 黑且深色反白）；显式选色两套都听，
+            // 深色下用原色，只有选黑时深色反白（否则看不见）
+            val accent = vm.accentColor
+            val primary = when {
+                accent == AccentColor.DEFAULT ->
+                    androidx.compose.ui.graphics.Color(
+                        if (hyper) (if (dark) 0xFFF2F2F4 else 0xFF141414) else 0xFF2F7CF6
+                    )
+                accent == AccentColor.BLACK && dark ->
+                    androidx.compose.ui.graphics.Color(0xFFF2F2F4)
+                else -> androidx.compose.ui.graphics.Color(accent.colorArgb!!)
+            }
+            val onPrimary = if (dark && (accent == AccentColor.BLACK ||
+                    (accent == AccentColor.DEFAULT && hyper))
+            ) {
+                androidx.compose.ui.graphics.Color(0xFF111111)
+            } else {
+                androidx.compose.ui.graphics.Color.White
+            }
+            // primaryVariant / primaryContainer 默认是蓝，换成跟随高亮色不残留蓝色
+            val primaryVariant = if (accent == AccentColor.DEFAULT && !hyper) {
+                androidx.compose.ui.graphics.Color(if (dark) 0xFF0073DD else 0xFF3482FF)
+            } else {
+                primary
+            }
+            val primaryContainer = when {
+                accent == AccentColor.DEFAULT && !hyper ->
+                    androidx.compose.ui.graphics.Color(if (dark) 0xFF338FE4 else 0xFF5D9BFF)
+                accent == AccentColor.BLACK || (accent == AccentColor.DEFAULT && hyper) ->
+                    androidx.compose.ui.graphics.Color(if (dark) 0xFF2C2C2E else 0xFFE9E9EC)
+                dark -> androidx.compose.ui.graphics.lerp(
+                    primary, androidx.compose.ui.graphics.Color.Black, 0.65f
+                )
+                else -> androidx.compose.ui.graphics.lerp(
+                    primary, androidx.compose.ui.graphics.Color.White, 0.85f
+                )
+            }
+            val onPrimaryContainer = when {
+                accent == AccentColor.DEFAULT && !hyper ->
+                    androidx.compose.ui.graphics.Color.White
+                accent == AccentColor.BLACK || (accent == AccentColor.DEFAULT && hyper) ->
+                    androidx.compose.ui.graphics.Color(if (dark) 0xFFF2F2F4 else 0xFF141414)
+                dark -> androidx.compose.ui.graphics.Color.White
+                else -> primary
+            }
+            CompositionLocalProvider(LocalIsDark provides dark, LocalUiStyle provides vm.uiStyle) {
             MiuixTheme(
                 colors = if (dark) darkColorScheme(
-                    primary = androidx.compose.ui.graphics.Color(0xFF2F7CF6),
+                    primary = primary,
+                    onPrimary = onPrimary,
+                    primaryVariant = primaryVariant,
+                    primaryContainer = primaryContainer,
+                    onPrimaryContainer = onPrimaryContainer,
                     // secondary #505050 在黑底上对比度不足，提亮到 #9A9A9A 保可读
                     secondary = androidx.compose.ui.graphics.Color(0xFF9A9A9A),
                 ) else lightColorScheme(
-                    primary = androidx.compose.ui.graphics.Color(0xFF2F7CF6),
+                    primary = primary,
+                    onPrimary = onPrimary,
+                    primaryVariant = primaryVariant,
+                    primaryContainer = primaryContainer,
+                    onPrimaryContainer = onPrimaryContainer,
                     // secondary #E6E6E6 在白底上近乎不可见，加深到 #8A8A8E 保可读
                     secondary = androidx.compose.ui.graphics.Color(0xFF8A8A8E),
                 )

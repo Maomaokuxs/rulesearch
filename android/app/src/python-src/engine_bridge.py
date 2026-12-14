@@ -172,6 +172,37 @@ def search(keyword, only_names_json=None):
     )
 
 
+def search_one(name, keyword):
+    """单条规则流式搜索：只跑一条，Kotlin 层并发调用、哪条先回来先展示。
+
+    过滤口径与 search 相同（blocked_words 标题命中即过滤，计数 filtered）；
+    本条内按 url 去重，跨规则去重由 Kotlin 层做。永不抛异常。
+    返回 {results, error, filtered}。
+    """
+    rule = next((r for r in _rules() if r.name == name), None)
+    if rule is None:
+        return json.dumps(
+            {"results": [], "error": "找不到规则", "filtered": 0},
+            ensure_ascii=False,
+        )
+    blocked = [w.strip().lower() for w in _load_blocklist() if w.strip()]
+    results, error = run_rule(rule, keyword)
+    seen = set()
+    uniq = []
+    filtered = 0
+    for r in results:
+        if blocked and any(w in r.title.lower() for w in blocked):
+            filtered += 1
+            continue
+        if r.url not in seen:
+            seen.add(r.url)
+            uniq.append(r.to_dict())
+    return json.dumps(
+        {"results": uniq, "error": error, "filtered": filtered},
+        ensure_ascii=False,
+    )
+
+
 def test_rule(name, keyword):
     """单条规则试跑：返回 {results, error, elapsed_ms}，永不抛异常。
 

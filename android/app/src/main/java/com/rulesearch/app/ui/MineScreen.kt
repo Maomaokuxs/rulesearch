@@ -1,6 +1,13 @@
 package com.rulesearch.app.ui
 
+import android.content.ContentValues
+import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
@@ -8,9 +15,11 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -24,6 +33,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -31,13 +42,17 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -45,14 +60,36 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.core.net.toUri
 import androidx.core.graphics.drawable.toBitmap
+import com.rulesearch.app.AccentColor
 import com.rulesearch.app.SearchViewModel
 import com.rulesearch.app.ThemeMode
+import com.rulesearch.app.UiStyle
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextAlign
 import com.rulesearch.app.BuildConfig
 import com.rulesearch.app.R
+import java.io.File
+import java.io.FileOutputStream
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.extended.Blocklist
+import top.yukonga.miuix.kmp.icon.extended.ChevronBackward
+import top.yukonga.miuix.kmp.icon.extended.ChevronForward
+import top.yukonga.miuix.kmp.icon.extended.Favorites
+import top.yukonga.miuix.kmp.icon.extended.Info
+import top.yukonga.miuix.kmp.icon.extended.ListView
+import top.yukonga.miuix.kmp.icon.extended.Store
+import top.yukonga.miuix.kmp.icon.extended.Theme
+import top.yukonga.miuix.kmp.icon.extended.Timer
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** "我的"页（底部 dock 的"我的"标签）：足迹 / 搜索源 / 内容过滤 / 关于，二级页面结构。 */
@@ -70,12 +107,12 @@ fun MineTab(vm: SearchViewModel) {
         }
     }
 
-    // 层级返回：详情 -> 许可列表 -> 关于 -> 我的菜单；商店 -> 规则管理
+    // 层级返回：详情 -> 许可列表 -> 关于 -> 我的菜单；商店是我的二级页，直接回菜单
     BackHandler(enabled = page != null || selectedLicense != null) {
         when {
             selectedLicense != null -> selectedLicense = null
             page == "license" -> page = "about"
-            page == "store" -> page = "rules"
+            page == "store" -> page = null
             else -> page = null
         }
     }
@@ -96,9 +133,10 @@ fun MineTab(vm: SearchViewModel) {
         when (p) {
             "footprints" -> MineSubPage(onBack = { page = null }) { FootprintsTab(vm = vm) }
             "rules" -> MineSubPage(onBack = { page = null }) { ManageTab(vm = vm, onOpenStore = { page = "store" }) }
-            "store" -> MineSubPage(onBack = { page = "rules" }) { RuleStoreScreen(vm = vm) }
+            "store" -> MineSubPage(onBack = { page = null }) { RuleStoreScreen(vm = vm) }
             "blocklist" -> MineSubPage(onBack = { page = null }) { BlocklistPage(vm = vm) }
             "appearance" -> MineSubPage(onBack = { page = null }) { AppearancePage(vm = vm) }
+            "sponsor" -> MineSubPage(onBack = { page = null }) { SponsorPage() }
             "about" -> MineSubPage(onBack = { page = null }) { AboutPage(vm = vm, onLicense = { page = "license" }) }
             "license" -> MineSubPage(onBack = { page = "about" }) {
                 LicensePage(onEntryClick = { selectedLicense = it })
@@ -107,8 +145,10 @@ fun MineTab(vm: SearchViewModel) {
                 vm = vm,
                 onFootprints = { page = "footprints" },
                 onRules = { page = "rules" },
+                onStore = { page = "store" },
                 onBlocklist = { page = "blocklist" },
                 onAppearance = { page = "appearance" },
+                onSponsor = { page = "sponsor" },
                 onAbout = { page = "about" },
             )
         }
@@ -121,10 +161,16 @@ private fun MineMenu(
     vm: SearchViewModel,
     onFootprints: () -> Unit,
     onRules: () -> Unit,
+    onStore: () -> Unit,
     onBlocklist: () -> Unit,
     onAppearance: () -> Unit,
+    onSponsor: () -> Unit,
     onAbout: () -> Unit,
 ) {
+    if (LocalUiStyle.current == UiStyle.HYPER) {
+        MineMenuHyper(vm, onFootprints, onRules, onStore, onBlocklist, onAppearance, onSponsor, onAbout)
+        return
+    }
     val health = vm.ruleHealth
     val healthSub = if (health.isNotEmpty()) {
         " · ${health.count { it.value.ok }}/${health.size} 正常"
@@ -164,7 +210,7 @@ private fun MineMenu(
                     },
                 )
             }
-            // 2. 规则管理 + 内容过滤（一张卡片两行）
+            // 2. 规则管理 + 规则商店 + 内容过滤（一张卡片三行）
             MineCard(onClick = null) {
                 MineMenuRow(
                     title = "规则管理",
@@ -176,6 +222,21 @@ private fun MineMenu(
                         )
                     },
                     onClick = onRules,
+                )
+                Box(
+                    modifier = Modifier.fillMaxWidth().padding(start = 16.dp)
+                        .height(0.5.dp).background(MiuixTheme.colorScheme.outline),
+                )
+                MineMenuRow(
+                    title = "规则商店",
+                    trailing = {
+                        Text(
+                            text = "从清单挑规则安装",
+                            fontSize = 14.sp,
+                            color = MiuixTheme.colorScheme.secondary,
+                        )
+                    },
+                    onClick = onStore,
                 )
                 Box(
                     modifier = Modifier.fillMaxWidth().padding(start = 16.dp)
@@ -199,14 +260,27 @@ private fun MineMenu(
                     title = "外观",
                     trailing = {
                         Text(
-                            text = vm.themeMode.label,
+                            text = "${vm.uiStyle.label} · ${vm.themeMode.label}",
                             fontSize = 14.sp,
                             color = MiuixTheme.colorScheme.secondary,
                         )
                     },
                 )
             }
-            // 4. 关于
+            // 4. 赞助支持
+            MineCard(onClick = onSponsor) {
+                MineMenuRow(
+                    title = "赞助支持",
+                    trailing = {
+                        Text(
+                            text = "请作者喝杯咖啡",
+                            fontSize = 14.sp,
+                            color = MiuixTheme.colorScheme.secondary,
+                        )
+                    },
+                )
+            }
+            // 5. 关于
             MineCard(onClick = onAbout) {
                 MineMenuRow(title = "关于", trailing = null)
             }
@@ -262,23 +336,220 @@ private fun MineMenuRow(
     }
 }
 
+/** 澎湃分组卡：一张卡装一组，卡内靠留白分行、无分割线。 */
+@Composable
+private fun HyperGroupCard(content: @Composable () -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(cardBackground()),
+    ) {
+        content()
+    }
+}
+
+/** 澎湃设置行：单色图标 24dp + 标题 + 一句说明 + 尾部（箭头/徽章/单选圈）。 */
+@Composable
+private fun HyperMenuRow(
+    icon: ImageVector,
+    title: String,
+    summary: String,
+    onClick: () -> Unit,
+    trailing: @Composable () -> Unit = {
+        Icon(
+            imageVector = MiuixIcons.ChevronForward,
+            contentDescription = null,
+            tint = MiuixTheme.colorScheme.secondary,
+            modifier = Modifier.size(18.dp),
+        )
+    },
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 18.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MiuixTheme.colorScheme.onSurface,
+            modifier = Modifier.size(24.dp),
+        )
+        Column(modifier = Modifier.weight(1f).padding(start = 16.dp, end = 8.dp)) {
+            Text(
+                text = title,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Medium,
+                color = MiuixTheme.colorScheme.onSurface,
+            )
+            if (summary.isNotEmpty()) {
+                Text(
+                    text = summary,
+                    fontSize = 13.sp,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+        }
+        trailing()
+    }
+}
+
+/** 澎湃单选圈：粗描边，选中黑底白点（深色反白走 primary/onPrimary）。 */
+@Composable
+private fun HyperRadio(selected: Boolean) {
+    Box(
+        modifier = Modifier.size(24.dp)
+            .clip(CircleShape)
+            .background(if (selected) MiuixTheme.colorScheme.primary else Color.Transparent)
+            .border(
+                2.5.dp,
+                if (selected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.outline,
+                CircleShape,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (selected) {
+            Box(
+                modifier = Modifier.size(10.dp).clip(CircleShape)
+                    .background(MiuixTheme.colorScheme.onPrimary),
+            )
+        }
+    }
+}
+
+/** "我的"Miuix 菜单：自绘标题（与二级页对齐）+ SmallTitle 分组 + 图标说明行。 */
+@Composable
+private fun MineMenuHyper(
+    vm: SearchViewModel,
+    onFootprints: () -> Unit,
+    onRules: () -> Unit,
+    onStore: () -> Unit,
+    onBlocklist: () -> Unit,
+    onAppearance: () -> Unit,
+    onSponsor: () -> Unit,
+    onAbout: () -> Unit,
+) {
+    val health = vm.ruleHealth
+    val healthSub = if (health.isNotEmpty()) {
+        " · ${health.count { it.value.ok }}/${health.size} 正常"
+    } else {
+        ""
+    }
+    Column(modifier = Modifier.fillMaxSize().background(pageBackground())) {
+        Text(
+                text = "我的",
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 32.sp,
+                color = MiuixTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(start = 24.dp, end = 20.dp, top = 64.dp, bottom = 16.dp),
+            )
+        Column(
+            modifier = Modifier.weight(1f).fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp),
+        ) {
+            SmallTitle(
+                text = "规则",
+                insideMargin = PaddingValues(start = 4.dp, top = 8.dp, bottom = 8.dp),
+            )
+            HyperGroupCard {
+                HyperMenuRow(
+                    icon = MiuixIcons.ListView,
+                    title = "规则管理",
+                    summary = "${vm.rules.size} 条规则$healthSub",
+                    onClick = onRules,
+                )
+                HyperMenuRow(
+                    icon = MiuixIcons.Store,
+                    title = "规则商店",
+                    summary = "从清单挑规则安装",
+                    onClick = onStore,
+                )
+            }
+            SmallTitle(
+                text = "其他",
+                insideMargin = PaddingValues(start = 4.dp, top = 16.dp, bottom = 8.dp),
+            )
+            HyperGroupCard {
+                HyperMenuRow(
+                    icon = MiuixIcons.Timer,
+                    title = "足迹",
+                    summary = "最近打开的链接",
+                    onClick = onFootprints,
+                    trailing = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                modifier = Modifier.clip(CircleShape)
+                                    .background(Color(0xFFC7C7CC))
+                                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                            ) {
+                                Text(
+                                    text = "${vm.footprints.size}",
+                                    fontSize = 12.sp,
+                                    color = Color.White,
+                                )
+                            }
+                            Icon(
+                                imageVector = MiuixIcons.ChevronForward,
+                                contentDescription = null,
+                                tint = MiuixTheme.colorScheme.secondary,
+                                modifier = Modifier.padding(start = 6.dp).size(18.dp),
+                            )
+                        }
+                    },
+                )
+                HyperMenuRow(
+                    icon = MiuixIcons.Blocklist,
+                    title = "内容过滤",
+                    summary = "结果过滤开关",
+                    onClick = onBlocklist,
+                )
+                HyperMenuRow(
+                    icon = MiuixIcons.Theme,
+                    title = "外观",
+                    summary = "${vm.uiStyle.label} · ${vm.themeMode.label}",
+                    onClick = onAppearance,
+                )
+                HyperMenuRow(
+                    icon = MiuixIcons.Favorites,
+                    title = "赞助支持",
+                    summary = "请作者喝杯咖啡",
+                    onClick = onSponsor,
+                )
+                HyperMenuRow(
+                    icon = MiuixIcons.Info,
+                    title = "关于",
+                    summary = "版本 ${BuildConfig.VERSION_NAME}",
+                    onClick = onAbout,
+                )
+            }
+            Spacer(modifier = Modifier.height(24.dp))
+        }
+    }
+}
+
 /** "我的"二级页面：顶部返回行 + 内容。 */
 @Composable
 private fun MineSubPage(onBack: () -> Unit, content: @Composable () -> Unit) {
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = 4.dp, start = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = "〈 返回",
-                color = MiuixTheme.colorScheme.primary,
-                fontSize = 15.sp,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable(onClick = onBack)
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-            )
+            Box(
+                modifier = Modifier.size(40.dp).clip(CircleShape)
+                    .clickable(onClick = onBack),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = MiuixIcons.Demibold.ChevronBackward,
+                    contentDescription = "返回",
+                    tint = MiuixTheme.colorScheme.primary,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
         }
         Box(modifier = Modifier.fillMaxSize().weight(1f).padding(top = 12.dp)) {
             content()
@@ -286,15 +557,64 @@ private fun MineSubPage(onBack: () -> Unit, content: @Composable () -> Unit) {
     }
 }
 
-/** 外观页：跟随系统 / 浅色 / 深色三段选择，当前项打勾，切换立即生效。 */
+/** 外观页：样式（经典/澎湃）+ 亮度（跟随系统/浅色/深色），当前项打勾，切换立即生效。 */
 @Composable
 private fun AppearancePage(vm: SearchViewModel) {
-    Column(modifier = Modifier.fillMaxSize()) {
+    if (LocalUiStyle.current == UiStyle.HYPER) {
+        AppearanceHyper(vm)
+        return
+    }
+    Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Text(
             text = "外观",
             fontWeight = FontWeight.ExtraBold,
             fontSize = 32.sp,
             modifier = Modifier.padding(start = 24.dp, top = 12.dp, bottom = 16.dp),
+        )
+        // 样式组
+        Text(
+            text = "界面样式",
+            fontWeight = FontWeight.Medium,
+            fontSize = 17.sp,
+            color = MiuixTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(start = 32.dp, bottom = 8.dp),
+        )
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(cardBackground()),
+        ) {
+            UiStyle.entries.forEachIndexed { i, style ->
+                if (i > 0) {
+                    Box(
+                        modifier = Modifier.fillMaxWidth().padding(start = 16.dp)
+                            .height(0.5.dp).background(MiuixTheme.colorScheme.outline),
+                    )
+                }
+                MineMenuRow(
+                    title = style.label,
+                    trailing = {
+                        if (vm.uiStyle == style) {
+                            Text(
+                                text = "✓",
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MiuixTheme.colorScheme.primary,
+                            )
+                        }
+                    },
+                    onClick = { vm.setStyle(style) },
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(16.dp))
+        // 亮度组
+        Text(
+            text = "亮度",
+            fontWeight = FontWeight.Medium,
+            fontSize = 17.sp,
+            color = MiuixTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(start = 32.dp, bottom = 8.dp),
         )
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
@@ -323,6 +643,133 @@ private fun AppearancePage(vm: SearchViewModel) {
                     onClick = { vm.setTheme(mode) },
                 )
             }
+        }
+        Spacer(modifier = Modifier.height(16.dp))
+        // 高亮色组
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(cardBackground())
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+        ) {
+            Text(
+                text = "高亮色",
+                fontWeight = FontWeight.Medium,
+                fontSize = 17.sp,
+                color = MiuixTheme.colorScheme.onSurface,
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            AccentColorRow(vm)
+        }
+        Spacer(modifier = Modifier.height(24.dp))
+    }
+}
+
+/** 高亮色色块行：圆形色块 + 名称，选中加环；默认块灰色。两套样式共用。 */
+@Composable
+private fun AccentColorRow(vm: SearchViewModel) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        AccentColor.entries.forEach { accent ->
+            val selected = vm.accentColor == accent
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.clip(RoundedCornerShape(12.dp))
+                    .clickable { vm.setAccent(accent) }
+                    .padding(horizontal = 2.dp, vertical = 4.dp),
+            ) {
+                Box(
+                    modifier = Modifier.size(42.dp)
+                        .border(
+                            2.5.dp,
+                            if (selected) MiuixTheme.colorScheme.onSurface else Color.Transparent,
+                            CircleShape,
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        modifier = Modifier.size(32.dp)
+                            .clip(CircleShape)
+                            .background(
+                                accent.colorArgb?.let { Color(it) }
+                                    ?: MiuixTheme.colorScheme.outline
+                            )
+                            .border(1.dp, MiuixTheme.colorScheme.outline, CircleShape),
+                    )
+                }
+                Text(
+                    text = accent.label,
+                    fontSize = 12.sp,
+                    color = if (selected) {
+                        MiuixTheme.colorScheme.onSurface
+                    } else {
+                        MiuixTheme.colorScheme.secondary
+                    },
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+        }
+    }
+}
+
+/** 外观页澎湃版：SmallTitle 分组 + 图标说明行 + 粗单选圈。二级页不上大标题，标题保持现有样子。 */
+@Composable
+private fun AppearanceHyper(vm: SearchViewModel) {
+    Column(modifier = Modifier.fillMaxSize()) {
+        Text(
+            text = "外观",
+            fontWeight = FontWeight.ExtraBold,
+            fontSize = 32.sp,
+            modifier = Modifier.padding(start = 24.dp, top = 12.dp, bottom = 16.dp),
+        )
+        Column(
+            modifier = Modifier.fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp),
+        ) {
+            SmallTitle(
+                text = "样式",
+                insideMargin = PaddingValues(start = 4.dp, top = 0.dp, bottom = 8.dp),
+            )
+            HyperGroupCard {
+                UiStyle.entries.forEach { style ->
+                    HyperMenuRow(
+                        icon = MiuixIcons.Theme,
+                        title = style.label,
+                        summary = if (style == UiStyle.HYPER) "分组卡片、单色图标" else "原有样式",
+                        onClick = { vm.setStyle(style) },
+                        trailing = { HyperRadio(selected = vm.uiStyle == style) },
+                    )
+                }
+            }
+            SmallTitle(
+                text = "亮度",
+                insideMargin = PaddingValues(start = 4.dp, top = 16.dp, bottom = 8.dp),
+            )
+            HyperGroupCard {
+                ThemeMode.entries.forEach { mode ->
+                    HyperMenuRow(
+                        icon = MiuixIcons.Theme,
+                        title = mode.label,
+                        summary = "",
+                        onClick = { vm.setTheme(mode) },
+                        trailing = { HyperRadio(selected = vm.themeMode == mode) },
+                    )
+                }
+            }
+            SmallTitle(
+                text = "高亮色",
+                insideMargin = PaddingValues(start = 4.dp, top = 16.dp, bottom = 8.dp),
+            )
+            HyperGroupCard {
+                Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+                    AccentColorRow(vm)
+                }
+            }
+            Spacer(modifier = Modifier.height(24.dp))
         }
     }
 }
@@ -356,7 +803,7 @@ private fun AboutPage(vm: SearchViewModel, onLicense: () -> Unit) {
                         .background(MiuixTheme.colorScheme.primary),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(text = "R", fontSize = 36.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
+                    Text(text = "R", fontSize = 36.sp, fontWeight = FontWeight.ExtraBold, color = MiuixTheme.colorScheme.onPrimary)
                 }
             }
             Text(
@@ -476,7 +923,7 @@ private fun AboutPage(vm: SearchViewModel, onLicense: () -> Unit) {
                                 .padding(vertical = 12.dp),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text(text = "去下载", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                            Text(text = "去下载", color = MiuixTheme.colorScheme.onPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                         }
                         Box(
                             modifier = Modifier.weight(1f)
@@ -862,9 +1309,11 @@ private fun LicenseDetailPage(entry: LicenseEntry) {
             modifier = Modifier.padding(start = 24.dp, bottom = 12.dp),
         )
         Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+            modifier = Modifier.fillMaxWidth().weight(1f)
+                .padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
                 .clip(RoundedCornerShape(16.dp))
                 .background(cardBackground())
+                .verticalScroll(rememberScrollState())
                 .padding(16.dp),
         ) {
             Text(
@@ -873,5 +1322,139 @@ private fun LicenseDetailPage(entry: LicenseEntry) {
                 color = MiuixTheme.colorScheme.onSurface,
             )
         }
+    }
+}
+
+/** 赞助页：说明 + 微信赞赏码整图卡片 + 保存到相册。两套样式共用，深色下图片保持白底原图。 */
+@Composable
+private fun SponsorPage() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    Column(
+        modifier = Modifier.fillMaxSize().background(pageBackground())
+            .verticalScroll(rememberScrollState()),
+    ) {
+        Text(
+            text = "赞助支持",
+            fontWeight = FontWeight.ExtraBold,
+            fontSize = 32.sp,
+            color = MiuixTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(start = 24.dp, end = 20.dp, top = 12.dp, bottom = 16.dp),
+        )
+        Text(
+            text = "RuleSearch 是免费开源的，规则也由作者长期维护。" +
+                "如果它帮到了你，欢迎请作者喝杯咖啡，金额随意，感谢支持。",
+            fontSize = 15.sp,
+            lineHeight = 24.sp,
+            color = MiuixTheme.colorScheme.secondary,
+            modifier = Modifier.padding(horizontal = 16.dp),
+        )
+        Spacer(modifier = Modifier.height(18.dp))
+        // 赞赏码整图卡片：图内自带感谢语与黄底，不裁剪
+        Box(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                .shadow(8.dp, RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(16.dp))
+                .background(Color.White),
+        ) {
+            Image(
+                painter = painterResource(R.drawable.sponsor_qr),
+                contentDescription = "微信赞赏码",
+                contentScale = ContentScale.FillWidth,
+                modifier = Modifier.fillMaxWidth().aspectRatio(1f),
+            )
+        }
+        Box(
+            modifier = Modifier.fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, top = 20.dp)
+                .height(52.dp)
+                .clip(RoundedCornerShape(50))
+                .background(MiuixTheme.colorScheme.primary)
+                .clickable {
+                    scope.launch {
+                        val result = withContext(Dispatchers.IO) { saveSponsorImage(context) }
+                        val msg = when (result) {
+                            SponsorSaveResult.GALLERY -> "已保存到相册"
+                            SponsorSaveResult.APP_DIR -> "已保存到应用目录"
+                            SponsorSaveResult.FAILED -> "保存失败，请重试"
+                        }
+                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                    }
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = "保存图片到相册",
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                color = MiuixTheme.colorScheme.onPrimary,
+            )
+        }
+        Text(
+            text = "保存后打开微信扫一扫，从相册选取即可",
+            fontSize = 13.sp,
+            color = MiuixTheme.colorScheme.secondary,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 24.dp),
+        )
+    }
+}
+
+private enum class SponsorSaveResult { GALLERY, APP_DIR, FAILED }
+
+/**
+ * 把赞赏码图片写入相册。Android 10+ 走 MediaStore 免权限；
+ * 低版本先试公共相册目录（需存储权限），不行退到应用专属目录，不崩。
+ */
+private fun saveSponsorImage(context: Context): SponsorSaveResult {
+    val name = "sponsor_qr_" +
+        SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date()) + ".jpg"
+    val bytes = try {
+        context.resources.openRawResource(R.drawable.sponsor_qr).use { it.readBytes() }
+    } catch (e: Exception) {
+        return SponsorSaveResult.FAILED
+    }
+    if (Build.VERSION.SDK_INT >= 29) {
+        return try {
+            val values = ContentValues().apply {
+                put(MediaStore.Images.Media.DISPLAY_NAME, name)
+                put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES)
+                put(MediaStore.Images.Media.IS_PENDING, 1)
+            }
+            val uri = context.contentResolver.insert(
+                MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values,
+            ) ?: return SponsorSaveResult.FAILED
+            val out = context.contentResolver.openOutputStream(uri)
+                ?: return SponsorSaveResult.FAILED
+            out.use { it.write(bytes) }
+            values.clear()
+            values.put(MediaStore.Images.Media.IS_PENDING, 0)
+            context.contentResolver.update(uri, values, null, null)
+            SponsorSaveResult.GALLERY
+        } catch (e: Exception) {
+            SponsorSaveResult.FAILED
+        }
+    }
+    try {
+        val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES)
+        if (dir != null && (dir.exists() || dir.mkdirs())) {
+            val file = File(dir, name)
+            FileOutputStream(file).use { it.write(bytes) }
+            context.sendBroadcast(
+                Intent(Intent.ACTION_MEDIA_SCANNER_SCAN_FILE, Uri.fromFile(file)),
+            )
+            return SponsorSaveResult.GALLERY
+        }
+    } catch (e: Exception) {
+        // 无存储权限等情况：退到应用专属目录
+    }
+    return try {
+        val dir = context.getExternalFilesDir(Environment.DIRECTORY_PICTURES)
+            ?: return SponsorSaveResult.FAILED
+        FileOutputStream(File(dir, name)).use { it.write(bytes) }
+        SponsorSaveResult.APP_DIR
+    } catch (e: Exception) {
+        SponsorSaveResult.FAILED
     }
 }

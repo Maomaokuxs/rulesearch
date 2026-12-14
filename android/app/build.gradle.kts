@@ -20,8 +20,8 @@ android {
         applicationId = "com.rulesearch.app"
         minSdk = 26 // Chaquopy 17 要求 minSdk >= 24；26 起可用自适应图标
         targetSdk = 37
-        versionCode = 3
-        versionName = "0.1.2"
+        versionCode = 4
+        versionName = "0.2.0"
 
         ndk {
             // Python 3.13 只支持 arm64-v8a / x86_64；真机只留 arm64 构建最快
@@ -85,6 +85,7 @@ afterEvaluate {
 dependencies {
     // Miuix：版本号由 composite build 的 dependencySubstitution 提供
     implementation("top.yukonga.miuix.kmp:miuix-ui")
+    implementation("top.yukonga.miuix.kmp:miuix-icons")
 
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
