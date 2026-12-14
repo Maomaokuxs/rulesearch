@@ -270,7 +270,7 @@ private fun MineSubPage(onBack: () -> Unit, content: @Composable () -> Unit) {
                     .padding(horizontal = 12.dp, vertical = 8.dp),
             )
         }
-        Box(modifier = Modifier.fillMaxSize().weight(1f)) {
+        Box(modifier = Modifier.fillMaxSize().weight(1f).padding(top = 12.dp)) {
             content()
         }
     }
