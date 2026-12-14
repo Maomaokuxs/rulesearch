@@ -312,7 +312,7 @@ fun ManageTab(vm: SearchViewModel, onOpenStore: () -> Unit = {}) {
             Row(
                 modifier = Modifier.align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .padding(horizontal = 8.dp, vertical = 12.dp)
                     .shadow(elevation = 10.dp, shape = RoundedCornerShape(16.dp))
                     .clip(RoundedCornerShape(16.dp))
                     .background(cardBackground())
