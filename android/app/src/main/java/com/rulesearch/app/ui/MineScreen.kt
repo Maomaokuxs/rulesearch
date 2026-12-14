@@ -1201,6 +1201,7 @@ fun UpdateDialogHost(vm: SearchViewModel) {
                 onDismissRequest = { vm.resetUpdateState() },
                 properties = DialogProperties(usePlatformDefaultWidth = false),
             ) {
+                SheetWindowBlur()
                 var shown by remember { mutableStateOf(false) }
                 LaunchedEffect(Unit) { shown = true }
                 Box(
