@@ -176,7 +176,7 @@ fun BlocklistPage(vm: SearchViewModel) {
         }
         LazyColumn(
             modifier = Modifier.fillMaxSize().weight(1f),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp + LocalFloatingBarInset.current),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             // 自建词语：可删除

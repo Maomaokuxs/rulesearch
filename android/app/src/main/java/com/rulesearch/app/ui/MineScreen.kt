@@ -580,7 +580,7 @@ private fun MineMenuHyper(
                     onClick = onAbout,
                 )
             }
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(24.dp + LocalFloatingBarInset.current))
         }
     }
 }
@@ -716,7 +716,7 @@ private fun AppearancePage(vm: SearchViewModel) {
             Spacer(modifier = Modifier.height(12.dp))
             AccentColorRow(vm)
         }
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(24.dp + LocalFloatingBarInset.current))
     }
 }
 
@@ -828,7 +828,7 @@ private fun AppearanceHyper(vm: SearchViewModel) {
                     AccentColorRow(vm)
                 }
             }
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(24.dp + LocalFloatingBarInset.current))
         }
     }
 }
@@ -920,7 +920,7 @@ private fun AboutPage(vm: SearchViewModel, onLicense: () -> Unit) {
             fontSize = 12.sp,
             color = MiuixTheme.colorScheme.secondary,
             textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp),
+            modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp + LocalFloatingBarInset.current),
         )
     }
 }
@@ -1342,7 +1342,7 @@ private fun UpdatePage(vm: SearchViewModel) {
                     }
                 }
             }
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(24.dp + LocalFloatingBarInset.current))
         }
     }
 }
@@ -1754,7 +1754,7 @@ private fun LicensePage(onEntryClick: (LicenseEntry) -> Unit) {
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
-            contentPadding = PaddingValues(bottom = 24.dp),
+            contentPadding = PaddingValues(bottom = 24.dp + LocalFloatingBarInset.current),
         ) {
             for (license in order) {
                 val entries = groups[license] ?: continue
@@ -1919,7 +1919,7 @@ private fun SponsorPage() {
             fontSize = 13.sp,
             color = MiuixTheme.colorScheme.secondary,
             textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 24.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 24.dp + LocalFloatingBarInset.current),
         )
     }
 }

@@ -1,26 +1,41 @@
 package com.rulesearch.app.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,6 +44,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -46,6 +64,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.NavigationBar
 import top.yukonga.miuix.kmp.basic.NavigationBarItem
 import top.yukonga.miuix.kmp.basic.Scaffold
@@ -109,67 +128,92 @@ fun AppRoot(
         if (vm.openStoreRequest > 0) goTab(2)
     }
 
-    // Scaffold 默认 containerColor 是 surface（浅色白），而页面背景是 pageBackground()（浅色 #F2F3F5），
-    // 状态栏后面会露出一道白条；统一成 pageBackground() 让状态栏与页面同色。
-    Scaffold(
-        containerColor = pageBackground(),
-        bottomBar = {
-            // 底部栏与页面背景同色，只留一条 hairline 分隔；澎湃下去掉分割线（HyperCopy 式）。
-            val hyper = LocalUiStyle.current == UiStyle.HYPER
-            Column {
-                if (!hyper) {
+    val hyper = LocalUiStyle.current == UiStyle.HYPER
+
+    // 三个标签页内容（经典 / Miuix 共用，容器不同）
+    val pagerContent: @Composable () -> Unit = {
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier.fillMaxSize().graphicsLayer { alpha = pageAlpha; translationX = pageOffsetX },
+        ) { page ->
+            when (page) {
+                0 -> SearchTab(
+                    vm = vm,
+                    initialKeyword = initialKeyword,
+                    autoOpenDialog = autoOpenDialog,
+                )
+                1 -> FavoritesTab(vm = vm)
+                else -> MineTab(vm = vm)
+            }
+        }
+    }
+
+    if (hyper) {
+        // Miuix：内容铺满全屏从悬浮胶囊栏下滚过，栏浮在内容之上；
+        // 各滚动列表底部留白读 LocalFloatingBarInset（栏高 + 距底 + 导航栏内边距 + 间隙）。
+        val navBottom = with(LocalDensity.current) {
+            WindowInsets.navigationBars.getBottom(this).toDp()
+        }
+        CompositionLocalProvider(LocalFloatingBarInset provides 110.dp + navBottom) {
+            Box(modifier = Modifier.fillMaxSize().background(pageBackground())) {
+                pagerContent()
+                FloatingCapsuleBar(
+                    selected = pagerState.currentPage,
+                    onSelect = { i ->
+                        if (i == 0) vm.clearResults()
+                        goTab(i)
+                    },
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                )
+            }
+        }
+    } else {
+        // 经典：简约样式，底栏与布局保持原样。
+        // Scaffold 默认 containerColor 是 surface（浅色白），而页面背景是 pageBackground()（浅色 #F2F3F5），
+        // 状态栏后面会露出一道白条；统一成 pageBackground() 让状态栏与页面同色。
+        Scaffold(
+            containerColor = pageBackground(),
+            bottomBar = {
+                Column {
                     Box(
                         modifier = Modifier.fillMaxWidth().height(0.5.dp)
                             .background(MiuixTheme.colorScheme.secondary.copy(alpha = 0.15f)),
                     )
+                    NavigationBar(
+                        color = pageBackground(),
+                        showDivider = true,
+                    ) {
+                        val navColors = top.yukonga.miuix.kmp.basic.NavigationBarDefaults.navigationBarItemColors(
+                            selectedContentColor = MiuixTheme.colorScheme.primary,
+                            unselectedContentColor = MiuixTheme.colorScheme.secondary,
+                        )
+                        NavigationBarItem(
+                            selected = pagerState.currentPage == 0,
+                            onClick = { vm.clearResults(); goTab(0) },
+                            icon = Icons.Filled.Search,
+                            label = "搜索",
+                            colors = navColors,
+                        )
+                        NavigationBarItem(
+                            selected = pagerState.currentPage == 1,
+                            onClick = { goTab(1) },
+                            icon = Icons.Filled.FavoriteBorder,
+                            label = "收藏",
+                            colors = navColors,
+                        )
+                        NavigationBarItem(
+                            selected = pagerState.currentPage == 2,
+                            onClick = { goTab(2) },
+                            icon = Icons.Filled.Person,
+                            label = "我的",
+                            colors = navColors,
+                        )
+                    }
                 }
-                NavigationBar(
-                    color = pageBackground(),
-                    showDivider = !hyper,
-                ) {
-                val navColors = top.yukonga.miuix.kmp.basic.NavigationBarDefaults.navigationBarItemColors(
-                    selectedContentColor = MiuixTheme.colorScheme.primary,
-                    unselectedContentColor = MiuixTheme.colorScheme.secondary,
-                )
-                NavigationBarItem(
-                    selected = pagerState.currentPage == 0,
-                    onClick = { vm.clearResults(); goTab(0) },
-                    icon = if (hyper) MiuixIcons.Demibold.Search else Icons.Filled.Search,
-                    label = "搜索",
-                    colors = navColors,
-                )
-                NavigationBarItem(
-                    selected = pagerState.currentPage == 1,
-                    onClick = { goTab(1) },
-                    icon = if (hyper) MiuixIcons.Demibold.FavoritesFill else Icons.Filled.FavoriteBorder,
-                    label = "收藏",
-                    colors = navColors,
-                )
-                NavigationBarItem(
-                    selected = pagerState.currentPage == 2,
-                    onClick = { goTab(2) },
-                    icon = if (hyper) MiuixIcons.Demibold.Contacts else Icons.Filled.Person,
-                    label = "我的",
-                    colors = navColors,
-                )
-                }
-            }
-        },
-    ) { padding ->
-        Box(modifier = Modifier.padding(padding)) {
-            HorizontalPager(
-                state = pagerState,
-                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = pageAlpha; translationX = pageOffsetX },
-            ) { page ->
-                when (page) {
-                    0 -> SearchTab(
-                        vm = vm,
-                        initialKeyword = initialKeyword,
-                        autoOpenDialog = autoOpenDialog,
-                    )
-                    1 -> FavoritesTab(vm = vm)
-                    else -> MineTab(vm = vm)
-                }
+            },
+        ) { padding ->
+            Box(modifier = Modifier.padding(padding)) {
+                pagerContent()
             }
         }
     }
@@ -183,6 +227,93 @@ fun AppRoot(
             link = clipboardLink,
             onDismiss = onClipboardConsumed,
         )
+    }
+}
+
+/**
+ * Miuix 悬浮胶囊底栏（A 案）：居中胶囊，选中项 primary 胶囊底在标签间滑动，
+ * 半透明底 + 半透明白描边 + 柔和阴影，内容从栏下滚过。
+ */
+@Composable
+private fun FloatingCapsuleBar(
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val tabs = listOf(
+        MiuixIcons.Demibold.Search to "搜索",
+        MiuixIcons.Demibold.FavoritesFill to "收藏",
+        MiuixIcons.Demibold.Contacts to "我的",
+    )
+    val tabWidth = 86.dp
+    // 选中胶囊滑动：弹簧跟随当前标签
+    val pillOffset by animateDpAsState(
+        targetValue = tabWidth * selected,
+        animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+        label = "capsulePill",
+    )
+    val dark = LocalIsDark.current
+    Box(
+        modifier = modifier
+            .navigationBarsPadding()
+            .padding(bottom = 22.dp)
+            .shadow(elevation = 16.dp, shape = CircleShape)
+            .clip(CircleShape)
+            .background(cardBackground().copy(alpha = if (dark) 0.72f else 0.82f))
+            .border(
+                width = 1.dp,
+                color = Color.White.copy(alpha = if (dark) 0.16f else 0.65f),
+                shape = CircleShape,
+            )
+            .padding(8.dp),
+    ) {
+        // 选中底胶囊（在标签行下方滑动）
+        Box(
+            modifier = Modifier
+                .offset(x = pillOffset)
+                .width(tabWidth)
+                .height(52.dp)
+                .clip(CircleShape)
+                .background(MiuixTheme.colorScheme.primary),
+        )
+        Row {
+            tabs.forEachIndexed { i, (icon, label) ->
+                val isSelected = i == selected
+                val contentColor by animateColorAsState(
+                    targetValue = if (isSelected) {
+                        MiuixTheme.colorScheme.onPrimary
+                    } else {
+                        MiuixTheme.colorScheme.secondary
+                    },
+                    label = "capsuleTabColor",
+                )
+                Column(
+                    modifier = Modifier
+                        .width(tabWidth)
+                        .height(52.dp)
+                        .clip(CircleShape)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                        ) { onSelect(i) },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = label,
+                        tint = contentColor,
+                        modifier = Modifier.size(24.dp),
+                    )
+                    Text(
+                        text = label,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = contentColor,
+                    )
+                }
+            }
+        }
     }
 }
 

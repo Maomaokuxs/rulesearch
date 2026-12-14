@@ -255,7 +255,7 @@ fun RuleStoreScreen(vm: SearchViewModel) {
                             start = 16.dp,
                             end = 16.dp,
                             top = 4.dp,
-                            bottom = if (multiSelect) 96.dp else 24.dp,
+                            bottom = (if (multiSelect) 96.dp else 24.dp) + LocalFloatingBarInset.current,
                         ),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
@@ -293,7 +293,7 @@ fun RuleStoreScreen(vm: SearchViewModel) {
                             alpha = barAlpha
                             translationY = barOffsetY
                         }
-                        .padding(horizontal = 8.dp, vertical = 12.dp)
+                        .padding(start = 8.dp, end = 8.dp, top = 12.dp, bottom = 12.dp + LocalFloatingBarInset.current)
                         .shadow(elevation = 10.dp, shape = RoundedCornerShape(16.dp))
                         .clip(RoundedCornerShape(16.dp))
                         .background(cardBackground())

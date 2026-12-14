@@ -74,7 +74,7 @@ internal fun HomeView(
                 Column(
                     modifier = Modifier.fillMaxSize()
                         .verticalScroll(rememberScrollState())
-                        .padding(top = 8.dp, bottom = 104.dp),
+                        .padding(top = 8.dp, bottom = 104.dp + LocalFloatingBarInset.current),
                     horizontalAlignment = Alignment.Start,
                     verticalArrangement = Arrangement.Top,
                 ) {
@@ -96,10 +96,10 @@ internal fun HomeView(
                         )
                     }
                 }
-                // 底部锚定：零规则提示（有的话）在上，搜索框在下，距底 16dp
+                // 底部锚定：零规则提示（有的话）在上，搜索框在下，悬浮胶囊栏上方留 20dp
                 Column(
                     modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                        .padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
+                        .padding(start = 20.dp, end = 20.dp, bottom = LocalFloatingBarInset.current),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     if (vm.rulesLoaded && vm.rules.isEmpty()) {
