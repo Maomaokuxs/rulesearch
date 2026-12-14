@@ -167,6 +167,10 @@ internal fun ResultsView(
                     vm.loading && vm.results.isEmpty() -> {
                         Box(modifier = Modifier.weight(1f).fillMaxWidth())
                     }
+                    // 搜索中当前类还没结果：不提前报空，等全部检索完再说
+                    vm.loading && vm.currentTabResults.isEmpty() -> {
+                        Box(modifier = Modifier.weight(1f).fillMaxWidth())
+                    }
                     vm.results.isEmpty() -> {
                         Box(
                             modifier = Modifier.weight(1f).fillMaxWidth(),
