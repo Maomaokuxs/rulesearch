@@ -62,8 +62,9 @@ fun chipGray(): Color {
     val base = if (LocalIsDark.current) Color(0xFF2A2A2D) else Color(0xFFF0F0F3)
     val glass = LocalGlass.current
     if (!glass.active) return base
-    val a = if (glass.liquid) 0.62f else 0.88f
-    return base.copy(alpha = if (LocalHasBackground.current) maxOf(a, 0.92f) else a)
+    // 液态透（约 50%），高斯保守；背景图下液态不加实，靠遮罩+字重保可读
+    val a = if (glass.liquid) 0.50f else 0.88f
+    return base.copy(alpha = a)
 }
 
 /** 卡片背景：经典深色 #3f3f3f / 浅色白；澎湃浅白 / 深 #1F1F21。
@@ -79,7 +80,7 @@ fun cardBackground(): Color {
     }
     val glass = LocalGlass.current
     if (!glass.active) return base
-    val a = if (glass.liquid) 0.62f else 0.88f
-    // 背景图上卡片加实到 92%，收藏/我的页文字不被花图吃掉
-    return base.copy(alpha = if (LocalHasBackground.current) maxOf(a, 0.92f) else a)
+    // 液态卡片约 50% 透（深色同样透不全黑），高斯 88% 保守
+    val a = if (glass.liquid) 0.50f else 0.88f
+    return base.copy(alpha = a)
 }

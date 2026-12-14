@@ -248,25 +248,6 @@ fun AppRoot(
         androidx.compose.material3.LocalContentColor provides MiuixTheme.colorScheme.onBackground,
     ) {
         Box(modifier = Modifier.fillMaxSize().background(pageBackground())) {
-            // 全局背景图 + 可调遮罩（深浅模式匹配，保证文字可读）
-            vm.backgroundImage?.let { path ->
-                val bmp = androidx.compose.runtime.remember(path) {
-                    android.graphics.BitmapFactory.decodeFile(path)
-                        ?.asImageBitmap()
-                }
-                if (bmp != null) {
-                    androidx.compose.foundation.Image(
-                        bitmap = bmp,
-                        contentDescription = null,
-                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                    Box(
-                        modifier = Modifier.fillMaxSize()
-                            .background(pageBackground().copy(alpha = vm.backgroundMask))
-                    )
-                }
-            }
             Box(
                 modifier = Modifier.fillMaxSize()
                     // 顶部留状态栏高度（原 Scaffold 的 top padding），返回箭头/标题不进通知栏
@@ -284,6 +265,33 @@ fun AppRoot(
                         },
                     ),
             ) {
+                // 背景图画进采样层：液态胶囊折射/高斯模糊采到的才是图本身，
+                // 画在层外时透明区采样为黑、胶囊全黑。向上偏移补状态栏留白。
+                Box(
+                    modifier = Modifier.fillMaxSize()
+                        .offset(y = (-48).dp)
+                        .background(pageBackground())
+                )
+                vm.backgroundImage?.let { path ->
+                    val bmp = androidx.compose.runtime.remember(path) {
+                        android.graphics.BitmapFactory.decodeFile(path)
+                            ?.asImageBitmap()
+                    }
+                    if (bmp != null) {
+                        androidx.compose.foundation.Image(
+                            bitmap = bmp,
+                            contentDescription = null,
+                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize().offset(y = (-48).dp),
+                        )
+                        Box(
+                            modifier = Modifier.fillMaxSize().offset(y = (-48).dp)
+                                .background(
+                                    pageBackground().copy(alpha = vm.backgroundMask)
+                                )
+                        )
+                    }
+                }
                 HorizontalPager(
                     state = pagerState,
                     // 三页全保活：切页不重组整页，玻璃采样不重建，切页跟手
@@ -431,7 +439,7 @@ private fun FloatingCapsuleBar(
     }
     val density = LocalDensity.current
     // 液态玻璃 tint：比毛玻璃透得多，让折射内容透出来；文字可读性靠轻模糊兜底
-    val liquidTint = cardBg.copy(alpha = if (dark) 0.30f else 0.26f)
+    val liquidTint = cardBg.copy(alpha = if (dark) 0.22f else 0.18f)
     // 胶囊尺寸显式动画：父布局 BottomCenter 居中锚定，宽度在三标签窄宽与
     // 多选近全宽（左右各留 16dp）之间弹簧过渡，中心不动、两端对称伸长收缩。
     // 不用 animateContentSize 让内容撑宽度（锚点不对、宽度跳变）。
@@ -473,7 +481,8 @@ private fun FloatingCapsuleBar(
                         shape = { CircleShape },
                         effects = {
                             vibrancy()
-                            blur(with(density) { 2.dp.toPx() })
+                            // 液态轻模糊（非高斯重磨砂）：尽量透+一点玻璃感
+                            blur(with(density) { 6.dp.toPx() })
                             lens(
                                 refractionHeight = with(density) { 28.dp.toPx() },
                                 refractionAmount = with(density) { 52.dp.toPx() },
