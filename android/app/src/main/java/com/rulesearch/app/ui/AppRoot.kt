@@ -243,6 +243,7 @@ fun AppRoot(
         } else {
             GlassState()
         },
+        LocalHasBackground provides (vm.backgroundImage != null),
         LocalContentColor provides MiuixTheme.colorScheme.onBackground,
         androidx.compose.material3.LocalContentColor provides MiuixTheme.colorScheme.onBackground,
     ) {
