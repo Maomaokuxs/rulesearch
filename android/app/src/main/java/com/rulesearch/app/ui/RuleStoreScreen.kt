@@ -219,6 +219,15 @@ fun RuleStoreScreen(vm: SearchViewModel) {
             }
         }
 
+        if (vm.storeSource.isNotBlank() && !multiSelect) {
+            Text(
+                text = "当前源：${vm.storeSource}",
+                fontSize = 12.sp,
+                color = MiuixTheme.colorScheme.secondary,
+                modifier = Modifier.padding(start = 24.dp, top = 2.dp),
+            )
+        }
+
         // 筛选 chips：全部 / 网盘 / 磁力（带数量）
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
