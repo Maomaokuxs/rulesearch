@@ -29,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.input.ImeAction
@@ -136,6 +137,7 @@ internal fun SearchBoxStatic(
     showFunnel: Boolean = false,
     funnelActive: Boolean = false,
     onFunnelClick: () -> Unit = {},
+    shadow: Boolean = false,
     sharedTransitionScope: SharedTransitionScope,
     animatedVisibilityScope: AnimatedContentScope,
 ) {
@@ -160,6 +162,11 @@ internal fun SearchBoxStatic(
                 )
             }
         )
+            // 首页沉底时带阴影，与背景分开轮廓（结果页顶部框不带）
+            .then(
+                if (shadow) Modifier.shadow(elevation = 10.dp, shape = RoundedCornerShape(16.dp))
+                else Modifier
+            )
             .clip(RoundedCornerShape(16.dp))
             .background(MiuixTheme.colorScheme.secondaryContainer)
             .border(
