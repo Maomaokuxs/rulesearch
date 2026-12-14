@@ -88,7 +88,7 @@ import top.yukonga.miuix.kmp.icon.extended.Favorites
 import top.yukonga.miuix.kmp.icon.extended.Hide
 import top.yukonga.miuix.kmp.icon.extended.Info
 import top.yukonga.miuix.kmp.icon.extended.ListView
-import top.yukonga.miuix.kmp.icon.extended.Phone
+import top.yukonga.miuix.kmp.icon.extended.Settings
 import top.yukonga.miuix.kmp.icon.extended.Show
 import top.yukonga.miuix.kmp.icon.extended.Store
 import top.yukonga.miuix.kmp.icon.extended.Theme
@@ -756,7 +756,7 @@ private fun AppearanceHyper(vm: SearchViewModel) {
                 ThemeMode.entries.forEach { mode ->
                     HyperMenuRow(
                         icon = when (mode) {
-                            ThemeMode.SYSTEM -> MiuixIcons.Phone
+                            ThemeMode.SYSTEM -> MiuixIcons.Settings
                             ThemeMode.LIGHT -> MiuixIcons.Show
                             ThemeMode.DARK -> MiuixIcons.Hide
                         },
