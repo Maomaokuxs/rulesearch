@@ -5,6 +5,7 @@ import android.content.Context
 import android.os.SystemClock
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -16,6 +17,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -332,6 +335,15 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
     private var searchJob: Job? = null
     private var searchGen = 0
 
+    /** 流式搜索进度：已完成规则数 / 本次总规则数（进度条用） */
+    var searchDoneRules by mutableIntStateOf(0)
+        private set
+    var searchTotalRules by mutableIntStateOf(0)
+        private set
+    /** 本次搜索用时（秒，搜完定格；搜索中为 0） */
+    var searchElapsedSec by mutableDoubleStateOf(0.0)
+        private set
+
     // 链接检测：url -> 检测状态，磁力不参与；检测结果按链接缓存 30 分钟
     var linkStatus by mutableStateOf<Map<String, LinkStatus>>(emptyMap())
     var checkingLinks by mutableStateOf(false)
@@ -636,29 +648,70 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         hiddenPanBrands = emptySet()
         searchJob?.cancel()
         val gen = ++searchGen
+        // 先清场：旧结果立刻消失，流式结果逐条追加（快源在前）
+        loading = true
+        error = null
+        results = emptyList()
+        selectedTab = 0 // 新搜索回到第一个 tab
+        linkStatus = emptyMap()
+        checkProgress = null
+        filteredCount = 0
+        searchDoneRules = 0
+        searchTotalRules = enabled?.size ?: 0
+        searchElapsedSec = 0.0
         searchJob = viewModelScope.launch {
-            loading = true
-            error = null
+            val startMs = SystemClock.uptimeMillis()
             try {
-                // 传 JSON 字符串：Chaquopy 不会自动转换 Java List
-                val enabledJson = enabled?.let { JSONArray(it).toString() }
-                val jsonStr = withContext(Dispatchers.IO) {
-                    Python.getInstance()
-                        .getModule("engine_bridge")
-                        .callAttr("search", kw, enabledJson)
-                        .toString()
+                // 规则还没加载完时先等它加载，再拿启用名单逐条跑
+                val names = enabled ?: run {
+                    loadRules()
+                    enabledRuleNames().orEmpty()
                 }
-                results = parseResults(jsonStr)
-                selectedTab = 0 // 新搜索回到第一个 tab
-                linkStatus = emptyMap()
-                checkProgress = null
+                if (searchGen != gen) return@launch
+                if (names.isEmpty()) {
+                    // 零规则（还没装）与全部禁用分开：前者走零规则空态，后者报错
+                    if (rules.isNotEmpty()) error = "请至少启用一个搜索源"
+                    return@launch
+                }
+                searchTotalRules = names.size
+                // 并发限 8 条规则同时跑（与旧 search_all 的 max_workers 一致）；
+                // 每条回来立刻追加，searchGen 守卫挡住旧搜索的迟到结果
+                val semaphore = Semaphore(8)
+                val seenUrls = mutableSetOf<String>()
+                var filteredSum = 0
+                names.map { name ->
+                    async {
+                        val jsonStr = semaphore.withPermit {
+                            withContext(Dispatchers.IO) {
+                                Python.getInstance()
+                                    .getModule("engine_bridge")
+                                    .callAttr("search_one", name, kw)
+                                    .toString()
+                            }
+                        }
+                        if (searchGen != gen) return@async
+                        val o = JSONObject(jsonStr)
+                        val fresh = parseResultArray(o.optJSONArray("results"))
+                            .filter { seenUrls.add(it.url) }
+                        if (fresh.isNotEmpty()) results = results + fresh
+                        filteredSum += o.optInt("filtered")
+                        filteredCount = filteredSum
+                        searchDoneRules++
+                    }
+                }.awaitAll()
+                if (searchGen != gen) return@launch
+                if (filteredSum > 0) {
+                    totalFiltered += filteredSum
+                    prefs.edit().putLong(KEY_TOTAL_FILTERED, totalFiltered).apply()
+                }
+                searchElapsedSec = (SystemClock.uptimeMillis() - startMs) / 1000.0
                 // 搜完结果先出，检测在后台异步跑，逐条出状态
                 checkAllLinks()
             } catch (e: kotlinx.coroutines.CancellationException) {
                 // 用户主动取消，不显示错误
                 throw e
             } catch (e: Exception) {
-                error = e.message ?: e.toString()
+                if (searchGen == gen) error = e.message ?: e.toString()
             } finally {
                 // 只有最新任务才清 loading，避免旧任务覆盖新搜索状态
                 if (searchGen == gen) loading = false
@@ -698,14 +751,9 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun parseResults(jsonStr: String): List<SearchResultUi> {
-        val o = JSONObject(jsonStr)
-        filteredCount = o.optInt("filtered")
-        if (filteredCount > 0) {
-            totalFiltered += filteredCount
-            prefs.edit().putLong(KEY_TOTAL_FILTERED, totalFiltered).apply()
-        }
-        val arr = o.optJSONArray("results") ?: return emptyList()
+    /** 解析 search_one 返回的 results 数组。 */
+    private fun parseResultArray(arr: JSONArray?): List<SearchResultUi> {
+        if (arr == null) return emptyList()
         return List(arr.length()) { i ->
             val r = arr.getJSONObject(i)
             SearchResultUi(
@@ -723,10 +771,14 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
     fun clearResults() {
         searchJob?.cancel()
         searchJob = null
+        searchGen++ // 挡住已取消搜索的迟到结果
         loading = false
         results = emptyList()
         error = null
         filteredCount = 0
+        searchDoneRules = 0
+        searchTotalRules = 0
+        searchElapsedSec = 0.0
         selectedTab = 0
         searched = false
         selectionMode = false
@@ -1256,12 +1308,15 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         prefs.edit().putString(KEY_HISTORY, JSONArray(updated).toString()).apply()
     }
 
-    /** 按 kind 分组：网盘在前，磁力在后（derivedStateOf 缓存，避免每次重组都重算） */
+    /**
+     * 按 kind 分组：网盘在前，磁力在后（derivedStateOf 缓存，避免每次重组都重算）。
+     * 两组恒定存在（可为空）：流式搜索中分段位置不跳、计数实时涨。
+     */
     val groupedResults: List<Pair<String, List<SearchResultUi>>> by derivedStateOf {
         val groups = results.groupBy { it.kind }
-        listOfNotNull(
-            groups["pan"]?.let { "网盘" to it },
-            groups["magnet"]?.let { "磁力" to it },
+        listOf(
+            "网盘" to (groups["pan"] ?: emptyList()),
+            "磁力" to (groups["magnet"] ?: emptyList()),
             // 未知 kind 的兜底
             *groups.filterKeys { it != "pan" && it != "magnet" }
                 .map { (k, v) -> k to v }.toTypedArray(),
