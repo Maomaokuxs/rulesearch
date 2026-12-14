@@ -33,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -292,6 +293,7 @@ fun RuleStoreScreen(vm: SearchViewModel) {
                             translationY = barOffsetY
                         }
                         .padding(horizontal = 16.dp, vertical = 12.dp)
+                        .shadow(elevation = 10.dp, shape = RoundedCornerShape(16.dp))
                         .clip(RoundedCornerShape(16.dp))
                         .background(cardBackground())
                         .padding(horizontal = 16.dp, vertical = 12.dp),
