@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -41,12 +42,15 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rulesearch.app.SearchViewModel
 import kotlinx.coroutines.delay
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.extended.ChevronBackward
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
@@ -65,7 +69,13 @@ internal fun SearchPage(
     var text by remember { mutableStateOf(initialText) }
     var online by remember { mutableStateOf<List<String>>(emptyList()) }
 
-    BackHandler { onClose() }
+    val focusManager = LocalFocusManager.current
+    fun close() {
+        focusManager.clearFocus()
+        onClose()
+    }
+
+    BackHandler { close() }
 
     // 在线建议：输入防抖 400ms，失败就只显示历史
     LaunchedEffect(text) {
@@ -87,16 +97,17 @@ internal fun SearchPage(
         if (k.isEmpty()) return
         vm.keyword = k
         vm.search()
-        onClose()
+        close()
     }
 
     Column(
         modifier = Modifier.fillMaxSize().background(pageBackground())
+            .imePadding()
             // 点空白处回首页（行内点击由各行自己消费，不会误触）
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
-            ) { onClose() },
+            ) { close() },
     ) {
         // 顶栏：返回 + 搜索框（48dp，自动聚焦弹键盘）
         Row(
@@ -105,13 +116,13 @@ internal fun SearchPage(
         ) {
             Box(
                 modifier = Modifier.size(40.dp).clip(CircleShape)
-                    .clickable { onClose() },
+                    .clickable { close() },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    imageVector = MiuixIcons.Demibold.ChevronBackward,
                     contentDescription = "返回",
-                    tint = MiuixTheme.colorScheme.onSurface,
+                    tint = MiuixTheme.colorScheme.primary,
                     modifier = Modifier.size(24.dp),
                 )
             }

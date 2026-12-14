@@ -284,7 +284,7 @@ fun ResultSheet(
                     text = if (isMagnet) "用下载器打开" else "打开链接",
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Medium,
-                    color = Color.White,
+                    color = MiuixTheme.colorScheme.onPrimary,
                 )
             }
             // 次按钮：分享（灰底，48dp 高，16dp 圆角）

@@ -3,6 +3,7 @@ package com.rulesearch.app.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import com.rulesearch.app.PAN_BRAND_DEFS
+import com.rulesearch.app.UiStyle
 
 /** 网盘品牌色：结果行里那个 8dp 小圆点的颜色，一眼认品牌。 */
 val BRAND_COLORS: Map<String, Color> = mapOf(
@@ -33,14 +34,34 @@ fun brandLabel(key: String): String =
 
 val COLOR_SWITCH_OFF = Color(0xFFE3E3E8)
 
-/** 深浅自适应灰（用户 mock 调定深色值 #3f3f3f）：历史胶囊、分段容器、未选中 chip、多选圈、骨架屏 */
+/** 深浅自适应灰：历史胶囊、分段容器、未选中 chip、多选圈、骨架屏。经典深色 #3f3f3f（用户 mock 调定）；澎湃浅 #F5F5F7 / 深 #2A2A2D。 */
 @Composable
-fun cardGray(): Color = if (LocalIsDark.current) Color(0xFF3F3F3F) else Color(0xFFF2F3F5)
+fun cardGray(): Color = when {
+    LocalUiStyle.current == UiStyle.HYPER ->
+        if (LocalIsDark.current) Color(0xFF2A2A2D) else Color(0xFFF5F5F7)
+    LocalIsDark.current -> Color(0xFF3F3F3F)
+    else -> Color(0xFFF2F3F5)
+}
 
-/** 页面背景：深色纯黑 / 浅色浅灰（浅色下与白色导航栏区分） */
+/** 页面背景：经典深色纯黑 / 浅色浅灰；澎湃浅 #F5F5F7 / 深 #101010。 */
 @Composable
-fun pageBackground(): Color = if (LocalIsDark.current) Color.Black else Color(0xFFF2F3F5)
+fun pageBackground(): Color = when {
+    LocalUiStyle.current == UiStyle.HYPER ->
+        if (LocalIsDark.current) Color(0xFF101010) else Color(0xFFF5F5F7)
+    LocalIsDark.current -> Color.Black
+    else -> Color(0xFFF2F3F5)
+}
 
-/** 卡片背景：深色 #3f3f3f / 浅色白 */
+/** Miuix 结果卡 chips / 状态胶囊的灰底：浅 #F0F0F3 / 深 #2A2A2D（压在卡片上看得出轮廓）。 */
 @Composable
-fun cardBackground(): Color = if (LocalIsDark.current) Color(0xFF3F3F3F) else Color.White
+fun chipGray(): Color =
+    if (LocalIsDark.current) Color(0xFF2A2A2D) else Color(0xFFF0F0F3)
+
+/** 卡片背景：经典深色 #3f3f3f / 浅色白；澎湃浅白 / 深 #1F1F21。 */
+@Composable
+fun cardBackground(): Color = when {
+    LocalUiStyle.current == UiStyle.HYPER ->
+        if (LocalIsDark.current) Color(0xFF1F1F21) else Color.White
+    LocalIsDark.current -> Color(0xFF3F3F3F)
+    else -> Color.White
+}

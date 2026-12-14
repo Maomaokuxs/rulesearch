@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.sp
 import com.rulesearch.app.FavoriteUi
 import com.rulesearch.app.SearchResultUi
 import com.rulesearch.app.SearchViewModel
+import com.rulesearch.app.UiStyle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -38,17 +39,29 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 @Composable
 fun FavoritesTab(vm: SearchViewModel) {
     var opened by remember { mutableStateOf<FavoriteUi?>(null) }
+    val hyper = LocalUiStyle.current == UiStyle.HYPER
 
     Column(
         modifier = Modifier.fillMaxSize().background(pageBackground()),
     ) {
-        Text(
-            text = "收藏",
-            fontWeight = FontWeight.ExtraBold,
-            fontSize = 32.sp,
-            color = MiuixTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(start = 24.dp, end = 20.dp, top = 64.dp, bottom = 16.dp),
-        )
+        if (hyper) {
+            // Miuix：自绘标题，位置与二级页标题对齐
+            Text(
+                text = "收藏",
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 32.sp,
+                color = MiuixTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(start = 24.dp, end = 20.dp, top = 64.dp, bottom = 16.dp),
+            )
+        } else {
+            Text(
+                text = "收藏",
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 32.sp,
+                color = MiuixTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(start = 24.dp, end = 20.dp, top = 64.dp, bottom = 16.dp),
+            )
+        }
         if (vm.favorites.isEmpty()) {
             Box(
                 modifier = Modifier.fillMaxSize(),

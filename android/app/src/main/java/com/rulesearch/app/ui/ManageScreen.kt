@@ -57,12 +57,14 @@ import com.rulesearch.app.RuleTestResult
 import com.rulesearch.app.RuleUi
 import com.rulesearch.app.RuleUpdate
 import com.rulesearch.app.SearchViewModel
+import com.rulesearch.app.UiStyle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
+import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -71,6 +73,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 @Composable
 fun ManageTab(vm: SearchViewModel, onOpenStore: () -> Unit = {}) {
     val context = LocalContext.current
+    val hyper = LocalUiStyle.current == UiStyle.HYPER
     val scope = rememberCoroutineScope()
     var selectedRule by remember { mutableStateOf<RuleUi?>(null) }
     var testingRule by remember { mutableStateOf<RuleUi?>(null) }
@@ -193,7 +196,7 @@ fun ManageTab(vm: SearchViewModel, onOpenStore: () -> Unit = {}) {
                 ) {
                     Text(
                         text = "去规则商店",
-                        color = Color.White,
+                        color = MiuixTheme.colorScheme.onPrimary,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
                     )
@@ -211,7 +214,6 @@ fun ManageTab(vm: SearchViewModel, onOpenStore: () -> Unit = {}) {
                     title = "添加规则",
                     onClick = { picker.launch("*/*") },
                 )
-                ManageDivider()
                 val rp = vm.ruleTestProgress
                 ManageMenuRow(
                     title = "检测全部",
@@ -220,12 +222,6 @@ fun ManageTab(vm: SearchViewModel, onOpenStore: () -> Unit = {}) {
                     } else null,
                     onClick = { if (!vm.testingAllRules) vm.testAllRules() },
                 )
-                ManageDivider()
-                ManageMenuRow(
-                    title = "规则商店",
-                    onClick = onOpenStore,
-                )
-                ManageDivider()
                 ManageMenuRow(
                     title = "检查更新",
                     trailingText = if (checkingUpdates) "检查中…" else null,
@@ -251,56 +247,68 @@ fun ManageTab(vm: SearchViewModel, onOpenStore: () -> Unit = {}) {
                 )
             }
 
-            // 分组标题
-            Text(
-                text = "已添加",
-                fontSize = 13.sp,
-                color = MiuixTheme.colorScheme.secondary,
-                modifier = Modifier.padding(start = 24.dp, top = 16.dp, bottom = 8.dp),
+            // 规则列表：按网盘/磁力分组，一组一张卡，卡内靠留白分行、无分割线
+            val ruleGroups = listOf(
+                "网盘" to vm.rules.filter { it.type != "magnet" },
+                "磁力" to vm.rules.filter { it.type == "magnet" },
             )
-
-            // 第二张卡片：规则列表
-            Column(
-                modifier = Modifier.fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(cardBackground()),
-            ) {
-                vm.rules.forEachIndexed { index, rule ->
-                    if (index > 0) ManageDivider()
-                    RuleListRow(
-                        rule = rule,
-                        enabled = vm.isRuleEnabled(rule.name),
-                        health = vm.ruleHealth[rule.name],
-                        multiSelect = multiSelect,
-                        checked = rule.name in selectedRules,
-                        checkEnabled = rule.source == "user",
-                        onClick = {
-                            if (multiSelect) {
-                                if (rule.source == "user") {
-                                    selectedRules = if (rule.name in selectedRules) selectedRules - rule.name
-                                    else selectedRules + rule.name
-                                }
-                            } else {
-                                selectedRule = rule
-                            }
-                        },
-                        onToggle = { vm.setRuleEnabled(rule.name, it) },
-                        onCheckedChange = { checked ->
-                            selectedRules = if (checked) selectedRules + rule.name
-                            else selectedRules - rule.name
-                        },
-                        onLongClick = {
-                            if (!multiSelect) {
-                                if (rule.source == "user") {
-                                    multiSelect = true
-                                    selectedRules = setOf(rule.name)
-                                } else {
-                                    toast("内置规则不能删除")
-                                }
-                            }
-                        },
-                    )
+            ruleGroups.forEach { (groupName, groupRules) ->
+                if (groupRules.isNotEmpty()) {
+                    if (hyper) {
+                        SmallTitle(
+                            text = groupName,
+                            insideMargin = PaddingValues(start = 20.dp, top = 16.dp, bottom = 8.dp),
+                        )
+                    } else {
+                        Text(
+                            text = groupName,
+                            fontSize = 13.sp,
+                            color = MiuixTheme.colorScheme.secondary,
+                            modifier = Modifier.padding(start = 24.dp, top = 16.dp, bottom = 8.dp),
+                        )
+                    }
+                    Column(
+                        modifier = Modifier.fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(cardBackground()),
+                    ) {
+                        groupRules.forEach { rule ->
+                            RuleListRow(
+                                rule = rule,
+                                enabled = vm.isRuleEnabled(rule.name),
+                                health = vm.ruleHealth[rule.name],
+                                multiSelect = multiSelect,
+                                checked = rule.name in selectedRules,
+                                checkEnabled = rule.source == "user",
+                                onClick = {
+                                    if (multiSelect) {
+                                        if (rule.source == "user") {
+                                            selectedRules = if (rule.name in selectedRules) selectedRules - rule.name
+                                            else selectedRules + rule.name
+                                        }
+                                    } else {
+                                        selectedRule = rule
+                                    }
+                                },
+                                onToggle = { vm.setRuleEnabled(rule.name, it) },
+                                onCheckedChange = { checked ->
+                                    selectedRules = if (checked) selectedRules + rule.name
+                                    else selectedRules - rule.name
+                                },
+                                onLongClick = {
+                                    if (!multiSelect) {
+                                        if (rule.source == "user") {
+                                            multiSelect = true
+                                            selectedRules = setOf(rule.name)
+                                        } else {
+                                            toast("内置规则不能删除")
+                                        }
+                                    }
+                                },
+                            )
+                        }
+                    }
                 }
             }
             Spacer(modifier = Modifier.height(if (multiSelect) 96.dp else 24.dp))
@@ -312,7 +320,7 @@ fun ManageTab(vm: SearchViewModel, onOpenStore: () -> Unit = {}) {
             Row(
                 modifier = Modifier.align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .padding(horizontal = 8.dp, vertical = 12.dp)
                     .shadow(elevation = 10.dp, shape = RoundedCornerShape(16.dp))
                     .clip(RoundedCornerShape(16.dp))
                     .background(cardBackground())
@@ -323,7 +331,7 @@ fun ManageTab(vm: SearchViewModel, onOpenStore: () -> Unit = {}) {
                 Text(
                     text = if (allDeletableSelected) "取消全选" else "全选",
                     fontSize = 15.sp,
-                    fontWeight = FontWeight.Medium,
+                    fontWeight = if (LocalUiStyle.current == UiStyle.HYPER) FontWeight.Bold else FontWeight.Medium,
                     color = MiuixTheme.colorScheme.primary,
                     modifier = Modifier.clip(RoundedCornerShape(8.dp))
                         .clickable {
@@ -341,12 +349,15 @@ fun ManageTab(vm: SearchViewModel, onOpenStore: () -> Unit = {}) {
                         .clickable(enabled = selectedRules.isNotEmpty() && !batchDeleting) {
                             showDeleteConfirm = true
                         }
-                        .padding(horizontal = 20.dp, vertical = 10.dp),
+                        .padding(
+                            horizontal = if (LocalUiStyle.current == UiStyle.HYPER) 24.dp else 20.dp,
+                            vertical = if (LocalUiStyle.current == UiStyle.HYPER) 12.dp else 10.dp,
+                        ),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         text = if (batchDeleting) "删除中…" else "删除所选（${selectedRules.size}）",
-                        color = Color.White,
+                        color = MiuixTheme.colorScheme.onPrimary,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
                     )
@@ -525,15 +536,6 @@ fun ManageTab(vm: SearchViewModel, onOpenStore: () -> Unit = {}) {
     }
 }
 
-/** 卡片内 hairline 分割线。 */
-@Composable
-private fun ManageDivider() {
-    Box(
-        modifier = Modifier.fillMaxWidth().padding(start = 16.dp)
-            .height(0.5.dp).background(MiuixTheme.colorScheme.outline),
-    )
-}
-
 /** 第一张卡片里的菜单行：标题 + 右侧箭头。 */
 @Composable
 private fun ManageMenuRow(
@@ -662,7 +664,7 @@ private fun RuleListRow(
                         text = "✓",
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White,
+                        color = MiuixTheme.colorScheme.onPrimary,
                     )
                 }
             }
@@ -975,7 +977,7 @@ private fun UpdateDialog(
                                         u.isNew -> "安装"
                                         else -> "更新"
                                     },
-                                    color = Color.White,
+                                    color = MiuixTheme.colorScheme.onPrimary,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold,
                                 )
@@ -1006,7 +1008,7 @@ private fun UpdateDialog(
                             .padding(vertical = 12.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(text = "全部更新", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        Text(text = "全部更新", color = MiuixTheme.colorScheme.onPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                     }
                 }
                 Box(
