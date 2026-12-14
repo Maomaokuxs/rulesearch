@@ -752,76 +752,19 @@ private fun AppearancePage(vm: SearchViewModel) {
 }
 
 /**
- * 深浅模式一行下拉：当前值 + ⌄，点击在箭头下方展开锚定小下拉框
- * （圆角 16、阴影、三行单选、选中加粗打勾），点选生效收起、点外面收起。
+ * 深浅模式下拉：Miuix 原生 WindowDropdownPreference（HyperCopy 同款形态：
+ * 右侧当前值 + 上下箭头、锚定圆角菜单、选中项高亮底 + 对勾指示）。
+ * 经典与 Miuix 共用，点选即生效、点外面收起。
  */
 @Composable
 private fun ThemeModeDropdown(vm: SearchViewModel) {
-    var expanded by remember { mutableStateOf(false) }
-    Box(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .clickable { expanded = true }
-                .padding(vertical = 16.dp),
-        ) {
-            Text(
-                text = "深浅模式",
-                fontSize = 16.sp,
-                color = MiuixTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f),
-            )
-            Text(
-                text = vm.themeMode.label,
-                fontSize = 15.sp,
-                color = MiuixTheme.colorScheme.secondary,
-            )
-            Text(
-                text = "  ⌄",
-                fontSize = 15.sp,
-                color = MiuixTheme.colorScheme.secondary,
-            )
-        }
-        androidx.compose.material3.DropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false },
-            modifier = Modifier
-                .background(MiuixTheme.colorScheme.surface)
-                .width(200.dp),
-            shape = RoundedCornerShape(16.dp),
-            shadowElevation = 8.dp,
-        ) {
-            ThemeMode.entries.forEach { mode ->
-                val selected = vm.themeMode == mode
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth()
-                        .clickable {
-                            vm.setTheme(mode)
-                            expanded = false
-                        }
-                        .padding(horizontal = 16.dp, vertical = 13.dp),
-                ) {
-                    Text(
-                        text = mode.label,
-                        fontSize = 15.sp,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                        color = MiuixTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (selected) {
-                        Text(
-                            text = "✓",
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MiuixTheme.colorScheme.primary,
-                        )
-                    }
-                }
-            }
-        }
-    }
+    top.yukonga.miuix.kmp.preference.WindowDropdownPreference(
+        title = "深浅模式",
+        items = ThemeMode.entries.map { it.label },
+        selectedIndex = ThemeMode.entries.indexOf(vm.themeMode),
+        onSelectedIndexChange = { vm.setTheme(ThemeMode.entries[it]) },
+        insideMargin = PaddingValues(horizontal = 0.dp, vertical = 16.dp),
+    )
 }
 
 /**
