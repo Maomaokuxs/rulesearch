@@ -267,8 +267,9 @@ fun AppRoot(
             ) {
                 // 背景图画进采样层：液态胶囊折射/高斯模糊采到的才是图本身，
                 // 画在层外时透明区采样为黑、胶囊全黑。向上偏移补状态栏留白。
+                val bgHeight = LocalConfiguration.current.screenHeightDp.dp + 96.dp
                 Box(
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier.fillMaxWidth().height(bgHeight)
                         .offset(y = (-48).dp)
                         .background(pageBackground())
                 )
@@ -282,10 +283,10 @@ fun AppRoot(
                             bitmap = bmp,
                             contentDescription = null,
                             contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize().offset(y = (-48).dp),
+                            modifier = Modifier.fillMaxWidth().height(bgHeight).offset(y = (-48).dp),
                         )
                         Box(
-                            modifier = Modifier.fillMaxSize().offset(y = (-48).dp)
+                            modifier = Modifier.fillMaxWidth().height(bgHeight).offset(y = (-48).dp)
                                 .background(
                                     pageBackground().copy(alpha = vm.backgroundMask)
                                 )
@@ -469,7 +470,15 @@ private fun FloatingCapsuleBar(
                     // 切页动画期间冻结采样：实心压层顶替，动画结束恢复玻璃
                     Modifier
                         .clip(CircleShape)
-                        .background(cardBg.copy(alpha = 0.94f))
+                        .background(
+                            cardBg.copy(
+                                alpha = if (liquid) {
+                                    if (dark) 0.35f else 0.30f
+                                } else {
+                                    if (dark) 0.72f else 0.82f
+                                }
+                            )
+                        )
                         .border(
                             width = 1.dp,
                             color = Color.White.copy(alpha = if (dark) 0.16f else 0.65f),
