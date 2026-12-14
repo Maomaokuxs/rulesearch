@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -82,6 +84,30 @@ internal fun HomeView(
                 onSearch = { go(it) },
                 onDelete = { vm.deleteHistoryItem(it) },
             )
+        }
+        // 零规则提示放页面底部，不占历史搜索的位置
+        if (vm.rulesLoaded && vm.rules.isEmpty()) {
+            Text(
+                text = "暂无规则，去规则商店安装后就能搜了",
+                fontSize = 14.sp,
+                color = MiuixTheme.colorScheme.secondary,
+                modifier = Modifier.padding(top = 24.dp, start = 20.dp, end = 20.dp),
+            )
+            Box(
+                modifier = Modifier.padding(top = 12.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MiuixTheme.colorScheme.primary)
+                    .clickable { vm.requestOpenStore() }
+                    .padding(horizontal = 20.dp, vertical = 10.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "去规则商店",
+                    color = Color.White,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
         }
     }
 }
