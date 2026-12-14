@@ -2,7 +2,7 @@ name: "Tokyo Toshokan"
 type: magnet
 enabled: true
 version: 1
-update_url: "https://raw.githubusercontent.com/Maomaokuxs/rulesearch/master/rules/magnet-tokyotosho.yaml"
+update_url: "https://raw.githubusercontent.com/Maomaokuxs/rulesearch/main/rules/magnet-tokyotosho.yaml"
 
 request:
   url: "https://www.tokyo-tosho.net/search.php?terms={keyword}"
