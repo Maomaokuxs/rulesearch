@@ -101,6 +101,9 @@ fun AppRoot(
         goTab(0)
     }
 
+    // 启动时静默自动检查更新（开关与提醒规则在 VM 内判断）
+    LaunchedEffect(Unit) { vm.autoCheckOnStartup() }
+
     // 首页零规则提示请求打开规则商店：切到“我的”页，MineTab 再打开商店子页
     LaunchedEffect(vm.openStoreRequest) {
         if (vm.openStoreRequest > 0) goTab(2)
@@ -170,6 +173,9 @@ fun AppRoot(
             }
         }
     }
+
+    // 更新弹窗（根部宿主，启动自动检查命中时任何页面可弹）
+    UpdateDialogHost(vm = vm)
 
     // 剪贴板嗅探到链接：弹窗询问是否打开
     if (clipboardLink != null) {
