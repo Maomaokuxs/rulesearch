@@ -219,49 +219,62 @@ private fun HistoryFlow(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         history.forEach { h ->
-            Box(
-                modifier = Modifier.clip(CircleShape)
-                    .background(cardBackground())
-                    // 澎湃：胶囊加 1.5dp 描边，质感加厚
-                    .then(
-                        if (LocalUiStyle.current == UiStyle.HYPER) {
-                            Modifier.border(1.5.dp, MiuixTheme.colorScheme.outline, CircleShape)
-                        } else {
-                            Modifier
-                        }
+            // 外层不裁剪：给右上角删除角标留探出量（上/右各 6dp），
+            // 角标半探出胶囊边缘，流式间距 8dp 内不压相邻胶囊
+            Box(modifier = Modifier.padding(top = 6.dp, end = 6.dp)) {
+                Box(
+                    modifier = Modifier.clip(CircleShape)
+                        .background(cardBackground())
+                        // 澎湃：胶囊加 1.5dp 描边，质感加厚
+                        .then(
+                            if (LocalUiStyle.current == UiStyle.HYPER) {
+                                Modifier.border(1.5.dp, MiuixTheme.colorScheme.outline, CircleShape)
+                            } else {
+                                Modifier
+                            }
+                        )
+                        .combinedClickable(
+                            onClick = {
+                                if (editMode) onExitEdit() else onSearch(h)
+                            },
+                            onLongClick = { if (!editMode) onEnterEdit() },
+                        )
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                ) {
+                    // 胶囊内只剩历史词文字
+                    Text(
+                        text = h,
+                        fontSize = 15.sp,
+                        color = MiuixTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
-                    .combinedClickable(
-                        onClick = {
-                            if (editMode) onExitEdit() else onSearch(h)
-                        },
-                        onLongClick = { if (!editMode) onEnterEdit() },
-                    )
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
-            ) {
-                Text(
-                    text = h,
-                    fontSize = 15.sp,
-                    color = MiuixTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                // 编辑模式：右上角删除叉
+                }
+                // 编辑模式：× 小圆角标叠在胶囊右上角外侧，半探出边缘；
+                // 热区 28dp，视觉圆 20dp，error/onError 主题色深浅都分明
                 if (editMode) {
                     Box(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
-                            .offset(x = 10.dp, y = (-10).dp)
-                            .size(18.dp)
-                            .clip(CircleShape)
-                            .background(MiuixTheme.colorScheme.error)
+                            .offset(x = 8.dp, y = (-8).dp)
+                            .size(28.dp)
                             .clickable { onDelete(h) },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(
-                            text = "×",
-                            fontSize = 12.sp,
-                            color = MiuixTheme.colorScheme.onError,
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(20.dp)
+                                .clip(CircleShape)
+                                .background(MiuixTheme.colorScheme.error),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = "×",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MiuixTheme.colorScheme.onError,
+                            )
+                        }
                     }
                 }
             }
