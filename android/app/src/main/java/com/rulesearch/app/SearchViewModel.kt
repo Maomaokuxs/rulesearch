@@ -1643,7 +1643,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** 切换全局玻璃适配：glassGlobal 是 State，组件表面立即联动，不重置导航。 */
-    fun setGlassGlobal(v: Boolean) {
+    fun updateGlassGlobal(v: Boolean) {
         glassGlobal = v
         prefs.edit().putBoolean(KEY_GLASS_GLOBAL, v).apply()
     }
