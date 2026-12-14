@@ -59,6 +59,12 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.rulesearch.app.SearchViewModel
 import com.rulesearch.app.UiStyle
+import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.blur.HazeBlurStyle
+import dev.chrisbanes.haze.blur.HazeColorEffect
+import dev.chrisbanes.haze.blur.hazeBlur
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -154,10 +160,15 @@ fun AppRoot(
         val navBottom = with(LocalDensity.current) {
             WindowInsets.navigationBars.getBottom(this).toDp()
         }
+        val hazeState = rememberHazeState()
         CompositionLocalProvider(LocalFloatingBarInset provides 110.dp + navBottom) {
             Box(modifier = Modifier.fillMaxSize().background(pageBackground())) {
-                pagerContent()
+                // 页面内容作为毛玻璃的模糊源，胶囊栏实时模糊身后滚过的内容
+                Box(modifier = Modifier.fillMaxSize().hazeSource(hazeState)) {
+                    pagerContent()
+                }
                 FloatingCapsuleBar(
+                    hazeState = hazeState,
                     selected = pagerState.currentPage,
                     onSelect = { i ->
                         if (i == 0) vm.clearResults()
@@ -232,10 +243,11 @@ fun AppRoot(
 
 /**
  * Miuix 悬浮胶囊底栏（A 案）：居中胶囊，选中项 primary 胶囊底在标签间滑动，
- * 半透明底 + 半透明白描边 + 柔和阴影，内容从栏下滚过。
+ * 毛玻璃半透明底（Haze 背景模糊）+ 半透明白描边 + 柔和阴影，内容从栏下滚过。
  */
 @Composable
 private fun FloatingCapsuleBar(
+    hazeState: dev.chrisbanes.haze.HazeState,
     selected: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
@@ -253,13 +265,35 @@ private fun FloatingCapsuleBar(
         label = "capsulePill",
     )
     val dark = LocalIsDark.current
+    // 毛玻璃：半透明主题色 tint 压在模糊层上；低版本无模糊时 Haze 回退近不透明底
+    val cardBg = cardBackground()
+    val blurStyle = remember(dark, cardBg) {
+        HazeBlurStyle {
+            blurRadius(20.dp)
+            noiseFactor(0.04f)
+            backgroundColor(Color.Transparent)
+            colorEffects(
+                listOf(
+                    HazeColorEffect.tint(
+                        cardBg.copy(alpha = if (dark) 0.72f else 0.82f),
+                    ),
+                ),
+            )
+            fallbackColorEffect(
+                HazeColorEffect.tint(cardBg.copy(alpha = 0.94f)),
+            )
+        }
+    }
     Box(
         modifier = modifier
             .navigationBarsPadding()
             .padding(bottom = 22.dp)
             .shadow(elevation = 16.dp, shape = CircleShape)
             .clip(CircleShape)
-            .background(cardBackground().copy(alpha = if (dark) 0.72f else 0.82f))
+            .hazeBlur(
+                input = HazeInput.Sources(hazeState),
+                style = blurStyle,
+            )
             .border(
                 width = 1.dp,
                 color = Color.White.copy(alpha = if (dark) 0.16f else 0.65f),
