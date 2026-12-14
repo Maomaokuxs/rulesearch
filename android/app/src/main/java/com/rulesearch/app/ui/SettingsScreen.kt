@@ -101,7 +101,7 @@ fun BlocklistPage(vm: SearchViewModel) {
         scope.launch {
             val ok = withContext(Dispatchers.IO) {
                 try {
-                    context.contentResolver.openOutputStream(uri)?.use {
+                    context.contentResolver.openOutputStream(uri, "wt")?.use {
                         it.write(vm.blockedWords.joinToString("\n")
                             .toByteArray(Charsets.UTF_8))
                     }

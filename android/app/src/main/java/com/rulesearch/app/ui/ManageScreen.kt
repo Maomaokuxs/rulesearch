@@ -174,9 +174,9 @@ fun ManageTab(vm: SearchViewModel, onOpenStore: () -> Unit = {}) {
         scope.launch {
             val ok = withContext(Dispatchers.IO) {
                 try {
-                    context.contentResolver.openOutputStream(uri)?.use {
-                        it.write(vm.exportRulesZip())
-                    }
+                    val stream = context.contentResolver.openOutputStream(uri, "wt")
+                        ?: return@withContext false
+                    stream.use { it.write(vm.exportRulesZip()) }
                     true
                 } catch (e: Exception) {
                     false
