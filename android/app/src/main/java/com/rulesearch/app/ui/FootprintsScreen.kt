@@ -32,6 +32,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.extended.Delete
 import androidx.compose.ui.window.Dialog
 import com.rulesearch.app.FootprintUi
 import com.rulesearch.app.SearchResultUi
@@ -110,6 +112,25 @@ fun FootprintsTab(vm: SearchViewModel) {
         exitSelection()
     }
 
+    val floating = LocalFloatingBarInset.current > 0.dp
+    // 悬浮模式：多选功能借用胶囊（删除 / 退出），标题行不再放按钮
+    RegisterCapsuleSelection(
+        active = selectionMode,
+        selection = CapsuleSelection(
+            signature = "footprints:${selectedUrls.hashCode()}:${selectedUrls.size}",
+            countText = "已选 ${selectedUrls.size}",
+            actions = listOf(
+                CapsuleAction(
+                    label = "删除",
+                    icon = MiuixIcons.Delete,
+                    enabled = selectedUrls.isNotEmpty(),
+                    kind = CapsuleActionKind.PRIMARY,
+                ) { deleteSelected() },
+            ),
+            onExit = { exitSelection() },
+        ),
+    )
+
     Column(modifier = Modifier.fillMaxSize()) {
         // 标题行：多选模式下显示"已选 N 项"
         Row(
@@ -122,7 +143,7 @@ fun FootprintsTab(vm: SearchViewModel) {
                 fontWeight = FontWeight.ExtraBold,
                 fontSize = 32.sp,
             )
-            if (selectionMode) {
+            if (selectionMode && !floating) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     TextButton(
                         text = "删除",
@@ -150,7 +171,7 @@ fun FootprintsTab(vm: SearchViewModel) {
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize().weight(1f),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 8.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 8.dp + LocalFloatingBarInset.current),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 groups.forEach { (groupName, items) ->
@@ -285,8 +306,7 @@ fun FootprintsTab(vm: SearchViewModel) {
     if (showClearConfirm) {
         Dialog(onDismissRequest = { showClearConfirm = false }) {
             Column(
-                modifier = Modifier.clip(RoundedCornerShape(16.dp))
-                    .background(cardBackground())
+                modifier = Modifier.glassSimulated(RoundedCornerShape(16.dp), cardBackground())
                     .padding(20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {

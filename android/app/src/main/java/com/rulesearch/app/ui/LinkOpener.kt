@@ -69,7 +69,10 @@ fun NoDownloaderDialog(link: String, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     Dialog(onDismissRequest = onDismiss) {
-        Card(modifier = Modifier.fillMaxWidth()) {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = glassCardColors(),
+        ) {
             Column(modifier = Modifier.padding(20.dp)) {
                 Text(
                     text = "没有磁力下载工具",

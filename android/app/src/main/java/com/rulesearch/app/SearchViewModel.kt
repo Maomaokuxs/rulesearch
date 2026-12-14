@@ -426,6 +426,15 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
     /** 高亮色（默认跟随样式，持久化，重启仍保持） */
     var accentColor by mutableStateOf(AccentColor.fromKey(prefs.getString(KEY_ACCENT_COLOR, null)))
         private set
+    /** 玻璃效果（仅 Miuix，持久化，重启仍保持；默认高斯模糊） */
+    var glassEffect by mutableStateOf(GlassEffect.fromKey(prefs.getString(KEY_GLASS_EFFECT, null)))
+        private set
+    /** 全局玻璃适配开关（默认开；关掉只有底栏/多选胶囊保持玻璃，其余组件回实心） */
+    var glassGlobal by mutableStateOf(prefs.getBoolean(KEY_GLASS_GLOBAL, true))
+        private set
+    /** 应用字体（MiSans/系统，持久化，重启仍保持；默认 MiSans） */
+    var appFont by mutableStateOf(AppFont.fromKey(prefs.getString(KEY_APP_FONT, null)))
+        private set
     /** 被筛掉的网盘品牌（在筛选框里取消勾选的） */
     var hiddenPanBrands by mutableStateOf<Set<String>>(emptySet())
         private set
@@ -451,10 +460,10 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
 
     /** 内置词表（只读，供内容过滤页展示；不可删除）。 */
     val builtinBlockedWords: List<String> get() = builtinWords.sorted()
-    /** 本次搜索被过滤掉的条数 */
+    /** 本次搜索被用户过滤词拦掉的条数（内置词拦截不计数） */
     var filteredCount by mutableIntStateOf(0)
         private set
-    /** 累计过滤掉的条数（持久化，设置页内容过滤中展示） */
+    /** 累计被用户过滤词拦掉的条数（内置词拦截不计数；持久化，内容过滤页展示） */
     var totalFiltered by mutableStateOf(0L)
         private set
 
@@ -960,16 +969,20 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
                         val fresh = parseResultArray(o.optJSONArray("results"))
                             .filter { seenUrls.add(it.url) }
                         if (fresh.isNotEmpty()) results = results + fresh
-                        filteredSum += o.optInt("filtered")
+                        val filteredDelta = o.optInt("filtered")
+                        filteredSum += filteredDelta
                         filteredCount = filteredSum
+                        // 累计过滤数逐条累加落盘：流式搜索中途返回/取消时，
+                        // 已拦截的条数也不能丢。口径只统计用户添加的过滤词，
+                        // 内置词拦截由 Python 侧排除在 filtered 之外
+                        if (filteredDelta > 0) {
+                            totalFiltered += filteredDelta
+                            prefs.edit().putLong(KEY_TOTAL_FILTERED, totalFiltered).apply()
+                        }
                         searchDoneRules++
                     }
                 }.awaitAll()
                 if (searchGen != gen) return@launch
-                if (filteredSum > 0) {
-                    totalFiltered += filteredSum
-                    prefs.edit().putLong(KEY_TOTAL_FILTERED, totalFiltered).apply()
-                }
                 searchElapsedSec = (SystemClock.uptimeMillis() - startMs) / 1000.0
                 // 搜完结果先出，检测在后台异步跑，逐条出状态
                 checkAllLinks()
@@ -1622,6 +1635,25 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         prefs.edit().putString(KEY_ACCENT_COLOR, accent.key).apply()
     }
 
+    /** 切换玻璃效果：glassEffect 是 State，底栏形态立即联动。 */
+    // 注意：不能叫 setGlassEffect——属性 glassEffect 的 JVM setter 就叫这个，会平台声明冲突。
+    fun setGlass(effect: GlassEffect) {
+        glassEffect = effect
+        prefs.edit().putString(KEY_GLASS_EFFECT, effect.key).apply()
+    }
+
+    /** 切换全局玻璃适配：glassGlobal 是 State，组件表面立即联动，不重置导航。 */
+    fun updateGlassGlobal(v: Boolean) {
+        glassGlobal = v
+        prefs.edit().putBoolean(KEY_GLASS_GLOBAL, v).apply()
+    }
+
+    /** 切换应用字体：appFont 是 State，根部 Typography 立即换字体。 */
+    fun setFont(font: AppFont) {
+        appFont = font
+        prefs.edit().putString(KEY_APP_FONT, font.key).apply()
+    }
+
     /** 筛选框里切换网盘品牌的勾选 */
     fun togglePanBrandHidden(brand: String) {
         hiddenPanBrands =
@@ -1692,6 +1724,9 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         private const val KEY_THEME_MODE = "theme_mode"
         private const val KEY_UI_STYLE = "ui_style"
         private const val KEY_ACCENT_COLOR = "accent_color"
+        private const val KEY_GLASS_EFFECT = "glass_effect"
+        private const val KEY_GLASS_GLOBAL = "glass_global"
+        private const val KEY_APP_FONT = "app_font"
         private const val KEY_AUTO_CHECK_UPDATE = "auto_check_update"
         private const val KEY_KNOWN_LATEST = "known_latest_version"
         private const val KEY_REMIND_VERSION = "update_remind_version_b2"

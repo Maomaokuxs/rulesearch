@@ -71,6 +71,7 @@ import androidx.core.content.FileProvider
 import androidx.core.net.toUri
 import androidx.core.graphics.drawable.toBitmap
 import com.rulesearch.app.AccentColor
+import com.rulesearch.app.AppFont
 import com.rulesearch.app.SearchViewModel
 import com.rulesearch.app.ThemeMode
 import com.rulesearch.app.UiStyle
@@ -95,17 +96,21 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Blocklist
 import top.yukonga.miuix.kmp.icon.extended.ChevronBackward
 import top.yukonga.miuix.kmp.icon.extended.ChevronForward
+import top.yukonga.miuix.kmp.icon.extended.Edit
 import top.yukonga.miuix.kmp.icon.extended.ExpandMore
 import top.yukonga.miuix.kmp.icon.extended.Refresh
 import top.yukonga.miuix.kmp.icon.extended.Favorites
 import top.yukonga.miuix.kmp.icon.extended.Hide
 import top.yukonga.miuix.kmp.icon.extended.Info
+import top.yukonga.miuix.kmp.icon.extended.Layers
 import top.yukonga.miuix.kmp.icon.extended.ListView
 import top.yukonga.miuix.kmp.icon.extended.Settings
 import top.yukonga.miuix.kmp.icon.extended.Show
+import top.yukonga.miuix.kmp.icon.extended.Sidebar
 import top.yukonga.miuix.kmp.icon.extended.Store
 import top.yukonga.miuix.kmp.icon.extended.Theme
 import top.yukonga.miuix.kmp.icon.extended.Timer
+import top.yukonga.miuix.kmp.icon.extended.Tune
 import top.yukonga.miuix.kmp.icon.extended.Update
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -580,7 +585,7 @@ private fun MineMenuHyper(
                     onClick = onAbout,
                 )
             }
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(24.dp + LocalFloatingBarInset.current))
         }
     }
 }
@@ -716,7 +721,44 @@ private fun AppearancePage(vm: SearchViewModel) {
             Spacer(modifier = Modifier.height(12.dp))
             AccentColorRow(vm)
         }
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(16.dp))
+        // 字体组：MiSans（默认）/ 系统字体，两种样式都生效
+        Text(
+            text = "字体",
+            fontWeight = FontWeight.Medium,
+            fontSize = 17.sp,
+            color = MiuixTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(start = 32.dp, bottom = 8.dp),
+        )
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(cardBackground()),
+        ) {
+            AppFont.entries.forEachIndexed { i, font ->
+                if (i > 0) {
+                    Box(
+                        modifier = Modifier.fillMaxWidth().padding(start = 16.dp)
+                            .height(0.5.dp).background(MiuixTheme.colorScheme.outline),
+                    )
+                }
+                MineMenuRow(
+                    title = font.label,
+                    trailing = {
+                        if (vm.appFont == font) {
+                            Text(
+                                text = "✓",
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MiuixTheme.colorScheme.primary,
+                            )
+                        }
+                    },
+                    onClick = { vm.setFont(font) },
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(24.dp + LocalFloatingBarInset.current))
     }
 }
 
@@ -828,7 +870,59 @@ private fun AppearanceHyper(vm: SearchViewModel) {
                     AccentColorRow(vm)
                 }
             }
-            Spacer(modifier = Modifier.height(24.dp))
+            // 字体：MiSans（默认）/ 系统字体，两种样式都生效
+            SmallTitle(
+                text = "字体",
+                insideMargin = PaddingValues(start = 4.dp, top = 16.dp, bottom = 8.dp),
+            )
+            HyperGroupCard {
+                AppFont.entries.forEach { font ->
+                    HyperMenuRow(
+                        icon = MiuixIcons.Edit,
+                        title = font.label,
+                        summary = font.summary,
+                        onClick = { vm.setFont(font) },
+                        trailing = { HyperRadio(selected = vm.appFont == font) },
+                    )
+                }
+            }
+            // 玻璃效果：仅 Miuix 外观页有此组，经典样式不显示、不受影响
+            SmallTitle(
+                text = "玻璃效果",
+                insideMargin = PaddingValues(start = 4.dp, top = 16.dp, bottom = 8.dp),
+            )
+            HyperGroupCard {
+                com.rulesearch.app.GlassEffect.entries.forEach { effect ->
+                    HyperMenuRow(
+                        icon = when (effect) {
+                            com.rulesearch.app.GlassEffect.OFF -> MiuixIcons.Sidebar
+                            com.rulesearch.app.GlassEffect.BLUR -> MiuixIcons.Layers
+                            com.rulesearch.app.GlassEffect.LIQUID -> MiuixIcons.Tune
+                        },
+                        title = effect.label,
+                        summary = effect.summary,
+                        onClick = { vm.setGlass(effect) },
+                        trailing = { HyperRadio(selected = vm.glassEffect == effect) },
+                    )
+                }
+                // 全局适配开关：开时搜索框/弹层等其他组件跟随玻璃，
+                // 关时只有底栏/多选胶囊保持玻璃（保底形态）
+                if (vm.glassEffect != com.rulesearch.app.GlassEffect.OFF) {
+                    HyperMenuRow(
+                        icon = MiuixIcons.Layers,
+                        title = "全局适配",
+                        summary = "搜索框、弹层等组件跟随玻璃效果",
+                        onClick = { vm.updateGlassGlobal(!vm.glassGlobal) },
+                        trailing = {
+                            Switch(
+                                checked = vm.glassGlobal,
+                                onCheckedChange = { vm.updateGlassGlobal(it) },
+                            )
+                        },
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(24.dp + LocalFloatingBarInset.current))
         }
     }
 }
@@ -916,11 +1010,11 @@ private fun AboutPage(vm: SearchViewModel, onLicense: () -> Unit) {
         Spacer(modifier = Modifier.weight(1f))
         // 底部小字
         Text(
-            text = "RuleSearch · 让搜索更简单",
+            text = "RuleSearch · 让搜索更简单\n本应用使用了 MiSans 字体",
             fontSize = 12.sp,
             color = MiuixTheme.colorScheme.secondary,
             textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp),
+            modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp + LocalFloatingBarInset.current),
         )
     }
 }
@@ -953,8 +1047,11 @@ fun UpdateDialogHost(vm: SearchViewModel) {
                     ) {
                         Column(
                             modifier = Modifier.fillMaxWidth()
-                                .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
-                                .background(cardBackground())
+                                // 全局玻璃适配：Dialog 独立窗口采不到页面，模拟压层保文字清晰
+                                .glassSimulated(
+                                    RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                                    cardBackground(),
+                                )
                                 .clickable(
                                     interactionSource = remember { MutableInteractionSource() },
                                     indication = null,
@@ -1342,7 +1439,7 @@ private fun UpdatePage(vm: SearchViewModel) {
                     }
                 }
             }
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(24.dp + LocalFloatingBarInset.current))
         }
     }
 }
@@ -1754,7 +1851,7 @@ private fun LicensePage(onEntryClick: (LicenseEntry) -> Unit) {
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
-            contentPadding = PaddingValues(bottom = 24.dp),
+            contentPadding = PaddingValues(bottom = 24.dp + LocalFloatingBarInset.current),
         ) {
             for (license in order) {
                 val entries = groups[license] ?: continue
@@ -1919,7 +2016,7 @@ private fun SponsorPage() {
             fontSize = 13.sp,
             color = MiuixTheme.colorScheme.secondary,
             textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 24.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 24.dp + LocalFloatingBarInset.current),
         )
     }
 }

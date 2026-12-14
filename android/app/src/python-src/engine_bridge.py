@@ -63,23 +63,39 @@ def _user_blocklist_path():
     return None
 
 
-def _load_blocklist():
-    """合并内置 + 用户两份过滤词表，去重。"""
+def _read_blocklist(path):
+    """读一份过滤词表，去重保序。"""
     words = []
     seen = set()
-    for p in (_builtin_blocklist_path(), _user_blocklist_path()):
-        if not p:
-            continue
-        try:
-            with open(p, encoding="utf-8") as f:
-                for ln in f:
-                    w = ln.strip()
-                    if w and not w.startswith("#") and w not in seen:
-                        seen.add(w)
-                        words.append(w)
-        except OSError:
-            pass
+    if not path:
+        return words
+    try:
+        with open(path, encoding="utf-8") as f:
+            for ln in f:
+                w = ln.strip()
+                if w and not w.startswith("#") and w not in seen:
+                    seen.add(w)
+                    words.append(w)
+    except OSError:
+        pass
     return words
+
+
+def _load_blocklists():
+    """返回 (内置词, 用户词)。
+
+    拦截时两份合并生效；计数口径只认用户词——内置词命中照常拦截、
+    不计入累计过滤数。用户词表里历史残留的内置词也剔除，
+    免得内置词借用户文件被计数。
+    """
+    builtin = _read_blocklist(_builtin_blocklist_path())
+    builtin_lower = {w.lower() for w in builtin}
+    user = [
+        w
+        for w in _read_blocklist(_user_blocklist_path())
+        if w.lower() not in builtin_lower
+    ]
+    return builtin, user
 
 
 def get_builtin_blocklist():
@@ -163,8 +179,12 @@ def search(keyword, only_names_json=None):
     if only_names_json:
         names = set(json.loads(only_names_json))
         rules = [r for r in rules if r.name in names]
+    builtin, user = _load_blocklists()
     results, errors, filtered = search_all(
-        keyword, rules, blocked_words=_load_blocklist()
+        keyword,
+        rules,
+        blocked_words=builtin + user,
+        count_blocked_words=user,
     )
     return json.dumps(
         {"results": results, "errors": errors, "filtered": filtered},
@@ -175,7 +195,8 @@ def search(keyword, only_names_json=None):
 def search_one(name, keyword):
     """单条规则流式搜索：只跑一条，Kotlin 层并发调用、哪条先回来先展示。
 
-    过滤口径与 search 相同（blocked_words 标题命中即过滤，计数 filtered）；
+    过滤口径与 search 相同（内置 + 用户词标题命中即过滤）；
+    filtered 只计用户词命中的条数，内置词命中不计数。
     本条内按 url 去重，跨规则去重由 Kotlin 层做。永不抛异常。
     返回 {results, error, filtered}。
     """
@@ -185,14 +206,19 @@ def search_one(name, keyword):
             {"results": [], "error": "找不到规则", "filtered": 0},
             ensure_ascii=False,
         )
-    blocked = [w.strip().lower() for w in _load_blocklist() if w.strip()]
+    builtin, user = _load_blocklists()
+    blocked = [w.strip().lower() for w in builtin + user if w.strip()]
+    count_words = [w.strip().lower() for w in user if w.strip()]
     results, error = run_rule(rule, keyword)
     seen = set()
     uniq = []
     filtered = 0
     for r in results:
-        if blocked and any(w in r.title.lower() for w in blocked):
-            filtered += 1
+        title = r.title.lower()
+        if blocked and any(w in title for w in blocked):
+            # 同时命中两类只按用户词计一次；纯内置词命中不计数
+            if any(w in title for w in count_words):
+                filtered += 1
             continue
         if r.url not in seen:
             seen.add(r.url)
