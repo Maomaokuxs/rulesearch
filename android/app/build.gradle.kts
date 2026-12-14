@@ -86,6 +86,7 @@ dependencies {
     // Miuix：版本号由 composite build 的 dependencySubstitution 提供
     implementation("top.yukonga.miuix.kmp:miuix-ui")
     implementation("top.yukonga.miuix.kmp:miuix-icons")
+    implementation("top.yukonga.miuix.kmp:miuix-preference")
 
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
