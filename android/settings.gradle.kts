@@ -24,5 +24,6 @@ includeBuild("../miuix") {
     dependencySubstitution {
         substitute(module("top.yukonga.miuix.kmp:miuix-ui")).using(project(":miuix-ui"))
         substitute(module("top.yukonga.miuix.kmp:miuix-icons")).using(project(":miuix-icons"))
+        substitute(module("top.yukonga.miuix.kmp:miuix-preference")).using(project(":miuix-preference"))
     }
 }
