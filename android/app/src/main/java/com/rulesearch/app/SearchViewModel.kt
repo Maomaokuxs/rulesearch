@@ -1907,7 +1907,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
                     TimeFilter.LAST_7_DAYS -> System.currentTimeMillis() - ms <= 7L * 24 * 60 * 60 * 1000
                 }
             }
-        when (sortMode) {
+        return when (sortMode) {
             SortMode.DEFAULT -> {
                 val kw = keyword.trim()
                 if (kw.isEmpty()) list
