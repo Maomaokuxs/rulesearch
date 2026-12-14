@@ -256,10 +256,13 @@ internal fun SearchBoxStatic(
                 )
             }
         )
-            // 首页沉底时带阴影，与背景分开轮廓（结果页顶部框不带）
+            // 首页沉底时带阴影，与背景分开轮廓（结果页顶部框不带）。
+            // 玻璃生效时去掉投影：阴影画在半透明玻璃层后会从框内透出，很难看，
+            // 轮廓靠玻璃高光描边 + 外层 2dp 描边区分。
             .then(
-                if (shadow) Modifier.shadow(elevation = 10.dp, shape = boxShape)
-                else Modifier
+                if (shadow && !LocalGlass.current.active) {
+                    Modifier.shadow(elevation = 10.dp, shape = boxShape)
+                } else Modifier
             )
             // 全局玻璃适配（仅 Miuix 生效，经典 LocalGlass 不激活回原实心）
             .glassSurface(boxShape, MiuixTheme.colorScheme.secondaryContainer)
