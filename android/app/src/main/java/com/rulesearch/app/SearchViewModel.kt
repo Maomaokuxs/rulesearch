@@ -463,6 +463,14 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         private set
     /** 应用字体（MiSans/系统，持久化，重启仍保持；默认 MiSans） */
     var appFont by mutableStateOf(AppFont.fromKey(prefs.getString(KEY_APP_FONT, null)))
+
+    /** 全局背景图路径（filesDir/background/background.jpg），null=纯色。 */
+    var backgroundImage by mutableStateOf(
+        java.io.File(getApplication<android.app.Application>().filesDir, "background/background.jpg")
+            .takeIf { it.isFile }?.absolutePath
+    )
+    /** 背景遮罩强度 0..1（默认 0.55），保证文字可读。 */
+    var backgroundMask by mutableStateOf(prefs.getFloat(KEY_BACKGROUND_MASK, 0.55f))
         private set
     /** 被筛掉的网盘品牌（在筛选框里取消勾选的） */
     var hiddenPanBrands by mutableStateOf<Set<String>>(emptySet())
@@ -1861,6 +1869,34 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         prefs.edit().putString(KEY_APP_FONT, font.key).apply()
     }
 
+    /** 设置全局背景图：复制进 filesDir/background/（英文名），落盘即生效。 */
+    fun setBackgroundImage(uri: android.net.Uri) {
+        val app = getApplication<android.app.Application>()
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                val dir = java.io.File(app.filesDir, "background").apply { mkdirs() }
+                val dest = java.io.File(dir, "background.jpg")
+                app.contentResolver.openInputStream(uri)?.use { input ->
+                    dest.outputStream().use { input.copyTo(it) }
+                } ?: error("无法读取所选图片")
+                withContext(Dispatchers.Main) { backgroundImage = dest.absolutePath }
+            }.onFailure {
+                withContext(Dispatchers.Main) { toastText = "背景图设置失败：${it.message}" }
+            }
+        }
+    }
+
+    fun clearBackgroundImage() {
+        val app = getApplication<android.app.Application>()
+        java.io.File(app.filesDir, "background/background.jpg").delete()
+        backgroundImage = null
+    }
+
+    fun setBackgroundMask(v: Float) {
+        backgroundMask = v
+        prefs.edit().putFloat(KEY_BACKGROUND_MASK, v).apply()
+    }
+
     /** 筛选框里切换网盘品牌的勾选 */
     fun togglePanBrandHidden(brand: String) {
         hiddenPanBrands =
@@ -1938,6 +1974,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         private const val KEY_ACCENT_COLOR = "accent_color"
         private const val KEY_GLASS_EFFECT = "glass_effect"
         private const val KEY_GLASS_GLOBAL = "glass_global"
+        private const val KEY_BACKGROUND_MASK = "background_mask"
         private const val KEY_APP_FONT = "app_font"
         private const val KEY_AUTO_CHECK_UPDATE = "auto_check_update"
         private const val KEY_KNOWN_LATEST = "known_latest_version"

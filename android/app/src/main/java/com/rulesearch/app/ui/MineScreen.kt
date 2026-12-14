@@ -758,57 +758,233 @@ private fun AppearancePage(vm: SearchViewModel) {
                 )
             }
         }
+        Spacer(modifier = Modifier.height(16.dp))
+        Text(
+            text = "背景",
+            fontWeight = FontWeight.Medium,
+            fontSize = 17.sp,
+            color = MiuixTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(start = 32.dp, bottom = 8.dp),
+        )
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                .clip(glassCardShape(16.dp))
+                .background(cardBackground())
+                .padding(horizontal = 16.dp),
+        ) {
+            BackgroundImageGroup(vm)
+        }
         Spacer(modifier = Modifier.height(24.dp + LocalFloatingBarInset.current))
     }
 }
 
-/** 高亮色色块行：圆形色块 + 名称，选中加环；默认块灰色。两套样式共用。 */
+/**
+ * 高亮色选择器：莫奈取色与固定颜色分两组。
+ * 莫奈组展示整套色板预览（primary/secondary/tertiary/container）+ 跟随壁纸说明；
+ * 固定颜色组换行网格，圆点+名称不挤一行。两套样式共用。
+ */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun AccentColorRow(vm: SearchViewModel) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        AccentColor.entries.filter {
-            it != AccentColor.MONET ||
-                android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
-        }.forEach { accent ->
-            val selected = vm.accentColor == accent
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.clip(RoundedCornerShape(12.dp))
-                    .clickable { vm.setAccent(accent) }
-                    .padding(horizontal = 2.dp, vertical = 4.dp),
+    Column(modifier = Modifier.fillMaxWidth()) {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val dark = vm.themeMode == com.rulesearch.app.ThemeMode.DARK ||
+                (vm.themeMode == com.rulesearch.app.ThemeMode.SYSTEM &&
+                    androidx.compose.foundation.isSystemInDarkTheme())
+            val scheme = if (dark) {
+                androidx.compose.material3.dynamicDarkColorScheme(context)
+            } else {
+                androidx.compose.material3.dynamicLightColorScheme(context)
+            }
+            val selected = vm.accentColor == AccentColor.MONET
+            Text(
+                text = "莫奈取色",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                color = MiuixTheme.colorScheme.secondary,
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(
+                        if (selected) {
+                            MiuixTheme.colorScheme.primary.copy(alpha = 0.12f)
+                        } else {
+                            Color.Transparent
+                        }
+                    )
+                    .border(
+                        if (selected) 2.dp else 1.dp,
+                        if (selected) {
+                            MiuixTheme.colorScheme.primary
+                        } else {
+                            MiuixTheme.colorScheme.outline
+                        },
+                        RoundedCornerShape(16.dp),
+                    )
+                    .clickable { vm.setAccent(AccentColor.MONET) }
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
             ) {
-                Box(
-                    modifier = Modifier.size(42.dp)
-                        .border(
-                            2.5.dp,
-                            if (selected) MiuixTheme.colorScheme.onSurface else Color.Transparent,
-                            CircleShape,
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
+                listOf(
+                    scheme.primary, scheme.secondary,
+                    scheme.tertiary, scheme.primaryContainer,
+                ).forEach { c ->
                     Box(
-                        modifier = Modifier.size(32.dp)
-                            .clip(CircleShape)
-                            .background(
-                                accent.colorArgb?.let { Color(it) }
-                                    ?: MiuixTheme.colorScheme.outline
-                            )
+                        modifier = Modifier.size(26.dp).clip(CircleShape)
+                            .background(c)
                             .border(1.dp, MiuixTheme.colorScheme.outline, CircleShape),
                     )
+                    Spacer(modifier = Modifier.width(6.dp))
                 }
+                Column(modifier = Modifier.weight(1f).padding(start = 4.dp)) {
+                    Text(
+                        text = "莫奈",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MiuixTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = "跟随壁纸，整套配色",
+                        fontSize = 12.sp,
+                        color = MiuixTheme.colorScheme.secondary,
+                    )
+                }
+                if (selected) {
+                    Text(
+                        text = "✓",
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MiuixTheme.colorScheme.primary,
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+        }
+        Text(
+            text = "固定颜色",
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold,
+            color = MiuixTheme.colorScheme.secondary,
+        )
+        androidx.compose.foundation.layout.FlowRow(
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            AccentColor.entries.filter { it != AccentColor.MONET }.forEach { accent ->
+                val selected = vm.accentColor == accent
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.clip(RoundedCornerShape(12.dp))
+                        .clickable { vm.setAccent(accent) }
+                        .padding(horizontal = 4.dp, vertical = 4.dp),
+                ) {
+                    Box(
+                        modifier = Modifier.size(46.dp)
+                            .border(
+                                2.5.dp,
+                                if (selected) {
+                                    MiuixTheme.colorScheme.onSurface
+                                } else {
+                                    Color.Transparent
+                                },
+                                CircleShape,
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            modifier = Modifier.size(36.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    accent.colorArgb?.let { Color(it) }
+                                        ?: MiuixTheme.colorScheme.outline
+                                )
+                                .border(1.dp, MiuixTheme.colorScheme.outline, CircleShape),
+                        )
+                    }
+                    Text(
+                        text = accent.label,
+                        fontSize = 12.sp,
+                        color = if (selected) {
+                            MiuixTheme.colorScheme.onSurface
+                        } else {
+                            MiuixTheme.colorScheme.secondary
+                        },
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** 全局背景图入口：选图/清除/遮罩强度，两套样式共用。 */
+@Composable
+private fun BackgroundImageGroup(vm: SearchViewModel) {
+    val picker = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()
+    ) { uri -> if (uri != null) vm.setBackgroundImage(uri) }
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .clickable {
+                    picker.launch(
+                        androidx.activity.result.PickVisualMediaRequest(
+                            androidx.activity.result.contract.ActivityResultContracts
+                                .PickVisualMedia.ImageOnly
+                        )
+                    )
+                }
+                .padding(horizontal = 4.dp, vertical = 12.dp),
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = accent.label,
+                    text = "背景图",
+                    fontSize = 15.sp,
+                    color = MiuixTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = if (vm.backgroundImage != null) "已设置，点按更换" else "从相册选择，全局生效",
                     fontSize = 12.sp,
-                    color = if (selected) {
-                        MiuixTheme.colorScheme.onSurface
-                    } else {
-                        MiuixTheme.colorScheme.secondary
-                    },
-                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                    modifier = Modifier.padding(top = 4.dp),
+                    color = MiuixTheme.colorScheme.secondary,
+                )
+            }
+            if (vm.backgroundImage != null) {
+                Text(
+                    text = "清除",
+                    fontSize = 14.sp,
+                    color = MiuixTheme.colorScheme.primary,
+                    modifier = Modifier.clip(CircleShape)
+                        .clickable { vm.clearBackgroundImage() }
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                )
+            }
+        }
+        if (vm.backgroundImage != null) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+            ) {
+                Text(
+                    text = "遮罩",
+                    fontSize = 13.sp,
+                    color = MiuixTheme.colorScheme.secondary,
+                )
+                androidx.compose.material3.Slider(
+                    value = vm.backgroundMask,
+                    onValueChange = { vm.setBackgroundMask(it) },
+                    valueRange = 0.2f..0.9f,
+                    modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
+                )
+                Text(
+                    text = "${(vm.backgroundMask * 100).toInt()}%",
+                    fontSize = 13.sp,
+                    color = MiuixTheme.colorScheme.secondary,
                 )
             }
         }
@@ -887,6 +1063,15 @@ private fun AppearanceHyper(vm: SearchViewModel) {
                         onClick = { vm.setFont(font) },
                         trailing = { HyperRadio(selected = vm.appFont == font) },
                     )
+                }
+            }
+            SmallTitle(
+                text = "背景",
+                insideMargin = PaddingValues(start = 4.dp, top = 16.dp, bottom = 8.dp),
+            )
+            HyperGroupCard {
+                Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                    BackgroundImageGroup(vm)
                 }
             }
             // 玻璃效果：仅 Miuix 外观页有此组，经典样式不显示、不受影响
