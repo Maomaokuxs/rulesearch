@@ -284,7 +284,7 @@ internal fun ResultsView(
                             userScrollEnabled = !vm.selectionMode,
                             modifier = Modifier.weight(1f).fillMaxWidth(),
                         ) { page ->
-                            val pageResults = vm.tabResults(page)
+                            val pageResults = vm.tabResultsCached[page]
                             if (pageResults.isEmpty()) {
                                 Box(
                                     modifier = Modifier.fillMaxSize(),
