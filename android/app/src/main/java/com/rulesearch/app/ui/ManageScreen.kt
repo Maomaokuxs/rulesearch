@@ -142,19 +142,47 @@ fun ManageTab(vm: SearchViewModel, onOpenStore: () -> Unit = {}) {
     ) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
-            val text = withContext(Dispatchers.IO) {
+            val displayName = queryDisplayName(context, uri)
+            val bytes = withContext(Dispatchers.IO) {
                 try {
-                    context.contentResolver.openInputStream(uri)?.bufferedReader()?.readText()
+                    context.contentResolver.openInputStream(uri)?.readBytes()
                 } catch (e: Exception) {
                     null
                 }
             }
-            if (text.isNullOrBlank()) {
+            if (bytes == null || bytes.isEmpty()) {
                 toast("文件读取失败")
                 return@launch
             }
-            val res: ImportResult = vm.importRule(queryDisplayName(context, uri), text)
-            toast(if (res.ok) "已导入规则：${res.name}" else "导入失败：${res.error}")
+            val isZip = displayName.endsWith(".zip", ignoreCase = true) ||
+                (bytes.size > 2 && bytes[0] == 'P'.code.toByte() &&
+                    bytes[1] == 'K'.code.toByte())
+            if (isZip) {
+                toast(vm.importRuleZip(bytes).message)
+            } else {
+                val res: ImportResult =
+                    vm.importRule(displayName, bytes.toString(Charsets.UTF_8))
+                toast(if (res.ok) "已导入规则：${res.name}" else "导入失败：${res.error}")
+            }
+        }
+    }
+
+    val exportPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/zip"),
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                try {
+                    context.contentResolver.openOutputStream(uri)?.use {
+                        it.write(vm.exportRulesZip())
+                    }
+                    true
+                } catch (e: Exception) {
+                    false
+                }
+            }
+            toast(if (ok) "已导出全部规则" else "导出失败")
         }
     }
 
@@ -241,7 +269,13 @@ fun ManageTab(vm: SearchViewModel, onOpenStore: () -> Unit = {}) {
             ) {
                 ManageMenuRow(
                     title = "添加规则",
+                    trailingText = "YAML / zip 规则包",
                     onClick = { picker.launch("*/*") },
+                )
+                ManageMenuRow(
+                    title = "导出全部规则",
+                    trailingText = "zip 打包",
+                    onClick = { exportPicker.launch("rulesearch-rules.zip") },
                 )
                 val rp = vm.ruleTestProgress
                 ManageMenuRow(

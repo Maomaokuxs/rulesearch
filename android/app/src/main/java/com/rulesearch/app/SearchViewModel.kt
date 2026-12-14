@@ -24,7 +24,12 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -1525,6 +1530,116 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
             loadRules()
             ImportResult(true, name = name)
         }
+
+    /** zip 规则包导入结果：成功/跳过条数与说明。 */
+    data class ZipImportResult(val imported: Int, val skipped: Int, val message: String)
+
+    /**
+     * 导入规则包 zip：包内 rules/*.yaml（或根目录 yaml）+ hooks/*.py，
+     * manifest.json 可选。逐条校验，冲突按版本号高者覆盖，低/等版本跳过。
+     * zip 内结构一律英文名；路径穿越条目直接跳过。
+     */
+    suspend fun importRuleZip(bytes: ByteArray): ZipImportResult =
+        withContext(Dispatchers.IO) {
+            val mod = Python.getInstance().getModule("engine_bridge")
+            var imported = 0
+            var skipped = 0
+            val hooksDir = File(getApplication<Application>().filesDir, "hooks")
+                .also { it.mkdirs() }
+            try {
+                ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
+                    var entry = zip.nextEntry
+                    while (entry != null) {
+                        val path = entry.name.replace('\\', '/')
+                        val baseName = path.substringAfterLast('/')
+                        when {
+                            entry.isDirectory || path.contains("..") -> Unit
+                            (path.endsWith(".yaml") || path.endsWith(".yml")) &&
+                                !baseName.startsWith(".") -> {
+                                val text = zip.readBytes().toString(Charsets.UTF_8)
+                                val v = JSONObject(
+                                    mod.callAttr("validate_rule", text).toString()
+                                )
+                                if (!v.optBoolean("ok")) {
+                                    skipped++
+                                } else {
+                                    val name = v.optString("name")
+                                    val newVer = Regex(
+                                        "(?m)^version:\\s*[\"']?([^\"'\\s]+)"
+                                    ).find(text)?.groupValues?.get(1).orEmpty()
+                                    val localVer = rules.firstOrNull { it.name == name }
+                                        ?.version.orEmpty()
+                                    if (localVer.isNotEmpty() && newVer.isNotEmpty() &&
+                                        compareVersions(localVer, newVer) >= 0
+                                    ) {
+                                        skipped++
+                                    } else {
+                                        File(userRulesDir(), baseName).writeText(text)
+                                        imported++
+                                    }
+                                }
+                            }
+                            path.endsWith(".py") &&
+                                (path.startsWith("hooks/") || "/hooks/" in path) -> {
+                                File(hooksDir, baseName)
+                                    .writeBytes(zip.readBytes())
+                            }
+                            else -> Unit
+                        }
+                        zip.closeEntry()
+                        entry = zip.nextEntry
+                    }
+                }
+            } catch (e: Exception) {
+                return@withContext ZipImportResult(
+                    imported, skipped, "导入失败：${e.message ?: e}",
+                )
+            }
+            if (imported > 0) {
+                mod.callAttr("reload_rules")
+                loadRules()
+            }
+            ZipImportResult(
+                imported, skipped,
+                "导入完成：成功 $imported 条，跳过 $skipped 条",
+            )
+        }
+
+    /** 导出全部规则为 zip 字节：rules/*.yaml + hooks/*.py + manifest.json。 */
+    suspend fun exportRulesZip(): ByteArray = withContext(Dispatchers.IO) {
+        val out = ByteArrayOutputStream()
+        ZipOutputStream(out).use { zip ->
+            val manifest = JSONArray()
+            for (rule in rules) {
+                val yaml = getRuleYaml(rule.name)
+                if (yaml.isBlank()) continue
+                val fileName = rule.name.replace(Regex("[^A-Za-z0-9_.-]"), "_") + ".yaml"
+                zip.putNextEntry(ZipEntry("rules/$fileName"))
+                zip.write(yaml.toByteArray(Charsets.UTF_8))
+                zip.closeEntry()
+                manifest.put(
+                    JSONObject()
+                        .put("name", rule.name)
+                        .put("type", rule.type)
+                        .put("version", rule.version)
+                        .put("file", fileName),
+                )
+            }
+            val hooksDir = File(getApplication<Application>().filesDir, "hooks")
+            hooksDir.listFiles { f -> f.extension == "py" }?.forEach { f ->
+                zip.putNextEntry(ZipEntry("hooks/${f.name}"))
+                zip.write(f.readBytes())
+                zip.closeEntry()
+            }
+            zip.putNextEntry(ZipEntry("manifest.json"))
+            zip.write(
+                JSONObject().put("rules", manifest).toString()
+                    .toByteArray(Charsets.UTF_8),
+            )
+            zip.closeEntry()
+        }
+        out.toByteArray()
+    }
 
     /** 删除用户自建规则。 */
     suspend fun deleteUserRule(name: String): Boolean = withContext(Dispatchers.IO) {
