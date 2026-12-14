@@ -36,7 +36,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -64,6 +63,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -393,18 +393,30 @@ private fun FloatingCapsuleBar(
     val density = LocalDensity.current
     // 液态玻璃 tint：比毛玻璃透得多，让折射内容透出来；文字可读性靠轻模糊兜底
     val liquidTint = cardBg.copy(alpha = if (dark) 0.42f else 0.38f)
+    // 胶囊尺寸显式动画：父布局 BottomCenter 居中锚定，宽度在三标签窄宽与
+    // 多选近全宽（左右各留 16dp）之间弹簧过渡，中心不动、两端对称伸长收缩。
+    // 不用 animateContentSize 让内容撑宽度（锚点不对、宽度跳变）。
+    val screenWidth = LocalConfiguration.current.screenWidthDp.dp
+    val capsuleSpring = spring<androidx.compose.ui.unit.Dp>(
+        dampingRatio = 0.75f,
+        stiffness = Spring.StiffnessMedium,
+    )
+    val capsuleWidth by animateDpAsState(
+        targetValue = if (selection != null) screenWidth - 32.dp else tabWidth * 3 + 16.dp,
+        animationSpec = capsuleSpring,
+        label = "capsuleWidth",
+    )
+    val capsuleHeight by animateDpAsState(
+        targetValue = 68.dp,
+        animationSpec = capsuleSpring,
+        label = "capsuleHeight",
+    )
     Box(
         modifier = modifier
             .navigationBarsPadding()
             .padding(bottom = 22.dp)
-            // 多选时胶囊撑到接近全宽（左右各留 16dp），按钮均分不再挤；三标签宽度不变
-            .then(
-                if (selection != null) {
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp)
-                } else {
-                    Modifier
-                },
-            )
+            .width(capsuleWidth)
+            .height(capsuleHeight)
             .then(
                 if (liquid) {
                     Modifier.drawBackdrop(
@@ -437,9 +449,6 @@ private fun FloatingCapsuleBar(
                         )
                 },
             )
-            .animateContentSize(
-                animationSpec = spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMedium),
-            )
             .padding(8.dp),
     ) {
         // 多选借用胶囊：内容切换为多选功能栏，退出恢复三标签（淡入 + 轻缩放）
@@ -447,6 +456,8 @@ private fun FloatingCapsuleBar(
         if (selection != null) lastSelection = selection
         AnimatedContent(
             targetState = selection != null,
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center,
             transitionSpec = {
                 (fadeIn(tween(220, delayMillis = 60)) + scaleIn(tween(260, delayMillis = 60), initialScale = 0.96f))
                     .togetherWith(fadeOut(tween(200)) + scaleOut(tween(200), targetScale = 0.92f))
