@@ -102,4 +102,7 @@ dependencies {
     // Haze：背景模糊（毛玻璃），Miuix 悬浮胶囊底栏用
     implementation("dev.chrisbanes.haze:haze:2.2.0")
     implementation("dev.chrisbanes.haze:haze-blur:2.2.0")
+
+    // Backdrop：液态玻璃（折射/色散/饱和度），Miuix 悬浮胶囊底栏 LIQUID 模式用
+    implementation("io.github.kyant0:backdrop:2.0.1")
 }
