@@ -101,7 +101,7 @@ internal fun SearchPage(
     }
 
     Column(
-        modifier = Modifier.fillMaxSize().background(pageBackground())
+        modifier = Modifier.fillMaxSize()
             .imePadding()
             // 点空白处回首页（行内点击由各行自己消费，不会误触）
             .clickable(
