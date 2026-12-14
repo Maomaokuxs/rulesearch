@@ -435,8 +435,15 @@ private fun FloatingCapsuleBar(
                         onDrawSurface = { drawRect(liquidTint) },
                     )
                 } else {
+                    // 阴影与液态统一（用户定）：液态走 Backdrop 库默认 Shadow
+                    // （半径 24dp、下偏移 4dp、黑 10%），高斯按同一套参数
                     Modifier
-                        .shadow(elevation = 16.dp, shape = CircleShape)
+                        .shadow(
+                            elevation = 24.dp,
+                            shape = CircleShape,
+                            ambientColor = Color.Black.copy(alpha = 0.1f),
+                            spotColor = Color.Black.copy(alpha = 0.1f),
+                        )
                         .clip(CircleShape)
                         .hazeBlur(
                             input = HazeInput.Sources(hazeState),
