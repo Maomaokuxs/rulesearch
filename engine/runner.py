@@ -94,13 +94,24 @@ def run_rule(rule: Rule, keyword: str) -> tuple[list[SearchResult], str | None]:
 
 
 def search_all(
-    keyword: str, rules: list[Rule], max_workers: int = 8, blocked_words: list[str] | None = None
+    keyword: str,
+    rules: list[Rule],
+    max_workers: int = 8,
+    blocked_words: list[str] | None = None,
+    count_blocked_words: list[str] | None = None,
 ) -> tuple[list[dict], list[str], int]:
     """并发跑所有规则，返回 (去重后的结果 dict 列表, 错误列表, 被过滤条数)。
 
     blocked_words：标题含其中任意词（不区分大小写）即过滤，用于去广告/色情。
+    count_blocked_words：被过滤条数只统计命中这份词表的；
+    None 表示全部拦截都计数（旧口径）。
     """
     blocked = [w.strip().lower() for w in (blocked_words or []) if w.strip()]
+    count_words = (
+        None
+        if count_blocked_words is None
+        else [w.strip().lower() for w in count_blocked_words if w.strip()]
+    )
 
     def is_blocked(title: str) -> bool:
         t = title.lower()
@@ -118,7 +129,10 @@ def search_all(
     filtered = 0
     for r in results:
         if blocked and is_blocked(r.title):
-            filtered += 1
+            if count_words is None or any(
+                w in r.title.lower() for w in count_words
+            ):
+                filtered += 1
             continue
         if r.url not in seen:
             seen.add(r.url)

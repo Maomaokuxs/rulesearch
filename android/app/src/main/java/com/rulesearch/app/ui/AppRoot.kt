@@ -1,35 +1,69 @@
 package com.rulesearch.app.ui
 
+import android.os.Build
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -40,21 +74,81 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.rulesearch.app.SearchViewModel
+import com.rulesearch.app.GlassEffect
 import com.rulesearch.app.UiStyle
+import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.kyant.backdrop.drawBackdrop
+import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.lens
+import com.kyant.backdrop.effects.vibrancy
+import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.blur.HazeBlurStyle
+import dev.chrisbanes.haze.blur.HazeColorEffect
+import dev.chrisbanes.haze.blur.hazeBlur
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.NavigationBar
 import top.yukonga.miuix.kmp.basic.NavigationBarItem
-import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Contacts
 import top.yukonga.miuix.kmp.icon.extended.FavoritesFill
 import top.yukonga.miuix.kmp.icon.extended.Search
+import top.yukonga.miuix.kmp.theme.LocalContentColor
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+
+/** 多选时借用悬浮胶囊的功能动作：图标 + 文字，primary 为主按钮（实心色块）。 */
+enum class CapsuleActionKind { NORMAL, PRIMARY, DANGER }
+data class CapsuleAction(
+    val label: String,
+    val icon: ImageVector? = null,
+    val enabled: Boolean = true,
+    val kind: CapsuleActionKind = CapsuleActionKind.NORMAL,
+    val onClick: () -> Unit,
+)
+/** 多选胶囊内容；signature 含选中集与按钮状态，相同则不重复注册（防重组循环）。 */
+data class CapsuleSelection(
+    val signature: String,
+    val countText: String,
+    val actions: List<CapsuleAction>,
+    val onExit: () -> Unit,
+)
+class CapsuleBarState {
+    var selection by mutableStateOf<CapsuleSelection?>(null)
+        private set
+    private var owner: Any? = null
+    fun update(o: Any, s: CapsuleSelection?) {
+        if (s != null) {
+            if (owner == o && selection?.signature == s.signature) return
+            owner = o; selection = s
+        } else if (owner == o) {
+            owner = null; selection = null
+        }
+    }
+}
+val LocalCapsuleBar = compositionLocalOf<CapsuleBarState?> { null }
+
+/**
+ * 页面多选时把功能注册到悬浮胶囊（仅悬浮模式生效，经典/贴底时胶囊不接管，
+ * 页面保留自己的操作栏）。页面销毁或退出多选自动注销，胶囊恢复三标签。
+ */
+@Composable
+fun RegisterCapsuleSelection(active: Boolean, selection: CapsuleSelection?) {
+    val state = LocalCapsuleBar.current ?: return
+    val owner = remember { Any() }
+    val floating = LocalFloatingBarInset.current > 0.dp
+    SideEffect { state.update(owner, if (active && floating) selection else null) }
+    DisposableEffect(state) { onDispose { state.update(owner, null) } }
+}
 
 /** 底部 dock 标签页：搜索 / 收藏 / 我的，tab 点击淡出滑出 + 滑入淡入切换，横滑保留滑动。 */
 @Composable
@@ -109,80 +203,477 @@ fun AppRoot(
         if (vm.openStoreRequest > 0) goTab(2)
     }
 
-    // Scaffold 默认 containerColor 是 surface（浅色白），而页面背景是 pageBackground()（浅色 #F2F3F5），
-    // 状态栏后面会露出一道白条；统一成 pageBackground() 让状态栏与页面同色。
-    Scaffold(
-        containerColor = pageBackground(),
-        bottomBar = {
-            // 底部栏与页面背景同色，只留一条 hairline 分隔；澎湃下去掉分割线（HyperCopy 式）。
-            val hyper = LocalUiStyle.current == UiStyle.HYPER
-            Column {
-                if (!hyper) {
-                    Box(
-                        modifier = Modifier.fillMaxWidth().height(0.5.dp)
-                            .background(MiuixTheme.colorScheme.secondary.copy(alpha = 0.15f)),
-                    )
-                }
-                NavigationBar(
-                    color = pageBackground(),
-                    showDivider = !hyper,
-                ) {
-                val navColors = top.yukonga.miuix.kmp.basic.NavigationBarDefaults.navigationBarItemColors(
-                    selectedContentColor = MiuixTheme.colorScheme.primary,
-                    unselectedContentColor = MiuixTheme.colorScheme.secondary,
-                )
-                NavigationBarItem(
-                    selected = pagerState.currentPage == 0,
-                    onClick = { vm.clearResults(); goTab(0) },
-                    icon = if (hyper) MiuixIcons.Demibold.Search else Icons.Filled.Search,
-                    label = "搜索",
-                    colors = navColors,
-                )
-                NavigationBarItem(
-                    selected = pagerState.currentPage == 1,
-                    onClick = { goTab(1) },
-                    icon = if (hyper) MiuixIcons.Demibold.FavoritesFill else Icons.Filled.FavoriteBorder,
-                    label = "收藏",
-                    colors = navColors,
-                )
-                NavigationBarItem(
-                    selected = pagerState.currentPage == 2,
-                    onClick = { goTab(2) },
-                    icon = if (hyper) MiuixIcons.Demibold.Contacts else Icons.Filled.Person,
-                    label = "我的",
-                    colors = navColors,
-                )
+    val hyper = LocalUiStyle.current == UiStyle.HYPER
+    // 玻璃效果联动底栏形态：Miuix 且未关闭时悬浮胶囊，关闭时贴底实心；经典不受影响
+    val floatingBar = hyper && vm.glassEffect != GlassEffect.OFF
+    val hazeState = rememberHazeState()
+    // 多选借用胶囊：页面注册动作到这里，胶囊内容切换为多选功能栏
+    val capsuleState = remember { CapsuleBarState() }
+    // 液态玻璃：折射着色器要 Android 13+（AGSL），以下自动回退毛玻璃
+    val liquidGlass = floatingBar && vm.glassEffect == GlassEffect.LIQUID &&
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+    val pageBg = pageBackground()
+    val liquidBackdrop = rememberLayerBackdrop {
+        drawRect(pageBg)
+        drawContent()
+    }
+    val navBottom = with(LocalDensity.current) {
+        WindowInsets.navigationBars.getBottom(this).toDp()
+    }
+    // 贴底实心栏的实测高度：内容区底部 padding 避开它（悬浮时为 0，内容从栏下滚过）
+    var solidBarHeightPx by remember { mutableIntStateOf(0) }
+    val solidBarHeight = with(LocalDensity.current) { solidBarHeightPx.toDp() }
+
+    // 统一骨架：两种底栏形态共用同一组合结构，只换底栏组件与内容 padding，
+    // 切换玻璃效果/样式时页面组合不销毁，当前标签与二级页状态不重置。
+    // 默认文字色统一在根部提供：MiuixTheme(colors=) 重载不提供 LocalContentColor，
+    // 以前靠 Scaffold 内部 Surface 提供，去掉 Scaffold 后没设 color 的 Text 深色下变黑。
+    CompositionLocalProvider(
+        LocalFloatingBarInset provides if (floatingBar) 110.dp + navBottom else 0.dp,
+        LocalCapsuleBar provides capsuleState,
+        // 全局玻璃适配：仅 Miuix 提供采样源；经典与开关关闭时组件回原实心
+        LocalGlass provides if (hyper) {
+            GlassState(
+                effect = vm.glassEffect,
+                global = vm.glassGlobal,
+                hazeState = hazeState,
+                backdrop = liquidBackdrop,
+            )
+        } else {
+            GlassState()
+        },
+        LocalContentColor provides MiuixTheme.colorScheme.onBackground,
+        androidx.compose.material3.LocalContentColor provides MiuixTheme.colorScheme.onBackground,
+    ) {
+        Box(modifier = Modifier.fillMaxSize().background(pageBackground())) {
+            Box(
+                modifier = Modifier.fillMaxSize()
+                    // 顶部留状态栏高度（原 Scaffold 的 top padding），返回箭头/标题不进通知栏
+                    .statusBarsPadding()
+                    .padding(bottom = if (floatingBar) 0.dp else solidBarHeight)
+                    // 页面内容作为玻璃的采样源：毛玻璃走 Haze，液态走 Backdrop 录制层
+                    .then(
+                        when {
+                            liquidGlass -> Modifier.layerBackdrop(liquidBackdrop)
+                            floatingBar -> Modifier.hazeSource(hazeState)
+                            else -> Modifier
+                        },
+                    ),
+            ) {
+                HorizontalPager(
+                    state = pagerState,
+                    // 多选借用胶囊期间锁横滑，免得滑走后胶囊还停在多选功能
+                    userScrollEnabled = capsuleState.selection == null,
+                    modifier = Modifier.fillMaxSize()
+                        .graphicsLayer { alpha = pageAlpha; translationX = pageOffsetX },
+                ) { page ->
+                    when (page) {
+                        0 -> SearchTab(
+                            vm = vm,
+                            initialKeyword = initialKeyword,
+                            autoOpenDialog = autoOpenDialog,
+                        )
+                        1 -> FavoritesTab(vm = vm)
+                        else -> MineTab(vm = vm)
+                    }
                 }
             }
-        },
-    ) { padding ->
-        Box(modifier = Modifier.padding(padding)) {
-            HorizontalPager(
-                state = pagerState,
-                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = pageAlpha; translationX = pageOffsetX },
-            ) { page ->
-                when (page) {
-                    0 -> SearchTab(
-                        vm = vm,
-                        initialKeyword = initialKeyword,
-                        autoOpenDialog = autoOpenDialog,
+            if (floatingBar) {
+                FloatingCapsuleBar(
+                    hazeState = hazeState,
+                    liquidBackdrop = liquidBackdrop,
+                    liquid = liquidGlass,
+                    selected = pagerState.currentPage,
+                    selection = capsuleState.selection,
+                    onSelect = { i ->
+                        if (i == 0) vm.clearResults()
+                        goTab(i)
+                    },
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                )
+            } else {
+                // 经典（简约样式）与 Miuix 玻璃关闭：贴底实心底栏，形态保持原样
+                Column(
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .background(pageBackground())
+                        .onSizeChanged { solidBarHeightPx = it.height },
+                ) {
+                    if (!hyper) {
+                        Box(
+                            modifier = Modifier.fillMaxWidth().height(0.5.dp)
+                                .background(MiuixTheme.colorScheme.secondary.copy(alpha = 0.15f)),
+                        )
+                    }
+                    NavigationBar(
+                        color = pageBackground(),
+                        showDivider = !hyper,
+                    ) {
+                        val navColors = top.yukonga.miuix.kmp.basic.NavigationBarDefaults.navigationBarItemColors(
+                            selectedContentColor = MiuixTheme.colorScheme.primary,
+                            unselectedContentColor = MiuixTheme.colorScheme.secondary,
+                        )
+                        NavigationBarItem(
+                            selected = pagerState.currentPage == 0,
+                            onClick = { vm.clearResults(); goTab(0) },
+                            icon = if (hyper) MiuixIcons.Demibold.Search else Icons.Filled.Search,
+                            label = "搜索",
+                            colors = navColors,
+                        )
+                        NavigationBarItem(
+                            selected = pagerState.currentPage == 1,
+                            onClick = { goTab(1) },
+                            icon = if (hyper) MiuixIcons.Demibold.FavoritesFill else Icons.Filled.FavoriteBorder,
+                            label = "收藏",
+                            colors = navColors,
+                        )
+                        NavigationBarItem(
+                            selected = pagerState.currentPage == 2,
+                            onClick = { goTab(2) },
+                            icon = if (hyper) MiuixIcons.Demibold.Contacts else Icons.Filled.Person,
+                            label = "我的",
+                            colors = navColors,
+                        )
+                    }
+                }
+            }
+        }
+
+        // 更新弹窗（根部宿主，启动自动检查命中时任何页面可弹）
+        UpdateDialogHost(vm = vm)
+
+        // 剪贴板嗅探到链接：弹窗询问是否打开
+        if (clipboardLink != null) {
+            ClipboardLinkDialog(
+                link = clipboardLink,
+                onDismiss = onClipboardConsumed,
+            )
+        }
+    }
+}
+
+/**
+ * Miuix 悬浮胶囊底栏（A 案）：居中胶囊，选中项 primary 胶囊底在标签间滑动。
+ * BLUR：毛玻璃半透明底（Haze 背景模糊）+ 半透明白描边 + 柔和阴影；
+ * LIQUID：Backdrop 液态玻璃——轻模糊 + 边缘折射 + 色散 + 饱和度提升 + 高光描边，
+ * 与毛玻璃一眼可分；选中胶囊 primary 色块带一点透（alpha 88%）。
+ * 内容从栏下滚过。
+ */
+@Composable
+private fun FloatingCapsuleBar(
+    hazeState: dev.chrisbanes.haze.HazeState,
+    liquidBackdrop: Backdrop,
+    liquid: Boolean,
+    selected: Int,
+    selection: CapsuleSelection?,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val tabs = listOf(
+        MiuixIcons.Demibold.Search to "搜索",
+        MiuixIcons.Demibold.FavoritesFill to "收藏",
+        MiuixIcons.Demibold.Contacts to "我的",
+    )
+    val tabWidth = 86.dp
+    // 选中胶囊滑动：弹簧跟随当前标签
+    val pillOffset by animateDpAsState(
+        targetValue = tabWidth * selected,
+        animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+        label = "capsulePill",
+    )
+    val dark = LocalIsDark.current
+    // 毛玻璃：半透明主题色 tint 压在模糊层上；低版本无模糊时 Haze 回退近不透明底
+    val cardBg = cardBackground()
+    val blurStyle = remember(dark, cardBg) {
+        HazeBlurStyle {
+            blurRadius(20.dp)
+            noiseFactor(0.04f)
+            backgroundColor(Color.Transparent)
+            colorEffects(
+                listOf(
+                    HazeColorEffect.tint(
+                        cardBg.copy(alpha = if (dark) 0.72f else 0.82f),
+                    ),
+                ),
+            )
+            fallbackColorEffect(
+                HazeColorEffect.tint(cardBg.copy(alpha = 0.94f)),
+            )
+        }
+    }
+    val density = LocalDensity.current
+    // 液态玻璃 tint：比毛玻璃透得多，让折射内容透出来；文字可读性靠轻模糊兜底
+    val liquidTint = cardBg.copy(alpha = if (dark) 0.42f else 0.38f)
+    // 胶囊尺寸显式动画：父布局 BottomCenter 居中锚定，宽度在三标签窄宽与
+    // 多选近全宽（左右各留 16dp）之间弹簧过渡，中心不动、两端对称伸长收缩。
+    // 不用 animateContentSize 让内容撑宽度（锚点不对、宽度跳变）。
+    val screenWidth = LocalConfiguration.current.screenWidthDp.dp
+    val capsuleSpring = spring<androidx.compose.ui.unit.Dp>(
+        dampingRatio = 0.75f,
+        stiffness = Spring.StiffnessMedium,
+    )
+    val capsuleWidth by animateDpAsState(
+        targetValue = if (selection != null) screenWidth - 32.dp else tabWidth * 3 + 16.dp,
+        animationSpec = capsuleSpring,
+        label = "capsuleWidth",
+    )
+    val capsuleHeight by animateDpAsState(
+        targetValue = 68.dp,
+        animationSpec = capsuleSpring,
+        label = "capsuleHeight",
+    )
+    Box(
+        modifier = modifier
+            .navigationBarsPadding()
+            .padding(bottom = 22.dp)
+            .width(capsuleWidth)
+            .height(capsuleHeight)
+            .then(
+                if (liquid) {
+                    Modifier.drawBackdrop(
+                        backdrop = liquidBackdrop,
+                        shape = { CircleShape },
+                        effects = {
+                            vibrancy()
+                            blur(with(density) { 4.dp.toPx() })
+                            lens(
+                                refractionHeight = with(density) { 20.dp.toPx() },
+                                refractionAmount = with(density) { 32.dp.toPx() },
+                                depthEffect = true,
+                                chromaticAberration = true,
+                            )
+                        },
+                        onDrawSurface = { drawRect(liquidTint) },
                     )
-                    1 -> FavoritesTab(vm = vm)
-                    else -> MineTab(vm = vm)
+                } else {
+                    // 阴影与液态统一（用户定）：液态走 Backdrop 库默认 Shadow
+                    // （半径 24dp、下偏移 4dp、黑 10%），高斯按同一套参数
+                    Modifier
+                        .shadow(
+                            elevation = 24.dp,
+                            shape = CircleShape,
+                            ambientColor = Color.Black.copy(alpha = 0.1f),
+                            spotColor = Color.Black.copy(alpha = 0.1f),
+                        )
+                        .clip(CircleShape)
+                        .hazeBlur(
+                            input = HazeInput.Sources(hazeState),
+                            style = blurStyle,
+                        )
+                        .border(
+                            width = 1.dp,
+                            color = Color.White.copy(alpha = if (dark) 0.16f else 0.65f),
+                            shape = CircleShape,
+                        )
+                },
+            )
+            .padding(8.dp),
+    ) {
+        // 多选借用胶囊：内容切换为多选功能栏，退出恢复三标签（淡入 + 轻缩放）
+        var lastSelection by remember { mutableStateOf<CapsuleSelection?>(null) }
+        if (selection != null) lastSelection = selection
+        AnimatedContent(
+            targetState = selection != null,
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center,
+            transitionSpec = {
+                (fadeIn(tween(220, delayMillis = 60)) + scaleIn(tween(260, delayMillis = 60), initialScale = 0.96f))
+                    .togetherWith(fadeOut(tween(200)) + scaleOut(tween(200), targetScale = 0.92f))
+            },
+            label = "capsuleSelection",
+        ) { inSelection ->
+            if (inSelection) {
+                lastSelection?.let { CapsuleSelectionContent(it, liquid, dark) }
+            } else {
+                Box {
+        // 选中底胶囊（在标签行下方滑动）
+        // LIQUID：primary 色块带一点透（alpha 88%）+ 高光描边；
+        // BLUR（含低版本回退）：实心 primary 不变
+        Box(
+            modifier = Modifier
+                .offset(x = pillOffset)
+                .width(tabWidth)
+                .height(52.dp)
+                .then(
+                    if (liquid) {
+                        Modifier
+                            .clip(CircleShape)
+                            .background(
+                                MiuixTheme.colorScheme.primary.copy(alpha = 0.88f),
+                            )
+                            .border(
+                                width = 1.dp,
+                                color = Color.White.copy(alpha = if (dark) 0.22f else 0.65f),
+                                shape = CircleShape,
+                            )
+                    } else {
+                        Modifier
+                            .clip(CircleShape)
+                            .background(MiuixTheme.colorScheme.primary)
+                    },
+                ),
+        )
+        Row {
+            tabs.forEachIndexed { i, (icon, label) ->
+                val isSelected = i == selected
+                val contentColor by animateColorAsState(
+                    targetValue = if (isSelected) {
+                        MiuixTheme.colorScheme.onPrimary
+                    } else {
+                        MiuixTheme.colorScheme.secondary
+                    },
+                    label = "capsuleTabColor",
+                )
+                Column(
+                    modifier = Modifier
+                        .capsuleStaggerIn(i)
+                        .width(tabWidth)
+                        .height(52.dp)
+                        .clip(CircleShape)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                        ) { onSelect(i) },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = label,
+                        tint = contentColor,
+                        modifier = Modifier.size(24.dp),
+                    )
+                    Text(
+                        text = label,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = contentColor,
+                    )
+                }
+            }
+        }
                 }
             }
         }
     }
+}
 
-    // 更新弹窗（根部宿主，启动自动检查命中时任何页面可弹）
-    UpdateDialogHost(vm = vm)
 
-    // 剪贴板嗅探到链接：弹窗询问是否打开
-    if (clipboardLink != null) {
-        ClipboardLinkDialog(
-            link = clipboardLink,
-            onDismiss = onClipboardConsumed,
+/**
+ * 胶囊内容逐个错开弹出：每项延迟 40ms，translateY 10dp→0 + scale 0.8→1 弹簧。
+ * 只动 graphicsLayer，过渡中点击不丢；进多选与回三标签共用。
+ */
+@Composable
+private fun Modifier.capsuleStaggerIn(index: Int): Modifier {
+    val progress = remember { Animatable(0f) }
+    val risePx = with(LocalDensity.current) { 10.dp.toPx() }
+    LaunchedEffect(Unit) {
+        delay(index * 40L)
+        progress.animateTo(
+            1f,
+            spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMedium),
         )
+    }
+    val p = progress.value
+    return this.graphicsLayer {
+        alpha = p.coerceIn(0f, 1f)
+        scaleX = 0.8f + 0.2f * p
+        scaleY = 0.8f + 0.2f * p
+        translationY = (1f - p) * risePx
+    }
+}
+
+/** 多选功能栏内容：已选数量靠左 + 动作按钮均分剩余空间 + ✕ 靠右，形态沿用胶囊材质。 */
+@Composable
+private fun CapsuleSelectionContent(sel: CapsuleSelection, liquid: Boolean, dark: Boolean) {
+    Row(
+        modifier = Modifier.fillMaxWidth().height(52.dp)
+            .padding(start = 14.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        // 已选数变化时轻微跳动（scale 脉冲），首次出现不跳
+        val countPulse = remember { Animatable(1f) }
+        var lastCountText by remember { mutableStateOf<String?>(null) }
+        LaunchedEffect(sel.countText) {
+            if (lastCountText != null && lastCountText != sel.countText) {
+                countPulse.snapTo(1.18f)
+                countPulse.animateTo(
+                    1f,
+                    spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMedium),
+                )
+            }
+            lastCountText = sel.countText
+        }
+        Text(
+            text = sel.countText,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold,
+            color = MiuixTheme.colorScheme.onSurface,
+            maxLines = 1,
+            modifier = Modifier
+                .capsuleStaggerIn(0)
+                .graphicsLayer {
+                    scaleX = countPulse.value
+                    scaleY = countPulse.value
+                },
+        )
+        // 功能多（>=4）放不下时只用图标、不加文字；<=3 保持图标+文字
+        val iconOnly = sel.actions.size >= 4
+        sel.actions.forEachIndexed { actionIndex, action ->
+            val primary = action.kind == CapsuleActionKind.PRIMARY
+            val danger = action.kind == CapsuleActionKind.DANGER
+            val bg = when {
+                !action.enabled -> MiuixTheme.colorScheme.outline.copy(alpha = 0.5f)
+                danger -> Color(0xFFE5484D).copy(alpha = if (liquid) 0.88f else 1f)
+                primary -> MiuixTheme.colorScheme.primary.copy(alpha = if (liquid) 0.88f else 1f)
+                else -> MiuixTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+            }
+            val fg = if (primary || danger) MiuixTheme.colorScheme.onPrimary
+                else MiuixTheme.colorScheme.onSurface
+            Row(
+                modifier = Modifier.weight(1f).capsuleStaggerIn(actionIndex + 1).height(44.dp)
+                    .clip(CircleShape)
+                    .background(bg)
+                    .clickable(enabled = action.enabled) { action.onClick() }
+                    .padding(horizontal = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                action.icon?.let {
+                    Icon(
+                        imageVector = it,
+                        contentDescription = action.label,
+                        tint = fg,
+                        modifier = Modifier.size(if (iconOnly) 20.dp else 17.dp),
+                    )
+                    if (!iconOnly) Spacer(modifier = Modifier.width(5.dp))
+                }
+                if (!iconOnly) {
+                    Text(
+                        text = action.label,
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = fg,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+        // 退出多选
+        Box(
+            modifier = Modifier.capsuleStaggerIn(sel.actions.size + 1).size(44.dp)
+                .clip(CircleShape)
+                .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+                .clickable { sel.onExit() },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = "✕",
+                fontSize = 16.sp,
+                color = MiuixTheme.colorScheme.onSurface,
+            )
+        }
     }
 }
 
@@ -200,6 +691,7 @@ private fun ClipboardLinkDialog(link: String, onDismiss: () -> Unit) {
         Card(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 28.dp),
             insideMargin = PaddingValues(20.dp),
+            colors = glassCardColors(),
         ) {
             Text(
                 text = "检测到剪贴板链接",

@@ -2,15 +2,30 @@ package com.rulesearch.app.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
@@ -49,6 +64,8 @@ internal fun FunnelIcon(tint: Color, modifier: Modifier = Modifier) {
 /**
  * 分段控件：经典浅灰圆角容器、选中项白底黑字+阴影；
  * Miuix 全圆胶囊、选中项 primary 底（默认黑、深色反白）+ onPrimary 字。
+ * 选中底是滑动指示器（offset 动画）+ 文字颜色过渡，点击无水波纹，
+ * 避免底色瞬间跳变 + ripple 闪层（两种样式同病，2026-12-14 修复闪烁）。
  */
 @Composable
 internal fun SegmentedControl(
@@ -57,74 +74,93 @@ internal fun SegmentedControl(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    if (LocalUiStyle.current == UiStyle.HYPER) {
-        val dark = LocalIsDark.current
-        val track = if (dark) Color(0xFF2A2A2D) else Color(0xFFE9E9EC)
+    val hyper = LocalUiStyle.current == UiStyle.HYPER
+    val dark = LocalIsDark.current
+    val track = if (hyper) {
+        if (dark) Color(0xFF2A2A2D) else Color(0xFFE9E9EC)
+    } else {
+        cardGray()
+    }
+    val indicatorBg = if (hyper) {
+        MiuixTheme.colorScheme.primary
+    } else if (dark) {
+        Color(0xFF5A5A5A)
+    } else {
+        Color.White
+    }
+    val selectedText = if (hyper) {
+        MiuixTheme.colorScheme.onPrimary
+    } else if (dark) {
+        Color.White
+    } else {
+        Color.Black
+    }
+    val pad = if (hyper) 3.dp else 4.dp
+    val gap = if (hyper) 3.dp else 4.dp
+    val outerShape = if (hyper) RoundedCornerShape(50) else RoundedCornerShape(12.dp)
+    val innerShape = if (hyper) RoundedCornerShape(50) else RoundedCornerShape(8.dp)
+    BoxWithConstraints(
+        modifier = modifier
+            // 全局玻璃适配：容器真采样玻璃，选中指示器保持实心保文字清晰
+            .glassSurface(outerShape, track)
+            .padding(pad),
+    ) {
+        val count = tabs.size.coerceAtLeast(1)
+        val segWidth = (maxWidth - gap * (count - 1)) / count
+        val indicatorOffset by animateDpAsState(
+            targetValue = (segWidth + gap) * selectedIndex.coerceIn(0, count - 1),
+            animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+            label = "segmentedIndicator",
+        )
+        // 滑动指示器：选中底色在标签间滑过去，不再瞬间跳变；
+        // 高度跟随标签行实测值，不参与撑高
+        var rowHeight by remember { mutableStateOf(0.dp) }
+        val density = LocalDensity.current
+        Box(
+            modifier = Modifier
+                .offset(x = indicatorOffset)
+                .width(segWidth)
+                .height(rowHeight)
+                .then(
+                    if (hyper) Modifier
+                    else Modifier.shadow(2.dp, innerShape)
+                )
+                .clip(innerShape)
+                .background(indicatorBg),
+        )
         Row(
-            modifier = modifier
-                .clip(RoundedCornerShape(50))
-                .background(track)
-                .padding(3.dp),
-            horizontalArrangement = Arrangement.spacedBy(3.dp),
+            modifier = Modifier.onSizeChanged {
+                rowHeight = with(density) { it.height.toDp() }
+            },
+            horizontalArrangement = Arrangement.spacedBy(gap),
         ) {
             tabs.forEachIndexed { i, label ->
                 val selected = i == selectedIndex
+                val textColor by animateColorAsState(
+                    targetValue = if (selected) selectedText
+                    else MiuixTheme.colorScheme.secondary,
+                    animationSpec = tween(durationMillis = 200),
+                    label = "segmentedText",
+                )
                 Box(
                     modifier = Modifier.weight(1f)
-                        .clip(RoundedCornerShape(50))
-                        .background(
-                            if (selected) MiuixTheme.colorScheme.primary
-                            else Color.Transparent
-                        )
-                        .clickable { onSelect(i) }
-                        .padding(vertical = 7.dp),
+                        .clip(innerShape)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                        ) { onSelect(i) }
+                        .padding(vertical = if (hyper) 7.dp else 8.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         text = label,
-                        fontSize = 14.sp,
-                        color = if (selected) MiuixTheme.colorScheme.onPrimary
-                        else MiuixTheme.colorScheme.secondary,
+                        fontSize = if (hyper) 14.sp else 15.sp,
+                        color = textColor,
+                        // 字重恒定，避免选中切换时文字宽度跳动
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                     )
                 }
-            }
-        }
-        return
-    }
-    val dark = LocalIsDark.current
-    // 深色：选中项比卡片 #3f3f3f 亮一档；浅色：白底黑字
-    val selectedBg = if (dark) Color(0xFF5A5A5A) else Color.White
-    val selectedText = if (dark) Color.White else Color.Black
-    Row(
-        modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(cardGray())
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        tabs.forEachIndexed { i, label ->
-            val selected = i == selectedIndex
-            Box(
-                modifier = Modifier.weight(1f)
-                    .clip(RoundedCornerShape(8.dp))
-                    .then(
-                        if (selected) Modifier.shadow(2.dp, RoundedCornerShape(8.dp))
-                        else Modifier
-                    )
-                    .background(if (selected) selectedBg else Color.Transparent)
-                    .clickable { onSelect(i) }
-                    .padding(vertical = 8.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = label,
-                    fontSize = 15.sp,
-                    color = if (selected) selectedText else MiuixTheme.colorScheme.secondary,
-                    fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
-                    maxLines = 1,
-                )
             }
         }
     }

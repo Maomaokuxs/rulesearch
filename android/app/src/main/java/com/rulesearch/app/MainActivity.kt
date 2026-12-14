@@ -6,12 +6,16 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.chaquo.python.Python
@@ -19,6 +23,9 @@ import com.chaquo.python.android.AndroidPlatform
 import com.rulesearch.app.ui.AppRoot
 import com.rulesearch.app.ui.LocalIsDark
 import com.rulesearch.app.ui.LocalUiStyle
+import com.rulesearch.app.ui.MiSansFamily
+import com.rulesearch.app.ui.textStylesWithFont
+import com.rulesearch.app.ui.typographyWithFont
 import com.rulesearch.app.ui.isDarkTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.darkColorScheme
@@ -94,8 +101,18 @@ class MainActivity : ComponentActivity() {
                 dark -> androidx.compose.ui.graphics.Color.White
                 else -> primary
             }
-            CompositionLocalProvider(LocalIsDark provides dark, LocalUiStyle provides vm.uiStyle) {
+            // 应用字体：MiSans（默认）/ 系统字体，根部统一提供，切换即时生效；
+            // 链接等宽字体显式 Monospace 不受影响
+            val appFontFamily =
+                if (vm.appFont == AppFont.MISANS) MiSansFamily else FontFamily.Default
+            CompositionLocalProvider(
+                LocalIsDark provides dark,
+                LocalUiStyle provides vm.uiStyle,
+                LocalTextStyle provides TextStyle(fontFamily = appFontFamily),
+            ) {
+            MaterialTheme(typography = typographyWithFont(appFontFamily)) {
             MiuixTheme(
+                textStyles = textStylesWithFont(appFontFamily),
                 colors = if (dark) darkColorScheme(
                     primary = primary,
                     onPrimary = onPrimary,
@@ -123,6 +140,7 @@ class MainActivity : ComponentActivity() {
                     clipboardLink = clipboardLink,
                     onClipboardConsumed = { clipboardLink = null },
                 )
+            }
             }
             }
         }

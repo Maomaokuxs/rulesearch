@@ -22,6 +22,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.extended.Delete
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -61,6 +63,27 @@ fun BlocklistPage(vm: SearchViewModel) {
     // 多选模式下按返回先退出多选，不直接回上级菜单
     BackHandler(enabled = selectionMode) { exitSelection() }
     val userWords = vm.blockedWords
+    val floating = LocalFloatingBarInset.current > 0.dp
+    // 悬浮模式：多选功能借用胶囊（删除 / 退出），标题行不再放按钮
+    RegisterCapsuleSelection(
+        active = selectionMode,
+        selection = CapsuleSelection(
+            signature = "blocklist:${selectedWords.hashCode()}:${selectedWords.size}",
+            countText = "已选 ${selectedWords.size}",
+            actions = listOf(
+                CapsuleAction(
+                    label = "删除",
+                    icon = MiuixIcons.Delete,
+                    enabled = selectedWords.isNotEmpty(),
+                    kind = CapsuleActionKind.PRIMARY,
+                ) {
+                    vm.removeBlockedWords(selectedWords)
+                    exitSelection()
+                },
+            ),
+            onExit = { exitSelection() },
+        ),
+    )
     Column(modifier = Modifier.fillMaxSize().imePadding()) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 8.dp, top = 12.dp, bottom = 16.dp),
@@ -76,7 +99,7 @@ fun BlocklistPage(vm: SearchViewModel) {
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (selectionMode) {
+                if (selectionMode && !floating) {
                     TextButton(
                         text = "删除",
                         onClick = {
@@ -176,7 +199,7 @@ fun BlocklistPage(vm: SearchViewModel) {
         }
         LazyColumn(
             modifier = Modifier.fillMaxSize().weight(1f),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp + LocalFloatingBarInset.current),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             // 自建词语：可删除
@@ -319,6 +342,7 @@ fun BlocklistPage(vm: SearchViewModel) {
             Card(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 28.dp),
                 insideMargin = PaddingValues(20.dp),
+                colors = glassCardColors(),
             ) {
                 Text(
                     text = "清空确认",
