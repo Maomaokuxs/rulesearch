@@ -384,6 +384,9 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
     /** 外观模式（跟随系统/浅色/深色，持久化，重启仍保持） */
     var themeMode by mutableStateOf(ThemeMode.fromKey(prefs.getString(KEY_THEME_MODE, null)))
         private set
+    /** 界面样式（经典/澎湃，持久化，重启仍保持；默认经典） */
+    var uiStyle by mutableStateOf(UiStyle.fromKey(prefs.getString(KEY_UI_STYLE, null)))
+        private set
     /** 被筛掉的网盘品牌（在筛选框里取消勾选的） */
     var hiddenPanBrands by mutableStateOf<Set<String>>(emptySet())
         private set
@@ -1281,6 +1284,13 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         prefs.edit().putString(KEY_THEME_MODE, mode.key).apply()
     }
 
+    /** 切换界面样式：uiStyle 是 State，读它的组合会重组，整 App 立即换装。 */
+    // 注意：不能叫 setUiStyle——属性 uiStyle 的 JVM setter 就叫这个，会平台声明冲突。
+    fun setStyle(style: UiStyle) {
+        uiStyle = style
+        prefs.edit().putString(KEY_UI_STYLE, style.key).apply()
+    }
+
     /** 筛选框里切换网盘品牌的勾选 */
     fun togglePanBrandHidden(brand: String) {
         hiddenPanBrands =
@@ -1349,6 +1359,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         private const val KEY_FOOTPRINTS = "footprints"
         private const val KEY_TOTAL_FILTERED = "total_filtered"
         private const val KEY_THEME_MODE = "theme_mode"
+        private const val KEY_UI_STYLE = "ui_style"
         /** 链接检测结果缓存有效期：30 分钟 */
         private const val LINK_CACHE_TTL_MS = 30L * 60 * 1000
     }

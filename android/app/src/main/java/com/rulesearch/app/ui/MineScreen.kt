@@ -47,6 +47,7 @@ import androidx.core.net.toUri
 import androidx.core.graphics.drawable.toBitmap
 import com.rulesearch.app.SearchViewModel
 import com.rulesearch.app.ThemeMode
+import com.rulesearch.app.UiStyle
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextAlign
 import com.rulesearch.app.BuildConfig
@@ -286,7 +287,7 @@ private fun MineSubPage(onBack: () -> Unit, content: @Composable () -> Unit) {
     }
 }
 
-/** 外观页：跟随系统 / 浅色 / 深色三段选择，当前项打勾，切换立即生效。 */
+/** 外观页：样式（经典/澎湃）+ 亮度（跟随系统/浅色/深色），当前项打勾，切换立即生效。 */
 @Composable
 private fun AppearancePage(vm: SearchViewModel) {
     Column(modifier = Modifier.fillMaxSize()) {
@@ -296,6 +297,37 @@ private fun AppearancePage(vm: SearchViewModel) {
             fontSize = 32.sp,
             modifier = Modifier.padding(start = 24.dp, top = 12.dp, bottom = 16.dp),
         )
+        // 样式组
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(cardBackground()),
+        ) {
+            UiStyle.entries.forEachIndexed { i, style ->
+                if (i > 0) {
+                    Box(
+                        modifier = Modifier.fillMaxWidth().padding(start = 16.dp)
+                            .height(0.5.dp).background(MiuixTheme.colorScheme.outline),
+                    )
+                }
+                MineMenuRow(
+                    title = style.label,
+                    trailing = {
+                        if (vm.uiStyle == style) {
+                            Text(
+                                text = "✓",
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MiuixTheme.colorScheme.primary,
+                            )
+                        }
+                    },
+                    onClick = { vm.setStyle(style) },
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(16.dp))
+        // 亮度组
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
                 .clip(RoundedCornerShape(16.dp))

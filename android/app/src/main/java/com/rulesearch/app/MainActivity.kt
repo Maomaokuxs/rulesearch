@@ -15,6 +15,7 @@ import com.chaquo.python.Python
 import com.chaquo.python.android.AndroidPlatform
 import com.rulesearch.app.ui.AppRoot
 import com.rulesearch.app.ui.LocalIsDark
+import com.rulesearch.app.ui.LocalUiStyle
 import com.rulesearch.app.ui.isDarkTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.darkColorScheme
@@ -36,7 +37,7 @@ class MainActivity : ComponentActivity() {
             // 同一个 ViewModel 实例传给 AppRoot，避免建两份。
             val vm: SearchViewModel = viewModel()
             val dark = isDarkTheme(vm)
-            CompositionLocalProvider(LocalIsDark provides dark) {
+            CompositionLocalProvider(LocalIsDark provides dark, LocalUiStyle provides vm.uiStyle) {
             MiuixTheme(
                 colors = if (dark) darkColorScheme(
                     primary = androidx.compose.ui.graphics.Color(0xFF2F7CF6),

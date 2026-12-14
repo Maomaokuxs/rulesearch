@@ -11,3 +11,14 @@ enum class ThemeMode(val key: String, val label: String) {
             entries.firstOrNull { it.key == key } ?: SYSTEM
     }
 }
+
+/** 界面样式：经典（现有样子）/ 澎湃（仿 HyperCopy）。SharedPreferences "rulesearch" 的 ui_style 键，默认经典。 */
+enum class UiStyle(val key: String, val label: String) {
+    CLASSIC("classic", "经典"),
+    HYPER("hyper", "澎湃");
+
+    companion object {
+        fun fromKey(key: String?): UiStyle =
+            entries.firstOrNull { it.key == key } ?: CLASSIC
+    }
+}
