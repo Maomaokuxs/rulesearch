@@ -912,11 +912,11 @@ private fun AppearanceHyper(vm: SearchViewModel) {
                         icon = MiuixIcons.Layers,
                         title = "全局适配",
                         summary = "搜索框、弹层等组件跟随玻璃效果",
-                        onClick = { vm.setGlassGlobal(!vm.glassGlobal) },
+                        onClick = { vm.updateGlassGlobal(!vm.glassGlobal) },
                         trailing = {
                             Switch(
                                 checked = vm.glassGlobal,
-                                onCheckedChange = { vm.setGlassGlobal(it) },
+                                onCheckedChange = { vm.updateGlassGlobal(it) },
                             )
                         },
                     )
