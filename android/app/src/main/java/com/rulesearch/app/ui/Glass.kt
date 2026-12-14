@@ -1,12 +1,16 @@
 package com.rulesearch.app.ui
 
 import android.os.Build
+import android.view.WindowManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -104,19 +108,54 @@ fun Modifier.glassSurface(shape: Shape, solid: Color): Modifier {
 }
 
 /**
+ * 弹层压层不透明度：弹层压在内容之上，下层文字透出来会叠层难读
+ * （2026-12-15 用户反馈详情弹层穿透）。液态靠窗口模糊挡字、压层
+ * 约 74-76% 仍透光；无窗口模糊的低版本（Android 11 以下）压到 94%
+ * 防穿透；高斯重压层 95-96%。经典/关闭走原实心，不进这里。
+ */
+private fun sheetAlpha(glass: GlassState, dark: Boolean): Float = when {
+    glass.effect == GlassEffect.LIQUID ->
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            if (dark) 0.76f else 0.74f
+        } else {
+            0.94f
+        }
+    else -> if (dark) 0.96f else 0.95f
+}
+
+/**
+ * 弹层窗口模糊：独立窗口采不到页面内容做真采样，改用系统窗口级
+ * blur-behind（Android 12+）把下层内容糊掉防穿透。液态轻模糊但
+ * 足够让下层文字不可辨认，高斯重模糊；经典/关闭不模糊（实心）。
+ * 必须在 Dialog/ModalBottomSheet 内容里调用，LocalView 才是弹层窗口。
+ */
+@Composable
+fun SheetWindowBlur() {
+    val glass = LocalGlass.current
+    if (!glass.active || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+    val view = LocalView.current
+    val radius = if (glass.effect == GlassEffect.LIQUID) 110 else 170
+    SideEffect {
+        val window = (view.parent as? DialogWindowProvider)?.window
+            ?: return@SideEffect
+        window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+        val attrs = window.attributes
+        attrs.blurBehindRadius = radius
+        window.attributes = attrs
+    }
+}
+
+/**
  * 独立窗口组件（Dialog/ModalBottomSheet）的玻璃模拟：采不到页面内容，
- * 用半透明压层 + 高光描边。高斯保守 92-93% 文字优先；
- * 液态开放 68-72%、描边更亮，一眼可分材质。未生效时原实心。
+ * 用压层 + 高光描边，配合 SheetWindowBlur 窗口模糊防穿透。
+ * 未生效时原实心。
  */
 @Composable
 fun Modifier.glassSimulated(shape: Shape, solid: Color): Modifier {
     val glass = LocalGlass.current
     if (!glass.active) return this.clip(shape).background(solid)
     val dark = LocalIsDark.current
-    val alpha = when {
-        glass.effect == GlassEffect.LIQUID -> if (dark) 0.62f else 0.58f
-        else -> if (dark) 0.93f else 0.92f
-    }
+    val alpha = sheetAlpha(glass, dark)
     return this.clip(shape)
         .background(solid.copy(alpha = alpha))
         .border(
@@ -138,11 +177,7 @@ fun glassContainerColor(solid: Color): Color {
     val glass = LocalGlass.current
     if (!glass.active) return solid
     val dark = LocalIsDark.current
-    val alpha = when {
-        glass.effect == GlassEffect.LIQUID -> if (dark) 0.62f else 0.58f
-        else -> if (dark) 0.93f else 0.92f
-    }
-    return solid.copy(alpha = alpha)
+    return solid.copy(alpha = sheetAlpha(glass, dark))
 }
 
 /** Dialog 里 Miuix Card 的玻璃色：全局适配时半透明模拟，否则默认实心。 */

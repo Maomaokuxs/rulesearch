@@ -368,6 +368,7 @@ if (showAddSheet) {
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = glassContainerColor(cardBackground()),
         ) {
+            SheetWindowBlur()
             Column(
                 modifier = Modifier.fillMaxWidth()
                     .imePadding()

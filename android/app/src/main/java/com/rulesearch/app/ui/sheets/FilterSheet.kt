@@ -43,6 +43,7 @@ internal fun FilterSheet(vm: SearchViewModel, onDismiss: () -> Unit) {
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = glassContainerColor(MiuixTheme.colorScheme.surface),
     ) {
+        SheetWindowBlur()
         Column(
             modifier = Modifier.fillMaxWidth()
                 .imePadding()
