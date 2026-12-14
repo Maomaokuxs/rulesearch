@@ -3,6 +3,10 @@ package com.rulesearch.app.ui
 import android.content.Intent
 import android.os.SystemClock
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.extended.Copy
+import top.yukonga.miuix.kmp.icon.extended.Share
 import androidx.compose.animation.AnimatedContentScope
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExperimentalSharedTransitionApi
@@ -73,6 +77,46 @@ internal fun ResultsView(
     var showFilterSheet by remember { mutableStateOf(false) }
     val keyword = vm.keyword
     val hyper = LocalUiStyle.current == UiStyle.HYPER
+    val floating = LocalFloatingBarInset.current > 0.dp
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+
+    // 多选时按返回：先退出多选，不退出结果页（两种样式都生效）
+    BackHandler(enabled = vm.selectionMode) { vm.toggleSelectionMode() }
+
+    // 悬浮模式：多选功能借用胶囊（复制所选 / 分享 / 退出），不再叠底部操作条
+    RegisterCapsuleSelection(
+        active = vm.selectionMode,
+        selection = CapsuleSelection(
+            signature = "results:${vm.selectedUrls.hashCode()}:${vm.selectedUrls.size}",
+            countText = "已选 ${vm.selectedUrls.size}",
+            actions = listOf(
+                CapsuleAction(
+                    label = "复制",
+                    icon = MiuixIcons.Copy,
+                    enabled = vm.selectedUrls.isNotEmpty(),
+                    kind = CapsuleActionKind.PRIMARY,
+                ) {
+                    val text = vm.selectedResults().joinToString("\n") { it.url }
+                    clipboard.setText(AnnotatedString(text))
+                    Toast.makeText(context, "已复制 ${vm.selectedUrls.size} 条链接", Toast.LENGTH_SHORT).show()
+                },
+                CapsuleAction(
+                    label = "分享",
+                    icon = MiuixIcons.Share,
+                    enabled = vm.selectedUrls.isNotEmpty(),
+                ) {
+                    val text = vm.selectedResults().joinToString("\n\n") { "${it.title}\n${it.url}" }
+                    val intent = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_TEXT, text)
+                    }
+                    context.startActivity(Intent.createChooser(intent, "分享链接"))
+                },
+            ),
+            onExit = { vm.toggleSelectionMode() },
+        ),
+    )
 
     Column(
         modifier = Modifier.fillMaxSize()
@@ -94,8 +138,8 @@ internal fun ResultsView(
         )
         // 搜索进度条：按已完成规则比例增长，搜完淡出收起（两套样式共用）
         SearchProgressBar(vm)
-        // 多选模式指示行：已选 N 17sp 加粗 + 右取消 15sp 主色
-        if (vm.selectionMode) {
+        // 多选模式指示行：已选 N 17sp 加粗 + 右取消 15sp 主色（悬浮时胶囊已显示，不重复）
+        if (vm.selectionMode && !floating) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -288,8 +332,8 @@ internal fun ResultsView(
                 }
             }
         }
-        // 多选模式底部操作条：复制所选 / 分享
-        if (vm.selectionMode) {
+        // 多选模式底部操作条：复制所选 / 分享（悬浮时借用胶囊，不再叠一层被压住）
+        if (vm.selectionMode && !floating) {
             SelectionBar(vm = vm)
         }
     }

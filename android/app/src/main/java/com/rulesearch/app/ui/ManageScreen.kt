@@ -29,6 +29,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.extended.Delete
+import top.yukonga.miuix.kmp.icon.extended.SelectAll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -104,6 +107,32 @@ fun ManageTab(vm: SearchViewModel, onOpenStore: () -> Unit = {}) {
     val deletableNames = vm.rules.filter { it.source == "user" }.map { it.name }.toSet()
     val allDeletableSelected = deletableNames.isNotEmpty() && deletableNames.all { it in selectedRules }
 
+    val floating = LocalFloatingBarInset.current > 0.dp
+    // 悬浮模式：多选功能借用胶囊（全选 / 删除所选 / 退出），不再叠底部操作栏
+    RegisterCapsuleSelection(
+        active = multiSelect,
+        selection = CapsuleSelection(
+            signature = "manage:${selectedRules.hashCode()}:${selectedRules.size}:$allDeletableSelected:$batchDeleting",
+            countText = "已选 ${selectedRules.size}",
+            actions = listOf(
+                CapsuleAction(
+                    label = if (allDeletableSelected) "取消全选" else "全选",
+                    icon = MiuixIcons.SelectAll,
+                ) {
+                    selectedRules = if (allDeletableSelected) selectedRules - deletableNames
+                    else selectedRules + deletableNames
+                },
+                CapsuleAction(
+                    label = if (batchDeleting) "删除中…" else "删除",
+                    icon = MiuixIcons.Delete,
+                    enabled = selectedRules.isNotEmpty() && !batchDeleting,
+                    kind = CapsuleActionKind.PRIMARY,
+                ) { showDeleteConfirm = true },
+            ),
+            onExit = { exitMultiSelect() },
+        ),
+    )
+
     fun toast(msg: String) =
         Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
 
@@ -145,7 +174,7 @@ fun ManageTab(vm: SearchViewModel, onOpenStore: () -> Unit = {}) {
                 fontWeight = FontWeight.ExtraBold,
                 fontSize = 32.sp,
             )
-            if (multiSelect) {
+            if (multiSelect && !floating) {
                 Box(
                     modifier = Modifier.size(40.dp)
                         .clip(CircleShape)
@@ -311,12 +340,12 @@ fun ManageTab(vm: SearchViewModel, onOpenStore: () -> Unit = {}) {
                     }
                 }
             }
-            Spacer(modifier = Modifier.height((if (multiSelect) 96.dp else 24.dp) + LocalFloatingBarInset.current))
+            Spacer(modifier = Modifier.height((if (multiSelect && !floating) 96.dp else 24.dp) + LocalFloatingBarInset.current))
         }
     }
 
-        // 底部悬浮操作栏（多选模式）
-        if (multiSelect) {
+        // 底部悬浮操作栏（多选模式；悬浮胶囊模式借用胶囊，不再叠一层）
+        if (multiSelect && !floating) {
             Row(
                 modifier = Modifier.align(Alignment.BottomCenter)
                     .fillMaxWidth()

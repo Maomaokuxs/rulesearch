@@ -45,6 +45,9 @@ import com.rulesearch.app.SearchViewModel
 import com.rulesearch.app.UiStyle
 import com.rulesearch.app.StoreRule
 import kotlinx.coroutines.launch
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.extended.Download
+import top.yukonga.miuix.kmp.icon.extended.SelectAll
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -160,6 +163,32 @@ fun RuleStoreScreen(vm: SearchViewModel) {
         }
     }
 
+    val floating = LocalFloatingBarInset.current > 0.dp
+    // 悬浮模式：多选功能借用胶囊（全选 / 安装所选 / 退出），不再叠底部操作栏
+    RegisterCapsuleSelection(
+        active = multiSelect,
+        selection = CapsuleSelection(
+            signature = "store:${selected.hashCode()}:${selected.size}:$allVisibleSelected:$batchInstalling",
+            countText = "已选 ${selected.size}",
+            actions = listOf(
+                CapsuleAction(
+                    label = if (allVisibleSelected) "取消全选" else "全选",
+                    icon = MiuixIcons.SelectAll,
+                ) {
+                    selected = if (allVisibleSelected) selected - selectable
+                    else selected + selectable
+                },
+                CapsuleAction(
+                    label = if (batchInstalling) "安装中…" else "安装",
+                    icon = MiuixIcons.Download,
+                    enabled = selected.isNotEmpty() && !batchInstalling,
+                    kind = CapsuleActionKind.PRIMARY,
+                ) { installSelected() },
+            ),
+            onExit = { exitMultiSelect() },
+        ),
+    )
+
     Column(modifier = Modifier.fillMaxSize()) {
         // 标题行：规则商店 / 已选 N 条 + 右上角 + / ✕
         Row(
@@ -173,7 +202,7 @@ fun RuleStoreScreen(vm: SearchViewModel) {
                 fontWeight = FontWeight.ExtraBold,
                 fontSize = 32.sp,
             )
-            Box(
+            if (!(multiSelect && floating)) Box(
                 modifier = Modifier.size(40.dp)
                     .clip(CircleShape)
                     .background(MiuixTheme.colorScheme.secondaryContainer)
@@ -255,7 +284,7 @@ fun RuleStoreScreen(vm: SearchViewModel) {
                             start = 16.dp,
                             end = 16.dp,
                             top = 4.dp,
-                            bottom = (if (multiSelect) 96.dp else 24.dp) + LocalFloatingBarInset.current,
+                            bottom = (if (multiSelect && !floating) 96.dp else 24.dp) + LocalFloatingBarInset.current,
                         ),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
@@ -284,8 +313,8 @@ fun RuleStoreScreen(vm: SearchViewModel) {
                 }
             }
 
-            // 底部悬浮操作栏（多选模式）
-            if (multiSelect || barAlpha > 0.01f) {
+            // 底部悬浮操作栏（多选模式；悬浮胶囊模式借用胶囊，不再叠一层）
+            if (!floating && (multiSelect || barAlpha > 0.01f)) {
                 Row(
                     modifier = Modifier.align(Alignment.BottomCenter)
                         .fillMaxWidth()
