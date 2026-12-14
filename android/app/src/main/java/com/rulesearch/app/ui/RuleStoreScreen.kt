@@ -221,7 +221,7 @@ fun RuleStoreScreen(vm: SearchViewModel) {
                                     .padding(horizontal = 20.dp, vertical = 10.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Text(text = "重新加载", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                                Text(text = "重新加载", color = MiuixTheme.colorScheme.onPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                             }
                         } else {
                             CircularProgressIndicator()
@@ -326,7 +326,7 @@ fun RuleStoreScreen(vm: SearchViewModel) {
                     ) {
                         Text(
                             text = if (batchInstalling) "安装中…" else "安装所选（${selected.size}）",
-                            color = Color.White,
+                            color = MiuixTheme.colorScheme.onPrimary,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
                         )
@@ -358,7 +358,7 @@ private fun StoreFilterChip(
             text = "$label $count",
             fontSize = 14.sp,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            color = if (selected) Color.White else MiuixTheme.colorScheme.onSurface,
+            color = if (selected) MiuixTheme.colorScheme.onPrimary else MiuixTheme.colorScheme.onSurface,
         )
     }
 }
@@ -400,7 +400,7 @@ private fun StoreRuleCard(
                 Box(
                     modifier = Modifier.padding(top = 6.dp)
                         .background(
-                            if (item.type == "magnet") Color(0xFF8B5CF6) else Color(0xFF2F7CF6),
+                            if (item.type == "magnet") Color(0xFF8B5CF6) else MiuixTheme.colorScheme.primary,
                             RoundedCornerShape(6.dp),
                         )
                         .padding(horizontal = 8.dp, vertical = 2.dp),
@@ -408,7 +408,7 @@ private fun StoreRuleCard(
                     Text(
                         text = if (item.type == "magnet") "磁力" else "网盘",
                         fontSize = 11.sp,
-                        color = Color.White,
+                        color = if (item.type == "magnet") Color.White else MiuixTheme.colorScheme.onPrimary,
                     )
                 }
                 Text(
@@ -455,7 +455,7 @@ private fun StoreRuleCard(
                         text = "✓",
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
-                        color = if (installed) MiuixTheme.colorScheme.onSurface else Color.White,
+                        color = if (installed) MiuixTheme.colorScheme.onSurface else MiuixTheme.colorScheme.onPrimary,
                     )
                 }
             }
@@ -484,7 +484,7 @@ private fun StoreRuleCard(
                     },
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Medium,
-                    color = if (installed) MiuixTheme.colorScheme.onSurface else Color.White,
+                    color = if (installed) MiuixTheme.colorScheme.onSurface else MiuixTheme.colorScheme.onPrimary,
                 )
             }
         }

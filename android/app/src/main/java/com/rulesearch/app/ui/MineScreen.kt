@@ -388,7 +388,7 @@ private fun AboutPage(vm: SearchViewModel, onLicense: () -> Unit) {
                         .background(MiuixTheme.colorScheme.primary),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(text = "R", fontSize = 36.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
+                    Text(text = "R", fontSize = 36.sp, fontWeight = FontWeight.ExtraBold, color = MiuixTheme.colorScheme.onPrimary)
                 }
             }
             Text(
@@ -508,7 +508,7 @@ private fun AboutPage(vm: SearchViewModel, onLicense: () -> Unit) {
                                 .padding(vertical = 12.dp),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text(text = "去下载", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                            Text(text = "去下载", color = MiuixTheme.colorScheme.onPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                         }
                         Box(
                             modifier = Modifier.weight(1f)

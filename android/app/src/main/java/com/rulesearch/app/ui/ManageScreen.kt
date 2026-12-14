@@ -193,7 +193,7 @@ fun ManageTab(vm: SearchViewModel, onOpenStore: () -> Unit = {}) {
                 ) {
                     Text(
                         text = "去规则商店",
-                        color = Color.White,
+                        color = MiuixTheme.colorScheme.onPrimary,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
                     )
@@ -346,7 +346,7 @@ fun ManageTab(vm: SearchViewModel, onOpenStore: () -> Unit = {}) {
                 ) {
                     Text(
                         text = if (batchDeleting) "删除中…" else "删除所选（${selectedRules.size}）",
-                        color = Color.White,
+                        color = MiuixTheme.colorScheme.onPrimary,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
                     )
@@ -662,7 +662,7 @@ private fun RuleListRow(
                         text = "✓",
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White,
+                        color = MiuixTheme.colorScheme.onPrimary,
                     )
                 }
             }
@@ -975,7 +975,7 @@ private fun UpdateDialog(
                                         u.isNew -> "安装"
                                         else -> "更新"
                                     },
-                                    color = Color.White,
+                                    color = MiuixTheme.colorScheme.onPrimary,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold,
                                 )
@@ -1006,7 +1006,7 @@ private fun UpdateDialog(
                             .padding(vertical = 12.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(text = "全部更新", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        Text(text = "全部更新", color = MiuixTheme.colorScheme.onPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                     }
                 }
                 Box(

@@ -223,7 +223,7 @@ internal fun ResultsView(
                                         ) {
                                             Text(
                                                 text = "去规则商店",
-                                                color = Color.White,
+                                                color = MiuixTheme.colorScheme.onPrimary,
                                                 fontSize = 15.sp,
                                                 fontWeight = FontWeight.Bold,
                                             )
