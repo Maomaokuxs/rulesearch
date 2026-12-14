@@ -977,7 +977,7 @@ private fun BackgroundImageGroup(vm: SearchViewModel) {
                 )
                 androidx.compose.material3.Slider(
                     value = vm.backgroundMask,
-                    onValueChange = { vm.setBackgroundMask(it) },
+                    onValueChange = { vm.updateBackgroundMask(it) },
                     valueRange = 0.2f..0.9f,
                     modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
                 )
