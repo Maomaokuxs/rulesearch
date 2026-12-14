@@ -62,6 +62,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -246,6 +247,25 @@ fun AppRoot(
         androidx.compose.material3.LocalContentColor provides MiuixTheme.colorScheme.onBackground,
     ) {
         Box(modifier = Modifier.fillMaxSize().background(pageBackground())) {
+            // 全局背景图 + 可调遮罩（深浅模式匹配，保证文字可读）
+            vm.backgroundImage?.let { path ->
+                val bmp = androidx.compose.runtime.remember(path) {
+                    android.graphics.BitmapFactory.decodeFile(path)
+                        ?.asImageBitmap()
+                }
+                if (bmp != null) {
+                    androidx.compose.foundation.Image(
+                        bitmap = bmp,
+                        contentDescription = null,
+                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    Box(
+                        modifier = Modifier.fillMaxSize()
+                            .background(pageBackground().copy(alpha = vm.backgroundMask))
+                    )
+                }
+            }
             Box(
                 modifier = Modifier.fillMaxSize()
                     // 顶部留状态栏高度（原 Scaffold 的 top padding），返回箭头/标题不进通知栏
