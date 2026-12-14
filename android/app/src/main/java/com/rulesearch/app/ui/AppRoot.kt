@@ -82,6 +82,7 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Contacts
 import top.yukonga.miuix.kmp.icon.extended.FavoritesFill
 import top.yukonga.miuix.kmp.icon.extended.Search
+import top.yukonga.miuix.kmp.theme.LocalContentColor
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** 底部 dock 标签页：搜索 / 收藏 / 我的，tab 点击淡出滑出 + 滑入淡入切换，横滑保留滑动。 */
@@ -150,8 +151,12 @@ fun AppRoot(
 
     // 统一骨架：两种底栏形态共用同一组合结构，只换底栏组件与内容 padding，
     // 切换玻璃效果/样式时页面组合不销毁，当前标签与二级页状态不重置。
+    // 默认文字色统一在根部提供：MiuixTheme(colors=) 重载不提供 LocalContentColor，
+    // 以前靠 Scaffold 内部 Surface 提供，去掉 Scaffold 后没设 color 的 Text 深色下变黑。
     CompositionLocalProvider(
         LocalFloatingBarInset provides if (floatingBar) 110.dp + navBottom else 0.dp,
+        LocalContentColor provides MiuixTheme.colorScheme.onBackground,
+        androidx.compose.material3.LocalContentColor provides MiuixTheme.colorScheme.onBackground,
     ) {
         Box(modifier = Modifier.fillMaxSize().background(pageBackground())) {
             Box(
@@ -237,17 +242,17 @@ fun AppRoot(
                 }
             }
         }
-    }
 
-    // 更新弹窗（根部宿主，启动自动检查命中时任何页面可弹）
-    UpdateDialogHost(vm = vm)
+        // 更新弹窗（根部宿主，启动自动检查命中时任何页面可弹）
+        UpdateDialogHost(vm = vm)
 
-    // 剪贴板嗅探到链接：弹窗询问是否打开
-    if (clipboardLink != null) {
-        ClipboardLinkDialog(
-            link = clipboardLink,
-            onDismiss = onClipboardConsumed,
-        )
+        // 剪贴板嗅探到链接：弹窗询问是否打开
+        if (clipboardLink != null) {
+            ClipboardLinkDialog(
+                link = clipboardLink,
+                onDismiss = onClipboardConsumed,
+            )
+        }
     }
 }
 
