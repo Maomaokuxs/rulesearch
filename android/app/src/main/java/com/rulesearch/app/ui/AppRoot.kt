@@ -50,6 +50,10 @@ import top.yukonga.miuix.kmp.basic.NavigationBar
 import top.yukonga.miuix.kmp.basic.NavigationBarItem
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.extended.Contacts
+import top.yukonga.miuix.kmp.icon.extended.FavoritesFill
+import top.yukonga.miuix.kmp.icon.extended.Search
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** 底部 dock 标签页：搜索 / 收藏 / 我的，tab 点击淡出滑出 + 滑入淡入切换，横滑保留滑动。 */
@@ -127,21 +131,21 @@ fun AppRoot(
                 NavigationBarItem(
                     selected = pagerState.currentPage == 0,
                     onClick = { vm.clearResults(); goTab(0) },
-                    icon = Icons.Filled.Search,
+                    icon = if (hyper) MiuixIcons.Demibold.Search else Icons.Filled.Search,
                     label = "搜索",
                     colors = navColors,
                 )
                 NavigationBarItem(
                     selected = pagerState.currentPage == 1,
                     onClick = { goTab(1) },
-                    icon = Icons.Filled.FavoriteBorder,
+                    icon = if (hyper) MiuixIcons.Demibold.FavoritesFill else Icons.Filled.FavoriteBorder,
                     label = "收藏",
                     colors = navColors,
                 )
                 NavigationBarItem(
                     selected = pagerState.currentPage == 2,
                     onClick = { goTab(2) },
-                    icon = Icons.Filled.Person,
+                    icon = if (hyper) MiuixIcons.Demibold.Contacts else Icons.Filled.Person,
                     label = "我的",
                     colors = navColors,
                 )
