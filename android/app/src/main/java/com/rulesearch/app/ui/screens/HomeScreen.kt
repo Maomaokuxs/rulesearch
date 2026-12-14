@@ -48,7 +48,7 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/** 首页：标题与历史在上方，搜索框沉底锚定在底部导航上方（拇指区）。点搜索框进独立搜索页。 */
+/** 首页：经典搜索框居中、历史在下方；澎湃标题与历史在上方，搜索框沉底锚定在底部导航上方（拇指区）。点搜索框进独立搜索页。 */
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 internal fun HomeView(
@@ -63,69 +63,127 @@ internal fun HomeView(
     }
 
     val hyper = LocalUiStyle.current == UiStyle.HYPER
-    val scrollBehavior = MiuixScrollBehavior()
-    Column(modifier = Modifier.fillMaxSize()) {
-        // 澎湃：大标题顶栏（只上标签页首页态，结果页/搜索页保持现有页头）
-        if (hyper) {
+    if (hyper) {
+        val scrollBehavior = MiuixScrollBehavior()
+        Column(modifier = Modifier.fillMaxSize()) {
+            // 澎湃：大标题顶栏（只上标签页首页态，结果页/搜索页保持现有页头）
             TopAppBar(
                 title = "搜索",
                 largeTitle = "搜索",
                 color = pageBackground(),
                 scrollBehavior = scrollBehavior,
             )
-        }
-        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            Column(
-                modifier = Modifier.fillMaxSize()
-                    .then(
-                        if (hyper) Modifier.nestedScroll(scrollBehavior.nestedScrollConnection)
-                        else Modifier
-                    )
-                    .verticalScroll(rememberScrollState())
-                    .padding(top = if (hyper) 8.dp else 220.dp, bottom = 104.dp),
-                horizontalAlignment = Alignment.Start,
-                verticalArrangement = Arrangement.Top,
-            ) {
-                if (!hyper) {
-                    Text(
-                        text = "RuleSearch",
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 38.sp,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-                // 历史搜索
-                if (vm.history.isNotEmpty()) {
-                    var histEdit by remember { mutableStateOf(false) }
-                    BackHandler(enabled = histEdit) { histEdit = false }
-                    if (hyper) {
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.fillMaxSize()
+                        .nestedScroll(scrollBehavior.nestedScrollConnection)
+                        .verticalScroll(rememberScrollState())
+                        .padding(top = 8.dp, bottom = 104.dp),
+                    horizontalAlignment = Alignment.Start,
+                    verticalArrangement = Arrangement.Top,
+                ) {
+                    // 历史搜索
+                    if (vm.history.isNotEmpty()) {
+                        var histEdit by remember { mutableStateOf(false) }
+                        BackHandler(enabled = histEdit) { histEdit = false }
                         SmallTitle(
                             text = "历史搜索",
                             insideMargin = PaddingValues(start = 20.dp, top = 8.dp, bottom = 4.dp),
                         )
+                        HistoryFlow(
+                            history = vm.history,
+                            editMode = histEdit,
+                            onEnterEdit = { histEdit = true },
+                            onExitEdit = { histEdit = false },
+                            onSearch = { go(it) },
+                            onDelete = { vm.deleteHistoryItem(it) },
+                        )
                     }
-                    HistoryFlow(
-                        history = vm.history,
-                        editMode = histEdit,
-                        onEnterEdit = { histEdit = true },
-                        onExitEdit = { histEdit = false },
-                        onSearch = { go(it) },
-                        onDelete = { vm.deleteHistoryItem(it) },
+                }
+                // 底部锚定：零规则提示（有的话）在上，搜索框在下，距底 16dp
+                Column(
+                    modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                        .padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    if (vm.rulesLoaded && vm.rules.isEmpty()) {
+                        Text(
+                            text = "暂无规则，去规则商店安装后就能搜了",
+                            fontSize = 14.sp,
+                            color = MiuixTheme.colorScheme.secondary,
+                        )
+                        Box(
+                            modifier = Modifier.padding(top = 12.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(MiuixTheme.colorScheme.primary)
+                                .clickable { vm.requestOpenStore() }
+                                .padding(horizontal = 20.dp, vertical = 10.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = "去规则商店",
+                                color = MiuixTheme.colorScheme.onPrimary,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(16.dp))
+                    }
+                    // 静态搜索框：只做展示，点开独立搜索页
+                    SearchBoxStatic(
+                        displayText = "",
+                        onClick = onSearchBoxClick,
+                        boxH = 56.dp,
+                        showSearchButton = true,
+                        shadow = true,
+                        sharedTransitionScope = sharedTransitionScope,
+                        animatedVisibilityScope = animatedVisibilityScope,
                     )
                 }
             }
-        // 底部锚定：零规则提示（有的话）在上，搜索框在下，距底 16dp
+        }
+    } else {
+        // 经典：原始布局，搜索框居中，下方历史 chips，零规则提示跟在历史下方
         Column(
-            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                .padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
+            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 220.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Top,
         ) {
+            Text(
+                text = "RuleSearch",
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 38.sp,
+            )
+            // 静态搜索框：只做展示，点开独立搜索页（下拉已删，不再被盖）
+            SearchBoxStatic(
+                displayText = "",
+                onClick = onSearchBoxClick,
+                modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp),
+                boxH = 56.dp,
+                showSearchButton = true,
+                sharedTransitionScope = sharedTransitionScope,
+                animatedVisibilityScope = animatedVisibilityScope,
+            )
+            // 历史搜索：下拉已删，胶囊不再被盖
+            if (vm.history.isNotEmpty()) {
+                var histEdit by remember { mutableStateOf(false) }
+                BackHandler(enabled = histEdit) { histEdit = false }
+                HistoryFlow(
+                    history = vm.history,
+                    editMode = histEdit,
+                    onEnterEdit = { histEdit = true },
+                    onExitEdit = { histEdit = false },
+                    onSearch = { go(it) },
+                    onDelete = { vm.deleteHistoryItem(it) },
+                )
+            }
+            // 零规则提示放页面底部，不占历史搜索的位置
             if (vm.rulesLoaded && vm.rules.isEmpty()) {
                 Text(
                     text = "暂无规则，去规则商店安装后就能搜了",
                     fontSize = 14.sp,
                     color = MiuixTheme.colorScheme.secondary,
+                    modifier = Modifier.padding(top = 24.dp, start = 20.dp, end = 20.dp),
                 )
                 Box(
                     modifier = Modifier.padding(top = 12.dp)
@@ -142,18 +200,6 @@ internal fun HomeView(
                         fontWeight = FontWeight.Bold,
                     )
                 }
-                Spacer(modifier = Modifier.height(16.dp))
-            }
-            // 静态搜索框：只做展示，点开独立搜索页
-            SearchBoxStatic(
-                displayText = "",
-                onClick = onSearchBoxClick,
-                boxH = 56.dp,
-                showSearchButton = true,
-                shadow = true,
-                sharedTransitionScope = sharedTransitionScope,
-                animatedVisibilityScope = animatedVisibilityScope,
-            )
             }
         }
     }
