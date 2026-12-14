@@ -34,8 +34,8 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -396,6 +396,14 @@ private fun FloatingCapsuleBar(
         modifier = modifier
             .navigationBarsPadding()
             .padding(bottom = 22.dp)
+            // 多选时胶囊撑到接近全宽（左右各留 16dp），按钮均分不再挤；三标签宽度不变
+            .then(
+                if (selection != null) {
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                } else {
+                    Modifier
+                },
+            )
             .then(
                 if (liquid) {
                     Modifier.drawBackdrop(
@@ -519,11 +527,11 @@ private fun FloatingCapsuleBar(
     }
 }
 
-/** 多选功能栏内容：已选数量 + 动作按钮 + 退出，形态沿用胶囊材质。 */
+/** 多选功能栏内容：已选数量靠左 + 动作按钮均分剩余空间 + ✕ 靠右，形态沿用胶囊材质。 */
 @Composable
 private fun CapsuleSelectionContent(sel: CapsuleSelection, liquid: Boolean, dark: Boolean) {
     Row(
-        modifier = Modifier.height(52.dp).wrapContentWidth()
+        modifier = Modifier.fillMaxWidth().height(52.dp)
             .padding(start = 14.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -545,13 +553,13 @@ private fun CapsuleSelectionContent(sel: CapsuleSelection, liquid: Boolean, dark
             val fg = if (primary) MiuixTheme.colorScheme.onPrimary
                 else MiuixTheme.colorScheme.onSurface
             Row(
-                modifier = Modifier.height(40.dp)
+                modifier = Modifier.weight(1f).height(44.dp)
                     .clip(CircleShape)
                     .background(bg)
                     .clickable(enabled = action.enabled) { action.onClick() }
-                    .padding(horizontal = 14.dp),
+                    .padding(horizontal = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                horizontalArrangement = Arrangement.Center,
             ) {
                 action.icon?.let {
                     Icon(
@@ -560,6 +568,7 @@ private fun CapsuleSelectionContent(sel: CapsuleSelection, liquid: Boolean, dark
                         tint = fg,
                         modifier = Modifier.size(17.dp),
                     )
+                    Spacer(modifier = Modifier.width(5.dp))
                 }
                 Text(
                     text = action.label,
@@ -572,7 +581,7 @@ private fun CapsuleSelectionContent(sel: CapsuleSelection, liquid: Boolean, dark
         }
         // 退出多选
         Box(
-            modifier = Modifier.size(40.dp)
+            modifier = Modifier.size(44.dp)
                 .clip(CircleShape)
                 .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.08f))
                 .clickable { sel.onExit() },
