@@ -251,13 +251,13 @@ private fun HistoryFlow(
                     )
                 }
                 // 编辑模式：× 小圆角标叠在胶囊右上角外侧，半探出边缘；
-                // 热区 28dp，视觉圆 20dp，error/onError 主题色深浅都分明
+                // 热区 36dp（无障碍点按），视觉圆 20dp，error/onError 主题色深浅都分明
                 if (editMode) {
                     Box(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
-                            .offset(x = 8.dp, y = (-8).dp)
-                            .size(28.dp)
+                            .offset(x = 12.dp, y = (-12).dp)
+                            .size(36.dp)
                             .clickable { onDelete(h) },
                         contentAlignment = Alignment.Center,
                     ) {
