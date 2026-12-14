@@ -265,7 +265,8 @@ fun ManageTab(vm: SearchViewModel, onOpenStore: () -> Unit = {}) {
                 modifier = Modifier.fillMaxWidth()
                     .padding(horizontal = 16.dp)
                     .clip(glassCardShape(16.dp))
-                    .background(cardBackground()),
+                    .background(cardBackground())
+                    .glassEdge(glassCardShape(16.dp)),
             ) {
                 ManageMenuRow(
                     title = "添加规则",
@@ -334,7 +335,8 @@ fun ManageTab(vm: SearchViewModel, onOpenStore: () -> Unit = {}) {
                         modifier = Modifier.fillMaxWidth()
                             .padding(horizontal = 16.dp)
                             .clip(glassCardShape(16.dp))
-                            .background(cardBackground()),
+                            .background(cardBackground())
+                            .glassEdge(glassCardShape(16.dp)),
                     ) {
                         groupRules.forEach { rule ->
                             RuleListRow(

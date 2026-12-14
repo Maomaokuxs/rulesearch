@@ -420,6 +420,7 @@ private fun StoreRuleCard(
         modifier = modifier.fillMaxWidth()
             .clip(glassCardShape(16.dp))
             .background(cardBackground())
+            .glassEdge(glassCardShape(16.dp))
             .then(
                 if (multiSelect && !installed) Modifier.clickable { onToggleSelect() }
                 else Modifier,

@@ -256,6 +256,7 @@ fun BlocklistPage(vm: SearchViewModel) {
                         modifier = Modifier.fillMaxWidth()
                             .clip(glassCardShape(16.dp))
                             .background(cardBackground())
+                            .glassEdge(glassCardShape(16.dp))
                             .padding(16.dp),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -272,6 +273,7 @@ fun BlocklistPage(vm: SearchViewModel) {
                         modifier = Modifier.fillMaxWidth()
                             .clip(glassCardShape(16.dp))
                             .background(cardBackground())
+                            .glassEdge(glassCardShape(16.dp))
                             .padding(vertical = 4.dp),
                     ) {
                         Column {
