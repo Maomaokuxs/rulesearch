@@ -342,7 +342,7 @@ private fun MineCard(
     content: @Composable () -> Unit,
 ) {
     val mod = Modifier.fillMaxWidth()
-        .clip(RoundedCornerShape(16.dp))
+        .clip(glassCardShape(16.dp))
         .background(cardBackground())
     Column(
         modifier = if (onClick != null) mod.clickable(onClick = onClick) else mod,
@@ -388,7 +388,7 @@ private fun MineMenuRow(
 private fun HyperGroupCard(content: @Composable () -> Unit) {
     Column(
         modifier = Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(glassCardShape(16.dp))
             .background(cardBackground()),
     ) {
         content()
@@ -641,7 +641,7 @@ private fun AppearancePage(vm: SearchViewModel) {
         )
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
-                .clip(RoundedCornerShape(16.dp))
+                .clip(glassCardShape(16.dp))
                 .background(cardBackground()),
         ) {
             UiStyle.entries.forEachIndexed { i, style ->
@@ -678,7 +678,7 @@ private fun AppearancePage(vm: SearchViewModel) {
         )
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
-                .clip(RoundedCornerShape(16.dp))
+                .clip(glassCardShape(16.dp))
                 .background(cardBackground()),
         ) {
             ThemeMode.entries.forEachIndexed { i, mode ->
@@ -708,7 +708,7 @@ private fun AppearancePage(vm: SearchViewModel) {
         // 高亮色组
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
-                .clip(RoundedCornerShape(16.dp))
+                .clip(glassCardShape(16.dp))
                 .background(cardBackground())
                 .padding(horizontal = 16.dp, vertical = 14.dp),
         ) {
@@ -732,7 +732,7 @@ private fun AppearancePage(vm: SearchViewModel) {
         )
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
-                .clip(RoundedCornerShape(16.dp))
+                .clip(glassCardShape(16.dp))
                 .background(cardBackground()),
         ) {
             AppFont.entries.forEachIndexed { i, font ->
@@ -984,7 +984,7 @@ private fun AboutPage(vm: SearchViewModel, onLicense: () -> Unit) {
         // 功能卡片：开源许可 / 问题反馈
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
-                .clip(RoundedCornerShape(16.dp))
+                .clip(glassCardShape(16.dp))
                 .background(cardBackground()),
         ) {
             MineMenuRow(
@@ -1344,7 +1344,7 @@ private fun UpdatePage(vm: SearchViewModel) {
             UpdateGroupTitle(text = "设置", hyper = hyper)
             Column(
                 modifier = Modifier.fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(glassCardShape(16.dp))
                     .background(cardBackground()),
             ) {
                 Row(
@@ -1388,7 +1388,7 @@ private fun UpdatePage(vm: SearchViewModel) {
             UpdateGroupTitle(text = "更新日志", hyper = hyper)
             Column(
                 modifier = Modifier.fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(glassCardShape(16.dp))
                     .background(cardBackground())
                     .padding(vertical = 6.dp),
             ) {
@@ -1865,7 +1865,7 @@ private fun LicensePage(onEntryClick: (LicenseEntry) -> Unit) {
                     )
                     Column(
                         modifier = Modifier.fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
+                            .clip(glassCardShape(16.dp))
                             .background(cardBackground()),
                     ) {
                         entries.forEachIndexed { i, e ->
@@ -1932,7 +1932,7 @@ private fun LicenseDetailPage(entry: LicenseEntry) {
         Column(
             modifier = Modifier.fillMaxWidth().weight(1f)
                 .padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
-                .clip(RoundedCornerShape(16.dp))
+                .clip(glassCardShape(16.dp))
                 .background(cardBackground())
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp),

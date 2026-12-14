@@ -54,14 +54,25 @@ fun pageBackground(): Color = when {
 
 /** Miuix 结果卡 chips / 状态胶囊的灰底：浅 #F0F0F3 / 深 #2A2A2D（压在卡片上看得出轮廓）。 */
 @Composable
-fun chipGray(): Color =
-    if (LocalIsDark.current) Color(0xFF2A2A2D) else Color(0xFFF0F0F3)
+fun chipGray(): Color {
+    val base = if (LocalIsDark.current) Color(0xFF2A2A2D) else Color(0xFFF0F0F3)
+    val glass = LocalGlass.current
+    if (!glass.active) return base
+    return base.copy(alpha = if (glass.liquid) 0.62f else 0.88f)
+}
 
-/** 卡片背景：经典深色 #3f3f3f / 浅色白；澎湃浅白 / 深 #1F1F21。 */
+/** 卡片背景：经典深色 #3f3f3f / 浅色白；澎湃浅白 / 深 #1F1F21。
+ * 全局玻璃适配时压层分档：液态开放约 62% 透、高斯保守约 88% 实；
+ * 卡片在内容层内一律模拟压层不真采样（防递归闪退、保滚动性能）。 */
 @Composable
-fun cardBackground(): Color = when {
-    LocalUiStyle.current == UiStyle.HYPER ->
-        if (LocalIsDark.current) Color(0xFF1F1F21) else Color.White
-    LocalIsDark.current -> Color(0xFF3F3F3F)
-    else -> Color.White
+fun cardBackground(): Color {
+    val base = when {
+        LocalUiStyle.current == UiStyle.HYPER ->
+            if (LocalIsDark.current) Color(0xFF1F1F21) else Color.White
+        LocalIsDark.current -> Color(0xFF3F3F3F)
+        else -> Color.White
+    }
+    val glass = LocalGlass.current
+    if (!glass.active) return base
+    return base.copy(alpha = if (glass.liquid) 0.62f else 0.88f)
 }

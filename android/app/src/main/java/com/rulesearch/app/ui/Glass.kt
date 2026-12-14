@@ -10,6 +10,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.Backdrop
 import com.rulesearch.app.GlassEffect
@@ -148,3 +150,9 @@ fun glassContainerColor(solid: Color): Color {
 fun glassCardColors(): CardColors = CardDefaults.defaultColors(
     color = glassContainerColor(MiuixTheme.colorScheme.surfaceContainer),
 )
+
+/** 卡片形状：液态模式圆角加大到 30dp 接近胶囊感，其余保持原圆角。 */
+@Composable
+fun glassCardShape(default: Dp): Shape =
+    if (LocalGlass.current.liquid) RoundedCornerShape(30.dp)
+    else RoundedCornerShape(default)

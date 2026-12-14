@@ -274,7 +274,7 @@ private fun MiuixResultCard(
     val meta = r.size.ifEmpty { r.time }
     Column(
         modifier = modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
+            .clip(glassCardShape(20.dp))
             .background(cardBackground())
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .graphicsLayer { alpha = if (dimmed) 0.55f else 1f }
