@@ -85,8 +85,11 @@ import top.yukonga.miuix.kmp.icon.extended.Blocklist
 import top.yukonga.miuix.kmp.icon.extended.ChevronBackward
 import top.yukonga.miuix.kmp.icon.extended.ChevronForward
 import top.yukonga.miuix.kmp.icon.extended.Favorites
+import top.yukonga.miuix.kmp.icon.extended.Hide
 import top.yukonga.miuix.kmp.icon.extended.Info
 import top.yukonga.miuix.kmp.icon.extended.ListView
+import top.yukonga.miuix.kmp.icon.extended.Phone
+import top.yukonga.miuix.kmp.icon.extended.Show
 import top.yukonga.miuix.kmp.icon.extended.Store
 import top.yukonga.miuix.kmp.icon.extended.Theme
 import top.yukonga.miuix.kmp.icon.extended.Timer
@@ -737,7 +740,7 @@ private fun AppearanceHyper(vm: SearchViewModel) {
             HyperGroupCard {
                 UiStyle.entries.forEach { style ->
                     HyperMenuRow(
-                        icon = MiuixIcons.Theme,
+                        icon = if (style == UiStyle.HYPER) MiuixIcons.Theme else MiuixIcons.ListView,
                         title = style.label,
                         summary = if (style == UiStyle.HYPER) "分组卡片、单色图标" else "原有样式",
                         onClick = { vm.setStyle(style) },
@@ -752,7 +755,11 @@ private fun AppearanceHyper(vm: SearchViewModel) {
             HyperGroupCard {
                 ThemeMode.entries.forEach { mode ->
                     HyperMenuRow(
-                        icon = MiuixIcons.Theme,
+                        icon = when (mode) {
+                            ThemeMode.SYSTEM -> MiuixIcons.Phone
+                            ThemeMode.LIGHT -> MiuixIcons.Show
+                            ThemeMode.DARK -> MiuixIcons.Hide
+                        },
                         title = mode.label,
                         summary = "",
                         onClick = { vm.setTheme(mode) },
