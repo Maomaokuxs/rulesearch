@@ -10,6 +10,8 @@ import android.provider.MediaStore
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -18,6 +20,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
@@ -30,6 +33,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -58,6 +62,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.net.toUri
 import androidx.core.graphics.drawable.toBitmap
 import com.rulesearch.app.AccentColor
@@ -892,55 +897,134 @@ private fun AboutPage(vm: SearchViewModel, onLicense: () -> Unit) {
     val updateState = vm.updateState
     when (updateState) {
         is com.rulesearch.app.UpdateState.Available -> {
-            Dialog(onDismissRequest = { vm.resetUpdateState() }) {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(cardBackground())
-                        .padding(20.dp),
+            Dialog(
+                onDismissRequest = { vm.resetUpdateState() },
+                properties = DialogProperties(usePlatformDefaultWidth = false),
+            ) {
+                var shown by remember { mutableStateOf(false) }
+                LaunchedEffect(Unit) { shown = true }
+                Box(
+                    modifier = Modifier.fillMaxSize()
+                        .clickable { vm.resetUpdateState() },
+                    contentAlignment = Alignment.BottomCenter,
                 ) {
-                    Text(
-                        text = "发现新版本 ${updateState.latest}",
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                    )
-                    if (updateState.notes.isNotBlank()) {
-                        Text(
-                            text = updateState.notes.take(500),
-                            fontSize = 14.sp,
-                            color = MiuixTheme.colorScheme.secondary,
-                            modifier = Modifier.padding(top = 12.dp),
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(20.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    AnimatedVisibility(
+                        visible = shown,
+                        enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
                     ) {
-                        Box(
-                            modifier = Modifier.weight(1f)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(MiuixTheme.colorScheme.primary)
-                                .clickable {
-                                    vm.resetUpdateState()
-                                    context.startActivity(
-                                        Intent(Intent.ACTION_VIEW, updateState.url.toUri()),
+                        Column(
+                            modifier = Modifier.fillMaxWidth()
+                                .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+                                .background(cardBackground())
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                ) {}
+                                .navigationBarsPadding()
+                                .padding(horizontal = 22.dp)
+                                .padding(top = 12.dp, bottom = 26.dp),
+                        ) {
+                            // 拖拽把手
+                            Box(
+                                modifier = Modifier.align(Alignment.CenterHorizontally)
+                                    .size(width = 40.dp, height = 5.dp)
+                                    .clip(CircleShape)
+                                    .background(MiuixTheme.colorScheme.outline),
+                            )
+                            Spacer(modifier = Modifier.height(18.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = "发现新版本",
+                                    fontSize = 21.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Box(
+                                    modifier = Modifier.clip(CircleShape)
+                                        .background(MiuixTheme.colorScheme.primary)
+                                        .padding(horizontal = 10.dp, vertical = 3.dp),
+                                ) {
+                                    Text(
+                                        text = updateState.latest,
+                                        color = MiuixTheme.colorScheme.onPrimary,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
                                     )
                                 }
-                                .padding(vertical = 12.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(text = "去下载", color = MiuixTheme.colorScheme.onPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                        }
-                        Box(
-                            modifier = Modifier.weight(1f)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(MiuixTheme.colorScheme.outline)
-                                .clickable { vm.resetUpdateState() }
-                                .padding(vertical = 12.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(text = "稍后", fontSize = 15.sp)
+                            }
+                            Text(
+                                text = "当前版本 ${BuildConfig.VERSION_NAME}",
+                                fontSize = 12.sp,
+                                color = MiuixTheme.colorScheme.secondary,
+                                modifier = Modifier.padding(top = 4.dp),
+                            )
+                            val noteItems = remember(updateState.notes) {
+                                parseReleaseNotes(updateState.notes)
+                            }
+                            if (noteItems.isNotEmpty()) {
+                                Column(
+                                    modifier = Modifier.padding(top = 14.dp)
+                                        .heightIn(max = 230.dp)
+                                        .verticalScroll(rememberScrollState()),
+                                ) {
+                                    noteItems.forEachIndexed { index, item ->
+                                        Row(
+                                            modifier = Modifier.padding(
+                                                top = if (index == 0) 0.dp else 10.dp,
+                                            ),
+                                        ) {
+                                            Text(
+                                                text = "•",
+                                                fontSize = 14.sp,
+                                                color = MiuixTheme.colorScheme.secondary,
+                                            )
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Text(
+                                                text = item,
+                                                fontSize = 14.sp,
+                                                lineHeight = 22.sp,
+                                                color = MiuixTheme.colorScheme.onSurface,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(18.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier.weight(1f)
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .background(MiuixTheme.colorScheme.outline)
+                                        .clickable { vm.resetUpdateState() }
+                                        .padding(vertical = 15.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(text = "稍后", fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                                }
+                                Box(
+                                    modifier = Modifier.weight(1f)
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .background(MiuixTheme.colorScheme.primary)
+                                        .clickable {
+                                            vm.resetUpdateState()
+                                            context.startActivity(
+                                                Intent(Intent.ACTION_VIEW, updateState.url.toUri()),
+                                            )
+                                        }
+                                        .padding(vertical = 15.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = "立即下载",
+                                        color = MiuixTheme.colorScheme.onPrimary,
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -1464,4 +1548,18 @@ private fun saveSponsorImage(context: Context): SponsorSaveResult {
     } catch (e: Exception) {
         SponsorSaveResult.FAILED
     }
+}
+
+/** 把 Release markdown 说明拆成条目：去掉标题行与 markdown 符号，条目逐条列出。 */
+private fun parseReleaseNotes(notes: String): List<String> {
+    return notes.lines()
+        .map { it.trim() }
+        .filter { it.isNotEmpty() && !it.startsWith("#") }
+        .map { line ->
+            line.removePrefix("- ").removePrefix("* ")
+                .replace("`", "")
+                .replace("**", "")
+                .trim()
+        }
+        .filter { it.isNotEmpty() }
 }
