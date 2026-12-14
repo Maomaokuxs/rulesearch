@@ -7,9 +7,14 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -18,6 +23,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
@@ -30,6 +36,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -47,6 +54,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -58,6 +66,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.core.content.FileProvider
 import androidx.core.net.toUri
 import androidx.core.graphics.drawable.toBitmap
 import com.rulesearch.app.AccentColor
@@ -79,11 +89,14 @@ import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Blocklist
 import top.yukonga.miuix.kmp.icon.extended.ChevronBackward
 import top.yukonga.miuix.kmp.icon.extended.ChevronForward
+import top.yukonga.miuix.kmp.icon.extended.ExpandMore
+import top.yukonga.miuix.kmp.icon.extended.Refresh
 import top.yukonga.miuix.kmp.icon.extended.Favorites
 import top.yukonga.miuix.kmp.icon.extended.Hide
 import top.yukonga.miuix.kmp.icon.extended.Info
@@ -93,6 +106,7 @@ import top.yukonga.miuix.kmp.icon.extended.Show
 import top.yukonga.miuix.kmp.icon.extended.Store
 import top.yukonga.miuix.kmp.icon.extended.Theme
 import top.yukonga.miuix.kmp.icon.extended.Timer
+import top.yukonga.miuix.kmp.icon.extended.Update
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** "我的"页（底部 dock 的"我的"标签）：足迹 / 搜索源 / 内容过滤 / 关于，二级页面结构。 */
@@ -141,6 +155,7 @@ fun MineTab(vm: SearchViewModel) {
             "appearance" -> MineSubPage(onBack = { page = null }) { AppearancePage(vm = vm) }
             "sponsor" -> MineSubPage(onBack = { page = null }) { SponsorPage() }
             "about" -> MineSubPage(onBack = { page = null }) { AboutPage(vm = vm, onLicense = { page = "license" }) }
+            "update" -> MineSubPage(onBack = { page = null }) { UpdatePage(vm = vm) }
             "license" -> MineSubPage(onBack = { page = "about" }) {
                 LicensePage(onEntryClick = { selectedLicense = it })
             }
@@ -153,6 +168,7 @@ fun MineTab(vm: SearchViewModel) {
                 onAppearance = { page = "appearance" },
                 onSponsor = { page = "sponsor" },
                 onAbout = { page = "about" },
+                onUpdate = { page = "update" },
             )
         }
     }
@@ -169,9 +185,10 @@ private fun MineMenu(
     onAppearance: () -> Unit,
     onSponsor: () -> Unit,
     onAbout: () -> Unit,
+    onUpdate: () -> Unit,
 ) {
     if (LocalUiStyle.current == UiStyle.HYPER) {
-        MineMenuHyper(vm, onFootprints, onRules, onStore, onBlocklist, onAppearance, onSponsor, onAbout)
+        MineMenuHyper(vm, onFootprints, onRules, onStore, onBlocklist, onAppearance, onSponsor, onAbout, onUpdate)
         return
     }
     val health = vm.ruleHealth
@@ -283,7 +300,29 @@ private fun MineMenu(
                     },
                 )
             }
-            // 5. 关于
+            // 5. 检查更新
+            MineCard(onClick = onUpdate) {
+                MineMenuRow(
+                    title = "检查更新",
+                    trailing = {
+                        if (vm.hasNewVersion) {
+                            Text(
+                                text = "有新版本 ${vm.knownLatest}",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFFE5484D),
+                            )
+                        } else {
+                            Text(
+                                text = "版本 ${BuildConfig.VERSION_NAME}",
+                                fontSize = 14.sp,
+                                color = MiuixTheme.colorScheme.secondary,
+                            )
+                        }
+                    },
+                )
+            }
+            // 6. 关于
             MineCard(onClick = onAbout) {
                 MineMenuRow(title = "关于", trailing = null)
             }
@@ -358,6 +397,7 @@ private fun HyperMenuRow(
     title: String,
     summary: String,
     onClick: () -> Unit,
+    summaryColor: Color? = null,
     trailing: @Composable () -> Unit = {
         Icon(
             imageVector = MiuixIcons.ChevronForward,
@@ -390,7 +430,7 @@ private fun HyperMenuRow(
                 Text(
                     text = summary,
                     fontSize = 13.sp,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    color = summaryColor ?: MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     modifier = Modifier.padding(top = 2.dp),
                 )
             }
@@ -433,6 +473,7 @@ private fun MineMenuHyper(
     onAppearance: () -> Unit,
     onSponsor: () -> Unit,
     onAbout: () -> Unit,
+    onUpdate: () -> Unit,
 ) {
     val health = vm.ruleHealth
     val healthSub = if (health.isNotEmpty()) {
@@ -514,6 +555,17 @@ private fun MineMenuHyper(
                     title = "外观",
                     summary = "${vm.uiStyle.label} · ${vm.themeMode.label}",
                     onClick = onAppearance,
+                )
+                HyperMenuRow(
+                    icon = MiuixIcons.Update,
+                    title = "检查更新",
+                    summary = if (vm.hasNewVersion) {
+                        "有新版本 ${vm.knownLatest}"
+                    } else {
+                        "版本 ${BuildConfig.VERSION_NAME}"
+                    },
+                    onClick = onUpdate,
+                    summaryColor = if (vm.hasNewVersion) Color(0xFFE5484D) else null,
                 )
                 HyperMenuRow(
                     icon = MiuixIcons.Favorites,
@@ -835,29 +887,12 @@ private fun AboutPage(vm: SearchViewModel, onLicense: () -> Unit) {
             )
         }
         Spacer(modifier = Modifier.height(32.dp))
-        // 功能卡片：检查更新 / 开源许可 / 问题反馈
+        // 功能卡片：开源许可 / 问题反馈
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
                 .clip(RoundedCornerShape(16.dp))
                 .background(cardBackground()),
         ) {
-            MineMenuRow(
-                title = "检查更新",
-                trailing = {
-                    if (vm.updateState is com.rulesearch.app.UpdateState.Checking) {
-                        Text(
-                            text = "检查中…",
-                            fontSize = 14.sp,
-                            color = MiuixTheme.colorScheme.secondary,
-                        )
-                    }
-                },
-                onClick = { vm.checkForUpdate() },
-            )
-            Box(
-                modifier = Modifier.fillMaxWidth().padding(start = 16.dp)
-                    .height(0.5.dp).background(MiuixTheme.colorScheme.outline),
-            )
             MineMenuRow(
                 title = "开源许可",
                 onClick = onLicense,
@@ -888,59 +923,243 @@ private fun AboutPage(vm: SearchViewModel, onLicense: () -> Unit) {
             modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp),
         )
     }
+}
+
+/**
+ * 更新弹窗宿主：挂在应用根部，启动自动检查或手动检查有新版时底部弹出；
+ * 已是最新 / 失败 Toast。手动检查不受提醒规则限制。
+ */
+@Composable
+fun UpdateDialogHost(vm: SearchViewModel) {
+    val context = LocalContext.current
     // 检查更新：有更新弹窗 / 已是最新 / 失败 Toast
     val updateState = vm.updateState
     when (updateState) {
         is com.rulesearch.app.UpdateState.Available -> {
-            Dialog(onDismissRequest = { vm.resetUpdateState() }) {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(cardBackground())
-                        .padding(20.dp),
+            Dialog(
+                onDismissRequest = { vm.resetUpdateState() },
+                properties = DialogProperties(usePlatformDefaultWidth = false),
+            ) {
+                var shown by remember { mutableStateOf(false) }
+                LaunchedEffect(Unit) { shown = true }
+                Box(
+                    modifier = Modifier.fillMaxSize()
+                        .clickable { vm.resetUpdateState() },
+                    contentAlignment = Alignment.BottomCenter,
                 ) {
-                    Text(
-                        text = "发现新版本 ${updateState.latest}",
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                    )
-                    if (updateState.notes.isNotBlank()) {
-                        Text(
-                            text = updateState.notes.take(500),
-                            fontSize = 14.sp,
-                            color = MiuixTheme.colorScheme.secondary,
-                            modifier = Modifier.padding(top = 12.dp),
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(20.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    AnimatedVisibility(
+                        visible = shown,
+                        enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
                     ) {
-                        Box(
-                            modifier = Modifier.weight(1f)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(MiuixTheme.colorScheme.primary)
-                                .clickable {
-                                    vm.resetUpdateState()
-                                    context.startActivity(
-                                        Intent(Intent.ACTION_VIEW, updateState.url.toUri()),
+                        Column(
+                            modifier = Modifier.fillMaxWidth()
+                                .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+                                .background(cardBackground())
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                ) {}
+                                .navigationBarsPadding()
+                                .padding(horizontal = 22.dp)
+                                .padding(top = 12.dp, bottom = 26.dp),
+                        ) {
+                            // 拖拽把手
+                            Box(
+                                modifier = Modifier.align(Alignment.CenterHorizontally)
+                                    .size(width = 40.dp, height = 5.dp)
+                                    .clip(CircleShape)
+                                    .background(MiuixTheme.colorScheme.outline),
+                            )
+                            Spacer(modifier = Modifier.height(18.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = "发现新版本",
+                                    fontSize = 21.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = MiuixTheme.colorScheme.onSurface,
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Box(
+                                    modifier = Modifier.clip(CircleShape)
+                                        .background(MiuixTheme.colorScheme.primary)
+                                        .padding(horizontal = 10.dp, vertical = 3.dp),
+                                ) {
+                                    Text(
+                                        text = updateState.latest,
+                                        color = MiuixTheme.colorScheme.onPrimary,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
                                     )
                                 }
-                                .padding(vertical = 12.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(text = "去下载", color = MiuixTheme.colorScheme.onPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                        }
-                        Box(
-                            modifier = Modifier.weight(1f)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(MiuixTheme.colorScheme.outline)
-                                .clickable { vm.resetUpdateState() }
-                                .padding(vertical = 12.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(text = "稍后", fontSize = 15.sp)
+                            }
+                            Text(
+                                text = "当前版本 ${BuildConfig.VERSION_NAME}",
+                                fontSize = 12.sp,
+                                color = MiuixTheme.colorScheme.secondary,
+                                modifier = Modifier.padding(top = 4.dp),
+                            )
+                            val noteItems = remember(updateState.notes) {
+                                parseReleaseNotes(updateState.notes)
+                            }
+                            if (noteItems.isNotEmpty()) {
+                                Column(
+                                    modifier = Modifier.padding(top = 14.dp)
+                                        .heightIn(max = 230.dp)
+                                        .verticalScroll(rememberScrollState()),
+                                ) {
+                                    noteItems.forEachIndexed { index, item ->
+                                        Row(
+                                            modifier = Modifier.padding(
+                                                top = if (index == 0) 0.dp else 10.dp,
+                                            ),
+                                        ) {
+                                            Text(
+                                                text = "•",
+                                                fontSize = 14.sp,
+                                                color = MiuixTheme.colorScheme.secondary,
+                                            )
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Text(
+                                                text = item,
+                                                fontSize = 14.sp,
+                                                lineHeight = 22.sp,
+                                                color = MiuixTheme.colorScheme.onSurface,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(18.dp))
+                            when (val download = vm.downloadState) {
+                                is com.rulesearch.app.DownloadState.Downloading -> {
+                                    val percent = if (download.total > 0) {
+                                        (download.downloaded * 100 / download.total).toInt()
+                                    } else {
+                                        0
+                                    }
+                                    Text(
+                                        text = "正在下载 $percent% · " +
+                                            "${formatMb(download.downloaded)} / ${formatMb(download.total)} MB",
+                                        fontSize = 13.sp,
+                                        color = MiuixTheme.colorScheme.secondary,
+                                    )
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    Box(
+                                        modifier = Modifier.fillMaxWidth()
+                                            .height(6.dp)
+                                            .clip(CircleShape)
+                                            .background(MiuixTheme.colorScheme.outline),
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth(
+                                                    if (download.total > 0) {
+                                                        download.downloaded.toFloat() / download.total
+                                                    } else {
+                                                        0f
+                                                    },
+                                                )
+                                                .height(6.dp)
+                                                .clip(CircleShape)
+                                                .background(MiuixTheme.colorScheme.primary),
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier.align(Alignment.CenterHorizontally)
+                                            .clickable { vm.cancelDownload() }
+                                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                                    ) {
+                                        Text(
+                                            text = "取消",
+                                            fontSize = 14.sp,
+                                            color = MiuixTheme.colorScheme.secondary,
+                                        )
+                                    }
+                                }
+                                else -> {
+                                    if (download is com.rulesearch.app.DownloadState.Error) {
+                                        Text(
+                                            text = "下载失败，请检查网络",
+                                            fontSize = 13.sp,
+                                            color = MiuixTheme.colorScheme.secondary,
+                                            modifier = Modifier.padding(bottom = 12.dp),
+                                        )
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    ) {
+                                        Box(
+                                            modifier = Modifier.weight(1f)
+                                                .clip(RoundedCornerShape(16.dp))
+                                                .background(MiuixTheme.colorScheme.secondaryContainer)
+                                                .clickable { vm.resetUpdateState() }
+                                                .padding(vertical = 15.dp),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Text(
+                                                text = "稍后",
+                                                fontSize = 15.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MiuixTheme.colorScheme.onSurface,
+                                            )
+                                        }
+                                        Box(
+                                            modifier = Modifier.weight(1f)
+                                                .clip(RoundedCornerShape(16.dp))
+                                                .background(MiuixTheme.colorScheme.primary)
+                                                .clickable {
+                                                    when {
+                                                        download is com.rulesearch.app.DownloadState.Done ->
+                                                            installApk(context, download.filePath)
+                                                        updateState.apkUrl.isNotBlank() ->
+                                                            vm.startDownload(
+                                                                updateState.apkUrl,
+                                                                updateState.apkName,
+                                                                updateState.apkSize,
+                                                            )
+                                                        else -> {
+                                                            vm.resetUpdateState()
+                                                            context.startActivity(
+                                                                Intent(
+                                                                    Intent.ACTION_VIEW,
+                                                                    updateState.url.toUri(),
+                                                                ),
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                                .padding(vertical = 15.dp),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Text(
+                                                text = when {
+                                                    download is com.rulesearch.app.DownloadState.Done ->
+                                                        "立即安装"
+                                                    download is com.rulesearch.app.DownloadState.Error ->
+                                                        "重试"
+                                                    updateState.apkUrl.isNotBlank() -> "立即下载"
+                                                    else -> "去下载"
+                                                },
+                                                color = MiuixTheme.colorScheme.onPrimary,
+                                                fontSize = 15.sp,
+                                                fontWeight = FontWeight.Bold,
+                                            )
+                                        }
+                                    }
+                                    Box(
+                                        modifier = Modifier.align(Alignment.CenterHorizontally)
+                                            .clickable { vm.skipThisVersion() }
+                                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                                    ) {
+                                        Text(
+                                            text = "跳过此版本",
+                                            fontSize = 13.sp,
+                                            color = MiuixTheme.colorScheme.secondary,
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -959,6 +1178,304 @@ private fun AboutPage(vm: SearchViewModel, onLicense: () -> Unit) {
             }
         }
         else -> {}
+    }
+}
+
+
+
+/**
+ * 「更新」二级页（B2）：状态卡（primary 底）+ 自动检查开关 + 更新日志（按版本折叠，
+ * 默认只展开最新一版）。两套样式共用布局，组标题与开关行图标按样式区分。
+ */
+@Composable
+private fun UpdatePage(vm: SearchViewModel) {
+    val hyper = LocalUiStyle.current == UiStyle.HYPER
+    LaunchedEffect(Unit) { vm.loadChangelog() }
+    Column(
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+    ) {
+        Text(
+            text = "更新",
+            fontWeight = FontWeight.ExtraBold,
+            fontSize = 32.sp,
+            color = MiuixTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(start = 24.dp, top = 12.dp, bottom = 16.dp),
+        )
+        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+            // 状态卡
+            Column(
+                modifier = Modifier.fillMaxWidth()
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(MiuixTheme.colorScheme.primary)
+                    .padding(20.dp),
+            ) {
+                Text(
+                    text = "当前版本 ${BuildConfig.VERSION_NAME}",
+                    fontSize = 13.sp,
+                    color = MiuixTheme.colorScheme.onPrimary.copy(alpha = 0.65f),
+                )
+                Text(
+                    text = when {
+                        vm.hasNewVersion -> "有新版本 ${vm.knownLatest}"
+                        vm.knownLatest.isNotBlank() -> "已是最新版本"
+                        else -> "检查新版本"
+                    },
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MiuixTheme.colorScheme.onPrimary,
+                    modifier = Modifier.padding(top = 3.dp, bottom = 14.dp),
+                )
+                val checking = vm.updateState is com.rulesearch.app.UpdateState.Checking
+                Box(
+                    modifier = Modifier.fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(MiuixTheme.colorScheme.onPrimary)
+                        .clickable(enabled = !checking) { vm.checkForUpdate() }
+                        .padding(vertical = 14.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = if (checking) "检查中…" else "检查更新",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MiuixTheme.colorScheme.primary,
+                    )
+                }
+            }
+
+            // 设置组
+            UpdateGroupTitle(text = "设置", hyper = hyper)
+            Column(
+                modifier = Modifier.fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(cardBackground()),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth()
+                        .padding(horizontal = 18.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (hyper) {
+                        Icon(
+                            imageVector = MiuixIcons.Refresh,
+                            contentDescription = null,
+                            tint = MiuixTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f)
+                            .padding(start = if (hyper) 16.dp else 0.dp, end = 8.dp),
+                    ) {
+                        Text(
+                            text = "自动检查更新",
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MiuixTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = "启动时提示新版本",
+                            fontSize = 13.sp,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                    }
+                    Switch(
+                        checked = vm.autoCheckUpdate,
+                        onCheckedChange = { vm.updateAutoCheck(it) },
+                    )
+                }
+            }
+
+            // 更新日志组（按版本折叠，默认只展开最新一版）
+            UpdateGroupTitle(text = "更新日志", hyper = hyper)
+            Column(
+                modifier = Modifier.fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(cardBackground())
+                    .padding(vertical = 6.dp),
+            ) {
+                val changelog = vm.changelog
+                when {
+                    vm.changelogLoading -> Text(
+                        text = "正在加载…",
+                        fontSize = 14.sp,
+                        color = MiuixTheme.colorScheme.secondary,
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
+                    )
+                    vm.changelogError || changelog == null -> Text(
+                        text = "加载失败，点检查更新重试",
+                        fontSize = 14.sp,
+                        color = MiuixTheme.colorScheme.secondary,
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
+                    )
+                    changelog.isEmpty() -> Text(
+                        text = "暂无更新日志",
+                        fontSize = 14.sp,
+                        color = MiuixTheme.colorScheme.secondary,
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
+                    )
+                    else -> {
+                        var expandedTag by remember { mutableStateOf<String?>(null) }
+                        LaunchedEffect(changelog) {
+                            if (expandedTag == null) expandedTag = changelog.first().tag
+                        }
+                        changelog.forEachIndexed { index, release ->
+                            if (index > 0) {
+                                Box(
+                                    modifier = Modifier.fillMaxWidth()
+                                        .padding(horizontal = 18.dp)
+                                        .height(0.5.dp)
+                                        .background(MiuixTheme.colorScheme.outline),
+                                )
+                            }
+                            ChangelogItem(
+                                vm = vm,
+                                release = release,
+                                expanded = expandedTag == release.tag,
+                                onToggle = {
+                                    expandedTag =
+                                        if (expandedTag == release.tag) null else release.tag
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(24.dp))
+        }
+    }
+}
+
+/** 更新页组标题：Miuix 用 SmallTitle，经典用 17sp Medium。 */
+@Composable
+private fun UpdateGroupTitle(text: String, hyper: Boolean) {
+    if (hyper) {
+        SmallTitle(
+            text = text,
+            insideMargin = PaddingValues(start = 4.dp, top = 16.dp, bottom = 8.dp),
+        )
+    } else {
+        Text(
+            text = text,
+            fontWeight = FontWeight.Medium,
+            fontSize = 17.sp,
+            color = MiuixTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(start = 16.dp, top = 20.dp, bottom = 8.dp),
+        )
+    }
+}
+
+/** 更新日志一条：折叠头（版本号 + 标记 + 日期 + 箭头），展开显示说明条目。 */
+@Composable
+private fun ChangelogItem(
+    vm: SearchViewModel,
+    release: com.rulesearch.app.ReleaseInfo,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+) {
+    val isCurrent = com.rulesearch.app.compareVersions(
+        BuildConfig.VERSION_NAME,
+        release.tag,
+    ) == 0
+    val isNew = com.rulesearch.app.compareVersions(
+        BuildConfig.VERSION_NAME,
+        release.tag,
+    ) > 0
+    val arrowRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        label = "changelog_arrow",
+    )
+    Column(modifier = Modifier.fillMaxWidth().animateContentSize()) {
+        Row(
+            modifier = Modifier.fillMaxWidth()
+                .clickable(onClick = onToggle)
+                .padding(horizontal = 18.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = release.tag.trimStart('v'),
+                fontSize = 16.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = MiuixTheme.colorScheme.onSurface,
+            )
+            if (isNew) {
+                Box(
+                    modifier = Modifier.padding(start = 8.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFFE5484D))
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                ) {
+                    Text(
+                        text = "新版本",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                    )
+                }
+            } else if (isCurrent) {
+                Box(
+                    modifier = Modifier.padding(start = 8.dp)
+                        .clip(CircleShape)
+                        .background(cardGray())
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                ) {
+                    Text(
+                        text = "当前",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MiuixTheme.colorScheme.secondary,
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.weight(1f))
+            if (release.dateLabel.isNotEmpty()) {
+                Text(
+                    text = release.dateLabel,
+                    fontSize = 12.sp,
+                    color = MiuixTheme.colorScheme.secondary,
+                )
+            }
+            Icon(
+                imageVector = MiuixIcons.ExpandMore,
+                contentDescription = if (expanded) "收起" else "展开",
+                tint = MiuixTheme.colorScheme.secondary,
+                modifier = Modifier.padding(start = 6.dp).size(18.dp)
+                    .rotate(arrowRotation),
+            )
+        }
+        if (expanded) {
+            val items = remember(release.notes) { parseReleaseNotes(release.notes) }
+            Column(
+                modifier = Modifier.fillMaxWidth()
+                    .padding(start = 18.dp, end = 18.dp, bottom = 14.dp),
+            ) {
+                if (items.isEmpty()) {
+                    Text(
+                        text = "无更新说明",
+                        fontSize = 13.5.sp,
+                        color = MiuixTheme.colorScheme.secondary,
+                    )
+                } else {
+                    items.forEachIndexed { index, item ->
+                        Row(modifier = Modifier.padding(top = if (index == 0) 0.dp else 5.dp)) {
+                            Text(
+                                text = "•",
+                                fontSize = 13.5.sp,
+                                color = MiuixTheme.colorScheme.secondary,
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = item,
+                                fontSize = 13.5.sp,
+                                lineHeight = 20.sp,
+                                color = MiuixTheme.colorScheme.onSurface,
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -1464,4 +1981,48 @@ private fun saveSponsorImage(context: Context): SponsorSaveResult {
     } catch (e: Exception) {
         SponsorSaveResult.FAILED
     }
+}
+
+/** 把 Release markdown 说明拆成条目：去掉标题行与 markdown 符号，条目逐条列出。 */
+private fun parseReleaseNotes(notes: String): List<String> {
+    return notes.lines()
+        .map { it.trim() }
+        .filter { it.isNotEmpty() && !it.startsWith("#") }
+        .map { line ->
+            line.removePrefix("- ").removePrefix("* ")
+                .replace("`", "")
+                .replace("**", "")
+                .trim()
+        }
+        .filter { it.isNotEmpty() }
+}
+
+/** 字节转 MB 文本（一位小数）。 */
+private fun formatMb(bytes: Long): String =
+    String.format(Locale.US, "%.1f", bytes / 1048576.0)
+
+/** 安装已下载的更新包；未授权安装未知应用时先跳系统设置授权。 */
+private fun installApk(context: Context, filePath: String) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+        !context.packageManager.canRequestPackageInstalls()
+    ) {
+        Toast.makeText(context, "请允许安装未知应用后，回来再点安装", Toast.LENGTH_LONG).show()
+        context.startActivity(
+            Intent(
+                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:${context.packageName}"),
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+        return
+    }
+    val uri = FileProvider.getUriForFile(
+        context,
+        "${context.packageName}.fileprovider",
+        File(filePath),
+    )
+    context.startActivity(
+        Intent(Intent.ACTION_VIEW)
+            .setDataAndType(uri, "application/vnd.android.package-archive")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK),
+    )
 }
