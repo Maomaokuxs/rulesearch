@@ -1535,7 +1535,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
     data class ZipImportResult(val imported: Int, val skipped: Int, val message: String)
 
     /**
-     * 导入规则包 zip：包内 rules/*.yaml（或根目录 yaml）+ hooks/*.py，
+     * 导入规则包 zip：包内 rules 目录的 yaml（或根目录 yaml）+ hooks 目录的 py，
      * manifest.json 可选。逐条校验，冲突按版本号高者覆盖，低/等版本跳过。
      * zip 内结构一律英文名；路径穿越条目直接跳过。
      */
@@ -1605,7 +1605,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
             )
         }
 
-    /** 导出全部规则为 zip 字节：rules/*.yaml + hooks/*.py + manifest.json。 */
+    /** 导出全部规则为 zip 字节：rules 目录 yaml + hooks 目录 py + manifest.json。 */
     suspend fun exportRulesZip(): ByteArray = withContext(Dispatchers.IO) {
         val out = ByteArrayOutputStream()
         ZipOutputStream(out).use { zip ->
