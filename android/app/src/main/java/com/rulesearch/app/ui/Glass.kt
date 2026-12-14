@@ -9,6 +9,12 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.ui.draw.clip
@@ -71,11 +77,7 @@ fun Modifier.glassSurface(shape: Shape, solid: Color): Modifier {
         // 多选胶囊；内容层组件走开放模拟：调透压层 + 强高光描边。
         this.clip(shape)
             .background(solid.copy(alpha = if (dark) 0.42f else 0.38f))
-            .border(
-                width = 1.5.dp,
-                color = Color.White.copy(alpha = if (dark) 0.55f else 0.95f),
-                shape = shape,
-            )
+            .glassEdge(shape)
     } else if (glass.hazeState != null) {
         val style = remember(dark, solid) {
             HazeBlurStyle {
@@ -156,19 +158,16 @@ fun Modifier.glassSimulated(shape: Shape, solid: Color): Modifier {
     if (!glass.active) return this.clip(shape).background(solid)
     val dark = LocalIsDark.current
     val alpha = sheetAlpha(glass, dark)
-    return this.clip(shape)
-        .background(solid.copy(alpha = alpha))
-        .border(
+    val base = this.clip(shape).background(solid.copy(alpha = alpha))
+    return if (glass.liquid) {
+        base.glassEdge(shape)
+    } else {
+        base.border(
             width = 1.dp,
-            color = Color.White.copy(
-                alpha = if (glass.effect == GlassEffect.LIQUID) {
-                    if (dark) 0.38f else 0.90f
-                } else {
-                    if (dark) 0.16f else 0.60f
-                },
-            ),
+            color = Color.White.copy(alpha = if (dark) 0.16f else 0.60f),
             shape = shape,
         )
+    }
 }
 
 /** 底 sheet 的 containerColor：全局适配时半透明模拟，否则原色。 */
@@ -185,6 +184,69 @@ fun glassContainerColor(solid: Color): Color {
 fun glassCardColors(): CardColors = CardDefaults.defaultColors(
     color = glassContainerColor(MiuixTheme.colorScheme.surfaceContainer),
 )
+
+/**
+ * 液态玻璃边缘折射模拟：内容层组件不能真采样（递归闪退），用绘制
+ * 模拟玻璃边缘——外圈对角高光描边（左上亮、右下次亮）+ 内侧一圈
+ * 亮线 + 青/品红双色微偏移描边模拟色散。纯绘制不采样，滚动性能
+ * 无影响。仅液态生效，高斯/经典原样返回。
+ */
+@Composable
+fun Modifier.glassEdge(shape: Shape): Modifier {
+    val glass = LocalGlass.current
+    if (!glass.liquid) return this
+    val dark = LocalIsDark.current
+    return this.drawWithContent {
+        drawContent()
+        // 形状都是圆角矩形/胶囊，取左上圆角半径画描边
+        val radius = (shape as? RoundedCornerShape)
+            ?.topStart?.toPx(size, this) ?: 0f
+        val corner = androidx.compose.ui.geometry.CornerRadius(radius, radius)
+        // 色散：青/品红描边左右微偏移 1px，模拟边缘折射分光
+        translate(left = 1f) {
+            drawRoundRect(
+                color = Color(0xFF7FE7FF).copy(alpha = if (dark) 0.20f else 0.28f),
+                cornerRadius = corner,
+                style = Stroke(width = 1.dp.toPx()),
+            )
+        }
+        translate(left = -1f) {
+            drawRoundRect(
+                color = Color(0xFFFF9DE2).copy(alpha = if (dark) 0.16f else 0.22f),
+                cornerRadius = corner,
+                style = Stroke(width = 1.dp.toPx()),
+            )
+        }
+        // 外圈高光：左上最亮、中间淡、右下回亮，模拟光线在玻璃边缘弯折
+        drawRoundRect(
+            brush = Brush.linearGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = if (dark) 0.80f else 0.98f),
+                    Color.White.copy(alpha = if (dark) 0.14f else 0.30f),
+                    Color.White.copy(alpha = if (dark) 0.50f else 0.75f),
+                ),
+                start = Offset.Zero,
+                end = Offset(size.width, size.height),
+            ),
+            cornerRadius = corner,
+            style = Stroke(width = 1.5.dp.toPx()),
+        )
+        // 内侧亮线：内缩 2.5dp 一圈淡白，模拟玻璃厚度内壁反光
+        val inset = 2.5.dp.toPx()
+        if (size.width > inset * 2 && size.height > inset * 2) {
+            val innerRadius = (radius - inset).coerceAtLeast(0f)
+            drawRoundRect(
+                color = Color.White.copy(alpha = if (dark) 0.18f else 0.45f),
+                topLeft = Offset(inset, inset),
+                size = Size(size.width - inset * 2, size.height - inset * 2),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(
+                    innerRadius, innerRadius,
+                ),
+                style = Stroke(width = 1.dp.toPx()),
+            )
+        }
+    }
+}
 
 /** 卡片形状：液态模式圆角加大到 30dp 接近胶囊感，其余保持原圆角。 */
 @Composable

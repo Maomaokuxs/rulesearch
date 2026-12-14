@@ -276,6 +276,7 @@ private fun MiuixResultCard(
         modifier = modifier.fillMaxWidth()
             .clip(glassCardShape(20.dp))
             .background(cardBackground())
+            .glassEdge(glassCardShape(20.dp))
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .graphicsLayer { alpha = if (dimmed) 0.55f else 1f }
             .padding(horizontal = 18.dp, vertical = 17.dp),

@@ -187,7 +187,8 @@ fun FootprintsTab(vm: SearchViewModel) {
                             Column(
                                 modifier = Modifier.fillMaxWidth()
                                     .clip(glassCardShape(16.dp))
-                                    .background(cardBackground()),
+                                    .background(cardBackground())
+                                    .glassEdge(glassCardShape(16.dp)),
                             ) {
                             items.forEachIndexed { index, f ->
                                 if (index > 0) {
@@ -287,6 +288,7 @@ fun FootprintsTab(vm: SearchViewModel) {
                         modifier = Modifier.fillMaxWidth()
                             .clip(glassCardShape(16.dp))
                             .background(cardBackground())
+                            .glassEdge(glassCardShape(16.dp))
                             .clickable { showClearConfirm = true }
                             .padding(vertical = 14.dp),
                         contentAlignment = Alignment.Center,

@@ -344,6 +344,7 @@ private fun MineCard(
     val mod = Modifier.fillMaxWidth()
         .clip(glassCardShape(16.dp))
         .background(cardBackground())
+        .glassEdge(glassCardShape(16.dp))
     Column(
         modifier = if (onClick != null) mod.clickable(onClick = onClick) else mod,
     ) {
@@ -389,7 +390,8 @@ private fun HyperGroupCard(content: @Composable () -> Unit) {
     Column(
         modifier = Modifier.fillMaxWidth()
             .clip(glassCardShape(16.dp))
-            .background(cardBackground()),
+            .background(cardBackground())
+            .glassEdge(glassCardShape(16.dp)),
     ) {
         content()
     }
@@ -642,7 +644,8 @@ private fun AppearancePage(vm: SearchViewModel) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
                 .clip(glassCardShape(16.dp))
-                .background(cardBackground()),
+                .background(cardBackground())
+                .glassEdge(glassCardShape(16.dp)),
         ) {
             UiStyle.entries.forEachIndexed { i, style ->
                 if (i > 0) {
@@ -673,6 +676,7 @@ private fun AppearancePage(vm: SearchViewModel) {
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
                 .clip(glassCardShape(16.dp))
                 .background(cardBackground())
+                .glassEdge(glassCardShape(16.dp))
                 .padding(horizontal = 16.dp),
         ) {
             ThemeModeDropdown(vm)
@@ -683,6 +687,7 @@ private fun AppearancePage(vm: SearchViewModel) {
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
                 .clip(glassCardShape(16.dp))
                 .background(cardBackground())
+                .glassEdge(glassCardShape(16.dp))
                 .padding(horizontal = 16.dp, vertical = 14.dp),
         ) {
             Text(
@@ -706,7 +711,8 @@ private fun AppearancePage(vm: SearchViewModel) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
                 .clip(glassCardShape(16.dp))
-                .background(cardBackground()),
+                .background(cardBackground())
+                .glassEdge(glassCardShape(16.dp)),
         ) {
             AppFont.entries.forEachIndexed { i, font ->
                 if (i > 0) {
@@ -743,6 +749,7 @@ private fun AppearancePage(vm: SearchViewModel) {
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
                 .clip(glassCardShape(16.dp))
                 .background(cardBackground())
+                .glassEdge(glassCardShape(16.dp))
                 .padding(horizontal = 16.dp),
         ) {
             BackgroundImageGroup(vm)
@@ -1152,7 +1159,8 @@ private fun AboutPage(vm: SearchViewModel, onLicense: () -> Unit) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
                 .clip(glassCardShape(16.dp))
-                .background(cardBackground()),
+                .background(cardBackground())
+                .glassEdge(glassCardShape(16.dp)),
         ) {
             MineMenuRow(
                 title = "开源许可",
@@ -1513,7 +1521,8 @@ private fun UpdatePage(vm: SearchViewModel) {
             Column(
                 modifier = Modifier.fillMaxWidth()
                     .clip(glassCardShape(16.dp))
-                    .background(cardBackground()),
+                    .background(cardBackground())
+                    .glassEdge(glassCardShape(16.dp)),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth()
@@ -1558,6 +1567,7 @@ private fun UpdatePage(vm: SearchViewModel) {
                 modifier = Modifier.fillMaxWidth()
                     .clip(glassCardShape(16.dp))
                     .background(cardBackground())
+                    .glassEdge(glassCardShape(16.dp))
                     .padding(vertical = 6.dp),
             ) {
                 val changelog = vm.changelog
@@ -2034,7 +2044,8 @@ private fun LicensePage(onEntryClick: (LicenseEntry) -> Unit) {
                     Column(
                         modifier = Modifier.fillMaxWidth()
                             .clip(glassCardShape(16.dp))
-                            .background(cardBackground()),
+                            .background(cardBackground())
+                            .glassEdge(glassCardShape(16.dp)),
                     ) {
                         entries.forEachIndexed { i, e ->
                             if (i > 0) {
@@ -2102,6 +2113,7 @@ private fun LicenseDetailPage(entry: LicenseEntry) {
                 .padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
                 .clip(glassCardShape(16.dp))
                 .background(cardBackground())
+                .glassEdge(glassCardShape(16.dp))
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp),
         ) {

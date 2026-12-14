@@ -199,6 +199,7 @@ fun FavoritesTab(vm: SearchViewModel) {
                         modifier = Modifier.fillMaxWidth()
                             .clip(glassCardShape(16.dp))
                             .background(cardBackground())
+                            .glassEdge(glassCardShape(16.dp))
                             .combinedClickable(
                                 onClick = {
                                     if (multiSelect) {
