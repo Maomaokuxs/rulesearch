@@ -10,13 +10,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.Backdrop
-import com.kyant.backdrop.drawBackdrop
-import com.kyant.backdrop.effects.blur
-import com.kyant.backdrop.effects.lens
-import com.kyant.backdrop.effects.vibrancy
 import com.rulesearch.app.GlassEffect
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeState
@@ -51,7 +46,8 @@ data class GlassState(
 val LocalGlass = staticCompositionLocalOf { GlassState() }
 
 /**
- * 主窗口内组件的玻璃表面：BLUR 真毛玻璃采样，LIQUID 真折射采样。
+ * 主窗口内组件的玻璃表面：BLUR 真毛玻璃采样，LIQUID 开放模拟
+ * （内容层内真采样会递归闪退，真折射只在底栏/多选胶囊）。
  * 压层按材质分档（2026-12-14 用户定调）：高斯保守偏实（tint 约 80-85%）
  * 文字优先；液态开放调透（约 48-52%）+ 强折射色散，靠字重与描边保可读。
  * 未生效时回退原实心色。
@@ -62,30 +58,18 @@ fun Modifier.glassSurface(shape: Shape, solid: Color): Modifier {
     val glass = LocalGlass.current
     if (!glass.active) return this.clip(shape).background(solid)
     val dark = LocalIsDark.current
-    val density = LocalDensity.current
-    return if (glass.liquid && glass.backdrop != null) {
-        this.drawBackdrop(
-            backdrop = glass.backdrop,
-            shape = { shape },
-            effects = {
-                vibrancy()
-                // 液态开放：轻模糊 + 强折射，边缘弯折色散一眼可见
-                blur(with(density) { 6.dp.toPx() })
-                lens(
-                    refractionHeight = with(density) { 20.dp.toPx() },
-                    refractionAmount = with(density) { 32.dp.toPx() },
-                    depthEffect = true,
-                    chromaticAberration = true,
-                )
-            },
-            onDrawSurface = {
-                drawRect(solid.copy(alpha = if (dark) 0.52f else 0.48f))
-            },
-        ).border(
-            width = 1.dp,
-            color = Color.White.copy(alpha = if (dark) 0.35f else 0.85f),
-            shape = shape,
-        )
+    return if (glass.liquid) {
+        // 液态在内容层内不能真采样：组件位于 backdrop 录制层内部，
+        // drawBackdrop 采样自身所在层会无限递归（RenderNode prepareTree
+        // 栈溢出闪退，2026-12-14 实测）。真折射只留给录制层外的底栏/
+        // 多选胶囊；内容层组件走开放模拟：调透压层 + 强高光描边。
+        this.clip(shape)
+            .background(solid.copy(alpha = if (dark) 0.52f else 0.48f))
+            .border(
+                width = 1.dp,
+                color = Color.White.copy(alpha = if (dark) 0.35f else 0.85f),
+                shape = shape,
+            )
     } else if (glass.hazeState != null) {
         val style = remember(dark, solid) {
             HazeBlurStyle {
