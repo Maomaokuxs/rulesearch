@@ -1,7 +1,9 @@
 package com.rulesearch.app
 
+import android.app.ActivityManager
 import android.app.Application
 import android.content.Context
+import android.os.Build
 import android.os.SystemClock
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -420,9 +422,25 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
     /** 外观模式（跟随系统/浅色/深色，持久化，重启仍保持） */
     var themeMode by mutableStateOf(ThemeMode.fromKey(prefs.getString(KEY_THEME_MODE, null)))
         private set
-    /** 界面样式（经典/澎湃，持久化，重启仍保持；默认经典） */
-    var uiStyle by mutableStateOf(UiStyle.fromKey(prefs.getString(KEY_UI_STYLE, null)))
+    /** 界面样式（经典/Miuix，持久化；首次启动低端机默认经典，其余默认 Miuix） */
+    var uiStyle by mutableStateOf(
+        if (prefs.contains(KEY_UI_STYLE)) {
+            UiStyle.fromKey(prefs.getString(KEY_UI_STYLE, null))
+        } else if (isLowEndDevice()) UiStyle.CLASSIC else UiStyle.HYPER
+    )
         private set
+
+    /** 低端机判定：Android 11 以下，或低内存设备/总内存 ≤4GB。 */
+    private fun isLowEndDevice(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true
+        val am = getApplication<Application>()
+            .getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+            ?: return false
+        if (am.isLowRamDevice) return true
+        val info = ActivityManager.MemoryInfo()
+        am.getMemoryInfo(info)
+        return info.totalMem <= 4L * 1024 * 1024 * 1024
+    }
     /** 高亮色（默认跟随样式，持久化，重启仍保持） */
     var accentColor by mutableStateOf(AccentColor.fromKey(prefs.getString(KEY_ACCENT_COLOR, null)))
         private set
