@@ -282,7 +282,8 @@ fun AppRoot(
  * Miuix 悬浮胶囊底栏（A 案）：居中胶囊，选中项 primary 胶囊底在标签间滑动。
  * BLUR：毛玻璃半透明底（Haze 背景模糊）+ 半透明白描边 + 柔和阴影；
  * LIQUID：Backdrop 液态玻璃——轻模糊 + 边缘折射 + 色散 + 饱和度提升 + 高光描边，
- * 与毛玻璃一眼可分。内容从栏下滚过。
+ * 与毛玻璃一眼可分；选中胶囊改高斯磨砂（强模糊 + 半透明压层 + onSurface 字），
+ * 外层折射、内层磨砂形成材质对比。内容从栏下滚过。
  */
 @Composable
 private fun FloatingCapsuleBar(
@@ -367,22 +368,47 @@ private fun FloatingCapsuleBar(
             .padding(8.dp),
     ) {
         // 选中底胶囊（在标签行下方滑动）
+        // LIQUID：高斯磨砂——采样同一 backdrop 强模糊 + 半透明主题色压层 + 高光描边；
+        // BLUR（含低版本回退）：实心 primary 不变
         Box(
             modifier = Modifier
                 .offset(x = pillOffset)
                 .width(tabWidth)
                 .height(52.dp)
-                .clip(CircleShape)
-                .background(MiuixTheme.colorScheme.primary),
+                .then(
+                    if (liquid) {
+                        Modifier
+                            .drawBackdrop(
+                                backdrop = liquidBackdrop,
+                                shape = { CircleShape },
+                                effects = {
+                                    blur(with(density) { 20.dp.toPx() })
+                                },
+                                onDrawSurface = {
+                                    drawRect(cardBg.copy(alpha = 0.55f))
+                                },
+                            )
+                            .border(
+                                width = 1.dp,
+                                color = Color.White.copy(alpha = if (dark) 0.22f else 0.65f),
+                                shape = CircleShape,
+                            )
+                    } else {
+                        Modifier
+                            .clip(CircleShape)
+                            .background(MiuixTheme.colorScheme.primary)
+                    },
+                ),
         )
         Row {
             tabs.forEachIndexed { i, (icon, label) ->
                 val isSelected = i == selected
                 val contentColor by animateColorAsState(
-                    targetValue = if (isSelected) {
-                        MiuixTheme.colorScheme.onPrimary
-                    } else {
-                        MiuixTheme.colorScheme.secondary
+                    targetValue = when {
+                        // LIQUID 选中胶囊是磨砂浅底，文字改 onSurface（浅黑深白）
+                        isSelected && liquid -> MiuixTheme.colorScheme.onSurface
+                        isSelected -> MiuixTheme.colorScheme.onPrimary
+                        else -> MiuixTheme.colorScheme.secondary
                     },
                     label = "capsuleTabColor",
                 )
