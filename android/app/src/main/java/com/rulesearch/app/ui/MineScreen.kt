@@ -769,7 +769,10 @@ private fun AccentColorRow(vm: SearchViewModel) {
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        AccentColor.entries.forEach { accent ->
+        AccentColor.entries.filter {
+            it != AccentColor.MONET ||
+                android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
+        }.forEach { accent ->
             val selected = vm.accentColor == accent
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,

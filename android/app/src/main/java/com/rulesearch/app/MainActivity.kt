@@ -2,11 +2,17 @@ package com.rulesearch.app
 
 import android.content.ClipboardManager
 import android.content.Context
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme as materialDarkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.material3.lightColorScheme as materialLightColorScheme
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -59,16 +65,30 @@ class MainActivity : ComponentActivity() {
             // 高亮色：默认跟随样式（经典蓝 / Miuix 黑且深色反白）；显式选色两套都听，
             // 深色下用原色，只有选黑时深色反白（否则看不见）
             val accent = vm.accentColor
+            // 莫奈取色：Android 12+ 系统动态色（壁纸取色），低版本回退默认
+            val monetScheme = if (accent == AccentColor.MONET &&
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+            ) {
+                val ctx = LocalContext.current
+                if (dark) dynamicDarkColorScheme(ctx) else dynamicLightColorScheme(ctx)
+            } else {
+                null
+            }
             val primary = when {
-                accent == AccentColor.DEFAULT ->
+                monetScheme != null -> monetScheme.primary
+                accent == AccentColor.DEFAULT || accent == AccentColor.MONET ->
                     androidx.compose.ui.graphics.Color(
-                        if (hyper) (if (dark) 0xFFF2F2F4 else 0xFF141414) else 0xFF2F7CF6
+                        if (hyper) (if (dark) 0xFFF2F2F4 else 0xFF141414) else 0xFF5B8DEF
                     )
                 accent == AccentColor.BLACK && dark ->
                     androidx.compose.ui.graphics.Color(0xFFF2F2F4)
+                dark && accent.darkColorArgb != null ->
+                    androidx.compose.ui.graphics.Color(accent.darkColorArgb)
                 else -> androidx.compose.ui.graphics.Color(accent.colorArgb!!)
             }
-            val onPrimary = if (dark && (accent == AccentColor.BLACK ||
+            val onPrimary = if (monetScheme != null) {
+                monetScheme.onPrimary
+            } else if (dark && (accent == AccentColor.BLACK ||
                     (accent == AccentColor.DEFAULT && hyper))
             ) {
                 androidx.compose.ui.graphics.Color(0xFF111111)
@@ -110,7 +130,20 @@ class MainActivity : ComponentActivity() {
                 LocalUiStyle provides vm.uiStyle,
                 LocalTextStyle provides TextStyle(fontFamily = appFontFamily),
             ) {
-            MaterialTheme(typography = typographyWithFont(appFontFamily)) {
+            MaterialTheme(
+                // M3 组件（开关/进度条等）同步高亮色，全域点缀
+                colorScheme = (monetScheme ?: if (dark) {
+                    materialDarkColorScheme()
+                } else {
+                    materialLightColorScheme()
+                }).copy(
+                    primary = primary,
+                    onPrimary = onPrimary,
+                    primaryContainer = primaryContainer,
+                    onPrimaryContainer = onPrimaryContainer,
+                ),
+                typography = typographyWithFont(appFontFamily),
+            ) {
             MiuixTheme(
                 textStyles = textStylesWithFont(appFontFamily),
                 colors = if (dark) darkColorScheme(
