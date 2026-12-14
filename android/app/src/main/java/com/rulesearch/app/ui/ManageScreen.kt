@@ -351,8 +351,7 @@ fun ManageTab(vm: SearchViewModel, onOpenStore: () -> Unit = {}) {
                     .fillMaxWidth()
                     .padding(start = 8.dp, end = 8.dp, top = 12.dp, bottom = 12.dp + LocalFloatingBarInset.current)
                     .shadow(elevation = 10.dp, shape = RoundedCornerShape(16.dp))
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(cardBackground())
+                    .glassSurface(RoundedCornerShape(16.dp), cardBackground())
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
@@ -446,6 +445,7 @@ fun ManageTab(vm: SearchViewModel, onOpenStore: () -> Unit = {}) {
             Card(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 28.dp),
                 insideMargin = PaddingValues(20.dp),
+                colors = glassCardColors(),
             ) {
                 Text(
                     text = "检测失败：$name",
@@ -515,6 +515,7 @@ fun ManageTab(vm: SearchViewModel, onOpenStore: () -> Unit = {}) {
             Card(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 28.dp),
                 insideMargin = PaddingValues(20.dp),
+                colors = glassCardColors(),
             ) {
                 Text(
                     text = "删除 ${selectedRules.size} 条规则？",
@@ -727,6 +728,7 @@ private fun RuleDetailDialog(
         Card(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 28.dp),
             insideMargin = PaddingValues(20.dp),
+            colors = glassCardColors(),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -863,6 +865,7 @@ private fun RuleTestDialog(rule: RuleUi, vm: SearchViewModel, onDismiss: () -> U
         Card(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 28.dp),
             insideMargin = PaddingValues(20.dp),
+            colors = glassCardColors(),
         ) {
             Text(
                 text = "测试：" + rule.name,
@@ -936,8 +939,7 @@ private fun UpdateDialog(
     Dialog(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(cardBackground())
+                .glassSimulated(RoundedCornerShape(16.dp), cardBackground())
                 .padding(20.dp),
         ) {
             Text(

@@ -342,6 +342,7 @@ fun BlocklistPage(vm: SearchViewModel) {
             Card(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 28.dp),
                 insideMargin = PaddingValues(20.dp),
+                colors = glassCardColors(),
             ) {
                 Text(
                     text = "清空确认",
