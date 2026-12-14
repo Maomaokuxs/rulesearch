@@ -174,17 +174,17 @@ fun AppRoot(
         // 方向约定：目标索引更大 → 新页从右侧滑入（旧页向左滑出）；目标索引更小 → 新页从左侧滑入（旧页向右滑出）
         val dir = if (i > pagerState.currentPage) -1f else 1f
         fadeJob = scope.launch {
-            // 出场：160ms 淡出 + 向目标方向滑出
+            // 出场：100ms 淡出 + 向目标方向滑出
             coroutineScope {
-                launch { Animatable(pageAlpha).animateTo(0f, tween(160, easing = FastOutSlowInEasing)) { pageAlpha = value } }
-                launch { Animatable(pageOffsetX).animateTo(slidePx * dir, tween(160, easing = FastOutSlowInEasing)) { pageOffsetX = value } }
+                launch { Animatable(pageAlpha).animateTo(0f, tween(100, easing = FastOutSlowInEasing)) { pageAlpha = value } }
+                launch { Animatable(pageOffsetX).animateTo(slidePx * dir, tween(100, easing = FastOutSlowInEasing)) { pageOffsetX = value } }
             }
             pagerState.scrollToPage(i)
             pageOffsetX = -slidePx * dir
-            // 入场：240ms 从反方向滑入 + 淡入
+            // 入场：160ms 从反方向滑入 + 淡入
             coroutineScope {
-                launch { Animatable(0f).animateTo(1f, tween(240, easing = FastOutSlowInEasing)) { pageAlpha = value } }
-                launch { Animatable(-slidePx * dir).animateTo(0f, tween(240, easing = FastOutSlowInEasing)) { pageOffsetX = value } }
+                launch { Animatable(0f).animateTo(1f, tween(160, easing = FastOutSlowInEasing)) { pageAlpha = value } }
+                launch { Animatable(-slidePx * dir).animateTo(0f, tween(160, easing = FastOutSlowInEasing)) { pageOffsetX = value } }
             }
         }
     }
@@ -262,6 +262,8 @@ fun AppRoot(
             ) {
                 HorizontalPager(
                     state = pagerState,
+                    // 三页全保活：切页不重组整页，玻璃采样不重建，切页跟手
+                    beyondViewportPageCount = 2,
                     // 多选借用胶囊期间锁横滑，免得滑走后胶囊还停在多选功能
                     userScrollEnabled = capsuleState.selection == null,
                     modifier = Modifier.fillMaxSize()
