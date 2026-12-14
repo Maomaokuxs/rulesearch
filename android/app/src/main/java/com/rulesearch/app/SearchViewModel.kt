@@ -454,10 +454,10 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
 
     /** 内置词表（只读，供内容过滤页展示；不可删除）。 */
     val builtinBlockedWords: List<String> get() = builtinWords.sorted()
-    /** 本次搜索被过滤掉的条数 */
+    /** 本次搜索被用户过滤词拦掉的条数（内置词拦截不计数） */
     var filteredCount by mutableIntStateOf(0)
         private set
-    /** 累计过滤掉的条数（持久化，设置页内容过滤中展示） */
+    /** 累计被用户过滤词拦掉的条数（内置词拦截不计数；持久化，内容过滤页展示） */
     var totalFiltered by mutableStateOf(0L)
         private set
 
@@ -967,7 +967,8 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
                         filteredSum += filteredDelta
                         filteredCount = filteredSum
                         // 累计过滤数逐条累加落盘：流式搜索中途返回/取消时，
-                        // 已拦截的条数（含内置词拦截）也不能丢
+                        // 已拦截的条数也不能丢。口径只统计用户添加的过滤词，
+                        // 内置词拦截由 Python 侧排除在 filtered 之外
                         if (filteredDelta > 0) {
                             totalFiltered += filteredDelta
                             prefs.edit().putLong(KEY_TOTAL_FILTERED, totalFiltered).apply()
