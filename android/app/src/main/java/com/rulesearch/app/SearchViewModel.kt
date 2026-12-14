@@ -678,6 +678,12 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         } catch (e: Exception) {
             // 规则加载失败就不展示管理界面，不阻塞搜索
         } finally {
+            // 按现存规则清理检测结果：落盘的旧记录（规则已删/包里已无）不再算数
+            val pruned = ruleHealth.filterKeys { name -> rules.any { it.name == name } }
+            if (pruned != ruleHealth) {
+                ruleHealth = pruned
+                savePersistedHealth(pruned)
+            }
             rulesLoaded = true
         }
     }
