@@ -34,7 +34,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -42,10 +41,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rulesearch.app.SearchViewModel
 import com.rulesearch.app.UiStyle
-import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** 首页：经典搜索框居中、历史在下方；澎湃标题与历史在上方，搜索框沉底锚定在底部导航上方（拇指区）。点搜索框进独立搜索页。 */
@@ -64,19 +61,18 @@ internal fun HomeView(
 
     val hyper = LocalUiStyle.current == UiStyle.HYPER
     if (hyper) {
-        val scrollBehavior = MiuixScrollBehavior()
         Column(modifier = Modifier.fillMaxSize()) {
-            // 澎湃：大标题顶栏（只上标签页首页态，结果页/搜索页保持现有页头）
-            TopAppBar(
-                title = "搜索",
-                largeTitle = "搜索",
-                color = pageBackground(),
-                scrollBehavior = scrollBehavior,
+            // Miuix：自绘标题，位置与二级页标题对齐（经典解决方案，不用 TopAppBar 大标题）
+            Text(
+                text = "搜索",
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 28.sp,
+                color = MiuixTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(start = 24.dp, end = 20.dp, top = 64.dp, bottom = 16.dp),
             )
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 Column(
                     modifier = Modifier.fillMaxSize()
-                        .nestedScroll(scrollBehavior.nestedScrollConnection)
                         .verticalScroll(rememberScrollState())
                         .padding(top = 8.dp, bottom = 104.dp),
                     horizontalAlignment = Alignment.Start,
