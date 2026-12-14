@@ -1075,8 +1075,8 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
                             val h = try {
                                 val r = testRule(rule.name, keyword)
                                 RuleHealth(
-                                    // 报错、或无报错但 0 条结果，都算失效
-                                    ok = r.error == null && r.results.isNotEmpty(),
+                                    // 只报错才算失效；无报错但 0 条结果也算能搜（站上可能没这个资源）
+                                    ok = r.error == null,
                                     count = r.results.size,
                                     elapsedMs = r.elapsedMs,
                                     error = r.error,
