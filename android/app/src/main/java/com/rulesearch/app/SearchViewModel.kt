@@ -963,16 +963,19 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
                         val fresh = parseResultArray(o.optJSONArray("results"))
                             .filter { seenUrls.add(it.url) }
                         if (fresh.isNotEmpty()) results = results + fresh
-                        filteredSum += o.optInt("filtered")
+                        val filteredDelta = o.optInt("filtered")
+                        filteredSum += filteredDelta
                         filteredCount = filteredSum
+                        // 累计过滤数逐条累加落盘：流式搜索中途返回/取消时，
+                        // 已拦截的条数（含内置词拦截）也不能丢
+                        if (filteredDelta > 0) {
+                            totalFiltered += filteredDelta
+                            prefs.edit().putLong(KEY_TOTAL_FILTERED, totalFiltered).apply()
+                        }
                         searchDoneRules++
                     }
                 }.awaitAll()
                 if (searchGen != gen) return@launch
-                if (filteredSum > 0) {
-                    totalFiltered += filteredSum
-                    prefs.edit().putLong(KEY_TOTAL_FILTERED, totalFiltered).apply()
-                }
                 searchElapsedSec = (SystemClock.uptimeMillis() - startMs) / 1000.0
                 // 搜完结果先出，检测在后台异步跑，逐条出状态
                 checkAllLinks()
