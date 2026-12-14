@@ -196,11 +196,40 @@ internal fun ResultsView(
                                 modifier = Modifier.fillMaxSize(),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Text(
-                                    "没有搜到相关资源，换个关键词试试",
-                                    color = MiuixTheme.colorScheme.secondary,
-                                    fontSize = 14.sp,
-                                )
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    modifier = Modifier.padding(horizontal = 24.dp),
+                                ) {
+                                    Text(
+                                        "没有搜到相关资源，换个关键词试试",
+                                        color = MiuixTheme.colorScheme.secondary,
+                                        fontSize = 14.sp,
+                                    )
+                                    // 零规则时搜不到是正常的：给进商店的入口
+                                    if (vm.rulesLoaded && vm.rules.isEmpty()) {
+                                        Text(
+                                            text = "暂无规则，去规则商店安装后就能搜了",
+                                            color = MiuixTheme.colorScheme.secondary,
+                                            fontSize = 14.sp,
+                                            modifier = Modifier.padding(top = 8.dp),
+                                        )
+                                        Box(
+                                            modifier = Modifier.padding(top = 16.dp)
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(MiuixTheme.colorScheme.primary)
+                                                .clickable { vm.requestOpenStore() }
+                                                .padding(horizontal = 20.dp, vertical = 10.dp),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Text(
+                                                text = "去规则商店",
+                                                color = Color.White,
+                                                fontSize = 15.sp,
+                                                fontWeight = FontWeight.Bold,
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         } else {
                             LazyColumn(
