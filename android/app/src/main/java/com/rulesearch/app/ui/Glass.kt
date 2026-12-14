@@ -52,8 +52,9 @@ val LocalGlass = staticCompositionLocalOf { GlassState() }
 
 /**
  * 主窗口内组件的玻璃表面：BLUR 真毛玻璃采样，LIQUID 真折射采样。
- * 可读性优先：压层比底栏更实（毛玻璃 tint 约 80%、液态约 62%），
- * 液态模糊加重、折射克制，文字区不被扭曲。未生效时回退原实心色。
+ * 压层按材质分档（2026-12-14 用户定调）：高斯保守偏实（tint 约 80-85%）
+ * 文字优先；液态开放调透（约 48-52%）+ 强折射色散，靠字重与描边保可读。
+ * 未生效时回退原实心色。
  * 调用方负责 clip 之前的阴影等；本修饰符含 clip + 表面 + 高光描边。
  */
 @Composable
@@ -68,21 +69,21 @@ fun Modifier.glassSurface(shape: Shape, solid: Color): Modifier {
             shape = { shape },
             effects = {
                 vibrancy()
-                // 模糊比底栏（4dp）重一倍，折射只留边缘，保文字清晰
-                blur(with(density) { 8.dp.toPx() })
+                // 液态开放：轻模糊 + 强折射，边缘弯折色散一眼可见
+                blur(with(density) { 6.dp.toPx() })
                 lens(
-                    refractionHeight = with(density) { 14.dp.toPx() },
-                    refractionAmount = with(density) { 18.dp.toPx() },
+                    refractionHeight = with(density) { 20.dp.toPx() },
+                    refractionAmount = with(density) { 32.dp.toPx() },
                     depthEffect = true,
                     chromaticAberration = true,
                 )
             },
             onDrawSurface = {
-                drawRect(solid.copy(alpha = if (dark) 0.68f else 0.62f))
+                drawRect(solid.copy(alpha = if (dark) 0.52f else 0.48f))
             },
         ).border(
             width = 1.dp,
-            color = Color.White.copy(alpha = if (dark) 0.20f else 0.65f),
+            color = Color.White.copy(alpha = if (dark) 0.35f else 0.85f),
             shape = shape,
         )
     } else if (glass.hazeState != null) {
@@ -118,8 +119,8 @@ fun Modifier.glassSurface(shape: Shape, solid: Color): Modifier {
 
 /**
  * 独立窗口组件（Dialog/ModalBottomSheet）的玻璃模拟：采不到页面内容，
- * 用高不透明压层 + 高光描边。压层 88-92%，文字可读性优先，
- * 液态比毛玻璃略透、描边更亮以区分材质。未生效时原实心。
+ * 用半透明压层 + 高光描边。高斯保守 92-93% 文字优先；
+ * 液态开放 68-72%、描边更亮，一眼可分材质。未生效时原实心。
  */
 @Composable
 fun Modifier.glassSimulated(shape: Shape, solid: Color): Modifier {
@@ -127,7 +128,7 @@ fun Modifier.glassSimulated(shape: Shape, solid: Color): Modifier {
     if (!glass.active) return this.clip(shape).background(solid)
     val dark = LocalIsDark.current
     val alpha = when {
-        glass.effect == GlassEffect.LIQUID -> if (dark) 0.90f else 0.88f
+        glass.effect == GlassEffect.LIQUID -> if (dark) 0.72f else 0.68f
         else -> if (dark) 0.93f else 0.92f
     }
     return this.clip(shape)
@@ -136,7 +137,7 @@ fun Modifier.glassSimulated(shape: Shape, solid: Color): Modifier {
             width = 1.dp,
             color = Color.White.copy(
                 alpha = if (glass.effect == GlassEffect.LIQUID) {
-                    if (dark) 0.24f else 0.75f
+                    if (dark) 0.38f else 0.90f
                 } else {
                     if (dark) 0.16f else 0.60f
                 },
@@ -152,7 +153,7 @@ fun glassContainerColor(solid: Color): Color {
     if (!glass.active) return solid
     val dark = LocalIsDark.current
     val alpha = when {
-        glass.effect == GlassEffect.LIQUID -> if (dark) 0.90f else 0.88f
+        glass.effect == GlassEffect.LIQUID -> if (dark) 0.72f else 0.68f
         else -> if (dark) 0.93f else 0.92f
     }
     return solid.copy(alpha = alpha)
