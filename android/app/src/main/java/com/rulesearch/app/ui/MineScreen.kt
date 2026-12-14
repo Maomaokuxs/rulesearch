@@ -976,6 +976,7 @@ fun UpdateDialogHost(vm: SearchViewModel) {
                                     text = "发现新版本",
                                     fontSize = 21.sp,
                                     fontWeight = FontWeight.ExtraBold,
+                                    color = MiuixTheme.colorScheme.onSurface,
                                 )
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Box(
@@ -1091,12 +1092,17 @@ fun UpdateDialogHost(vm: SearchViewModel) {
                                         Box(
                                             modifier = Modifier.weight(1f)
                                                 .clip(RoundedCornerShape(16.dp))
-                                                .background(MiuixTheme.colorScheme.outline)
+                                                .background(MiuixTheme.colorScheme.secondaryContainer)
                                                 .clickable { vm.resetUpdateState() }
                                                 .padding(vertical = 15.dp),
                                             contentAlignment = Alignment.Center,
                                         ) {
-                                            Text(text = "稍后", fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                                            Text(
+                                                text = "稍后",
+                                                fontSize = 15.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MiuixTheme.colorScheme.onSurface,
+                                            )
                                         }
                                         Box(
                                             modifier = Modifier.weight(1f)
