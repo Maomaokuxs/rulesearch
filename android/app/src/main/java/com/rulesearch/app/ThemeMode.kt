@@ -41,3 +41,19 @@ enum class AccentColor(val key: String, val label: String, val colorArgb: Long?)
             entries.firstOrNull { it.key == key } ?: DEFAULT
     }
 }
+
+/**
+ * 玻璃效果（仅 Miuix 样式）：关闭=贴底实心底栏，高斯模糊=悬浮胶囊毛玻璃，
+ * 液态玻璃=悬浮胶囊边缘折射（着色器下一步做，本批先按高斯模糊显示）。
+ * SharedPreferences "rulesearch" 的 glass_effect 键，默认 BLUR。
+ */
+enum class GlassEffect(val key: String, val label: String, val summary: String) {
+    OFF("off", "关闭", "贴底实心底栏"),
+    BLUR("blur", "高斯模糊", "悬浮胶囊，背景模糊"),
+    LIQUID("liquid", "液态玻璃", "悬浮胶囊，边缘折射");
+
+    companion object {
+        fun fromKey(key: String?): GlassEffect =
+            entries.firstOrNull { it.key == key } ?: BLUR
+    }
+}

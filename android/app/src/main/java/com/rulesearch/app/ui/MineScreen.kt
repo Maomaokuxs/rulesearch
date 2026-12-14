@@ -100,12 +100,15 @@ import top.yukonga.miuix.kmp.icon.extended.Refresh
 import top.yukonga.miuix.kmp.icon.extended.Favorites
 import top.yukonga.miuix.kmp.icon.extended.Hide
 import top.yukonga.miuix.kmp.icon.extended.Info
+import top.yukonga.miuix.kmp.icon.extended.Layers
 import top.yukonga.miuix.kmp.icon.extended.ListView
 import top.yukonga.miuix.kmp.icon.extended.Settings
 import top.yukonga.miuix.kmp.icon.extended.Show
+import top.yukonga.miuix.kmp.icon.extended.Sidebar
 import top.yukonga.miuix.kmp.icon.extended.Store
 import top.yukonga.miuix.kmp.icon.extended.Theme
 import top.yukonga.miuix.kmp.icon.extended.Timer
+import top.yukonga.miuix.kmp.icon.extended.Tune
 import top.yukonga.miuix.kmp.icon.extended.Update
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -826,6 +829,26 @@ private fun AppearanceHyper(vm: SearchViewModel) {
             HyperGroupCard {
                 Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
                     AccentColorRow(vm)
+                }
+            }
+            // 玻璃效果：仅 Miuix 外观页有此组，经典样式不显示、不受影响
+            SmallTitle(
+                text = "玻璃效果",
+                insideMargin = PaddingValues(start = 4.dp, top = 16.dp, bottom = 8.dp),
+            )
+            HyperGroupCard {
+                com.rulesearch.app.GlassEffect.entries.forEach { effect ->
+                    HyperMenuRow(
+                        icon = when (effect) {
+                            com.rulesearch.app.GlassEffect.OFF -> MiuixIcons.Sidebar
+                            com.rulesearch.app.GlassEffect.BLUR -> MiuixIcons.Layers
+                            com.rulesearch.app.GlassEffect.LIQUID -> MiuixIcons.Tune
+                        },
+                        title = effect.label,
+                        summary = effect.summary,
+                        onClick = { vm.setGlass(effect) },
+                        trailing = { HyperRadio(selected = vm.glassEffect == effect) },
+                    )
                 }
             }
             Spacer(modifier = Modifier.height(24.dp + LocalFloatingBarInset.current))
