@@ -1963,6 +1963,15 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         tabResults(selectedTab)
     }
 
+    /**
+     * 两子页结果缓存：子 pager 滑动每帧重组时直接取缓存，
+     * 不再对两页全量过滤+排序+相关性打分（横滑卡顿根因）。
+     * 输入状态变化时 derivedStateOf 自动失效重算。
+     */
+    val tabResultsCached: List<List<SearchResultUi>> by derivedStateOf {
+        listOf(tabResults(0), tabResults(1))
+    }
+
     companion object {
         private const val KEY_DISABLED = "disabled_rules"
         private const val KEY_HISTORY = "search_history"
