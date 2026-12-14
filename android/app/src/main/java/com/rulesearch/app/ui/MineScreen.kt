@@ -71,6 +71,7 @@ import androidx.core.content.FileProvider
 import androidx.core.net.toUri
 import androidx.core.graphics.drawable.toBitmap
 import com.rulesearch.app.AccentColor
+import com.rulesearch.app.AppFont
 import com.rulesearch.app.SearchViewModel
 import com.rulesearch.app.ThemeMode
 import com.rulesearch.app.UiStyle
@@ -95,6 +96,7 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Blocklist
 import top.yukonga.miuix.kmp.icon.extended.ChevronBackward
 import top.yukonga.miuix.kmp.icon.extended.ChevronForward
+import top.yukonga.miuix.kmp.icon.extended.Edit
 import top.yukonga.miuix.kmp.icon.extended.ExpandMore
 import top.yukonga.miuix.kmp.icon.extended.Refresh
 import top.yukonga.miuix.kmp.icon.extended.Favorites
@@ -719,6 +721,43 @@ private fun AppearancePage(vm: SearchViewModel) {
             Spacer(modifier = Modifier.height(12.dp))
             AccentColorRow(vm)
         }
+        Spacer(modifier = Modifier.height(16.dp))
+        // 字体组：MiSans（默认）/ 系统字体，两种样式都生效
+        Text(
+            text = "字体",
+            fontWeight = FontWeight.Medium,
+            fontSize = 17.sp,
+            color = MiuixTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(start = 32.dp, bottom = 8.dp),
+        )
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(cardBackground()),
+        ) {
+            AppFont.entries.forEachIndexed { i, font ->
+                if (i > 0) {
+                    Box(
+                        modifier = Modifier.fillMaxWidth().padding(start = 16.dp)
+                            .height(0.5.dp).background(MiuixTheme.colorScheme.outline),
+                    )
+                }
+                MineMenuRow(
+                    title = font.label,
+                    trailing = {
+                        if (vm.appFont == font) {
+                            Text(
+                                text = "✓",
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MiuixTheme.colorScheme.primary,
+                            )
+                        }
+                    },
+                    onClick = { vm.setFont(font) },
+                )
+            }
+        }
         Spacer(modifier = Modifier.height(24.dp + LocalFloatingBarInset.current))
     }
 }
@@ -831,6 +870,22 @@ private fun AppearanceHyper(vm: SearchViewModel) {
                     AccentColorRow(vm)
                 }
             }
+            // 字体：MiSans（默认）/ 系统字体，两种样式都生效
+            SmallTitle(
+                text = "字体",
+                insideMargin = PaddingValues(start = 4.dp, top = 16.dp, bottom = 8.dp),
+            )
+            HyperGroupCard {
+                AppFont.entries.forEach { font ->
+                    HyperMenuRow(
+                        icon = MiuixIcons.Edit,
+                        title = font.label,
+                        summary = font.summary,
+                        onClick = { vm.setFont(font) },
+                        trailing = { HyperRadio(selected = vm.appFont == font) },
+                    )
+                }
+            }
             // 玻璃效果：仅 Miuix 外观页有此组，经典样式不显示、不受影响
             SmallTitle(
                 text = "玻璃效果",
@@ -939,7 +994,7 @@ private fun AboutPage(vm: SearchViewModel, onLicense: () -> Unit) {
         Spacer(modifier = Modifier.weight(1f))
         // 底部小字
         Text(
-            text = "RuleSearch · 让搜索更简单",
+            text = "RuleSearch · 让搜索更简单\n本应用使用了 MiSans 字体",
             fontSize = 12.sp,
             color = MiuixTheme.colorScheme.secondary,
             textAlign = TextAlign.Center,

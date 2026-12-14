@@ -429,6 +429,9 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
     /** 玻璃效果（仅 Miuix，持久化，重启仍保持；默认高斯模糊） */
     var glassEffect by mutableStateOf(GlassEffect.fromKey(prefs.getString(KEY_GLASS_EFFECT, null)))
         private set
+    /** 应用字体（MiSans/系统，持久化，重启仍保持；默认 MiSans） */
+    var appFont by mutableStateOf(AppFont.fromKey(prefs.getString(KEY_APP_FONT, null)))
+        private set
     /** 被筛掉的网盘品牌（在筛选框里取消勾选的） */
     var hiddenPanBrands by mutableStateOf<Set<String>>(emptySet())
         private set
@@ -1636,6 +1639,12 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         prefs.edit().putString(KEY_GLASS_EFFECT, effect.key).apply()
     }
 
+    /** 切换应用字体：appFont 是 State，根部 Typography 立即换字体。 */
+    fun setFont(font: AppFont) {
+        appFont = font
+        prefs.edit().putString(KEY_APP_FONT, font.key).apply()
+    }
+
     /** 筛选框里切换网盘品牌的勾选 */
     fun togglePanBrandHidden(brand: String) {
         hiddenPanBrands =
@@ -1707,6 +1716,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         private const val KEY_UI_STYLE = "ui_style"
         private const val KEY_ACCENT_COLOR = "accent_color"
         private const val KEY_GLASS_EFFECT = "glass_effect"
+        private const val KEY_APP_FONT = "app_font"
         private const val KEY_AUTO_CHECK_UPDATE = "auto_check_update"
         private const val KEY_KNOWN_LATEST = "known_latest_version"
         private const val KEY_REMIND_VERSION = "update_remind_version_b2"

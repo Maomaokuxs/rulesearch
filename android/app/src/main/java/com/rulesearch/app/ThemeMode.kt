@@ -57,3 +57,17 @@ enum class GlassEffect(val key: String, val label: String, val summary: String) 
             entries.firstOrNull { it.key == key } ?: BLUR
     }
 }
+
+/**
+ * 应用字体：内置 MiSans（默认）/ 系统字体。两种样式都生效。
+ * SharedPreferences "rulesearch" 的 app_font 键，默认 MISANS。
+ */
+enum class AppFont(val key: String, val label: String, val summary: String) {
+    MISANS("misans", "MiSans", "内置字体，默认"),
+    SYSTEM("system", "系统字体", "跟随系统字体");
+
+    companion object {
+        fun fromKey(key: String?): AppFont =
+            entries.firstOrNull { it.key == key } ?: MISANS
+    }
+}
