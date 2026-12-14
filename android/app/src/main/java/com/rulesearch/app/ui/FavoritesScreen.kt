@@ -29,6 +29,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
@@ -42,6 +44,7 @@ import com.rulesearch.app.SearchResultUi
 import com.rulesearch.app.SearchViewModel
 import com.rulesearch.app.UiStyle
 import top.yukonga.miuix.kmp.basic.Button
+import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
@@ -122,7 +125,7 @@ fun FavoritesTab(vm: SearchViewModel) {
                     label = "删除",
                     icon = MiuixIcons.Delete,
                     enabled = selectedUrls.isNotEmpty(),
-                    kind = CapsuleActionKind.PRIMARY,
+                    kind = CapsuleActionKind.DANGER,
                 ) { showDeleteConfirm = true },
             ),
             onExit = { exitMultiSelect() },
@@ -270,46 +273,43 @@ fun FavoritesTab(vm: SearchViewModel) {
                     .clip(RoundedCornerShape(16.dp))
                     .background(cardBackground())
                     .padding(horizontal = 12.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                val actionText: @Composable (String, Boolean, () -> Unit) -> Unit =
-                    { label, enabled, onClick ->
-                        Text(
-                            text = label,
-                            fontSize = 15.sp,
-                            fontWeight = if (hyper) FontWeight.Bold else FontWeight.Medium,
-                            color = if (enabled) MiuixTheme.colorScheme.primary
-                                else MiuixTheme.colorScheme.outline,
-                            modifier = Modifier.clip(RoundedCornerShape(8.dp))
-                                .clickable(enabled = enabled) { onClick() }
-                                .padding(horizontal = 8.dp, vertical = 6.dp),
-                        )
-                    }
-                actionText(if (allSelected) "取消全选" else "全选", true) { toggleAll() }
-                actionText("复制", selectedUrls.isNotEmpty()) { copySelected() }
-                actionText("分享", selectedUrls.isNotEmpty()) { shareSelected() }
-                Box(
-                    modifier = Modifier.clip(RoundedCornerShape(12.dp))
-                        .background(
-                            if (selectedUrls.isEmpty()) MiuixTheme.colorScheme.outline
-                            else MiuixTheme.colorScheme.primary,
-                        )
-                        .clickable(enabled = selectedUrls.isNotEmpty()) {
-                            showDeleteConfirm = true
+                // 四个功能放不下文字：纯图标，点按区 44dp，删除红色区分
+                val actionIcon: @Composable (ImageVector, String, Boolean, Boolean, () -> Unit) -> Unit =
+                    { icon, label, enabled, danger, onClick ->
+                        Box(
+                            modifier = Modifier.weight(1f).size(44.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    when {
+                                        !enabled -> MiuixTheme.colorScheme.outline.copy(alpha = 0.5f)
+                                        danger -> Color(0xFFE5484D)
+                                        else -> MiuixTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+                                    },
+                                )
+                                .clickable(enabled = enabled) { onClick() },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = label,
+                                tint = if (danger) MiuixTheme.colorScheme.onPrimary
+                                    else MiuixTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(20.dp),
+                            )
                         }
-                        .padding(
-                            horizontal = if (hyper) 20.dp else 16.dp,
-                            vertical = if (hyper) 12.dp else 10.dp,
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = "删除所选（${selectedUrls.size}）",
-                        color = MiuixTheme.colorScheme.onPrimary,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
+                    }
+                actionIcon(
+                    MiuixIcons.SelectAll,
+                    if (allSelected) "取消全选" else "全选",
+                    true, false,
+                ) { toggleAll() }
+                actionIcon(MiuixIcons.Copy, "复制", selectedUrls.isNotEmpty(), false) { copySelected() }
+                actionIcon(MiuixIcons.Share, "分享", selectedUrls.isNotEmpty(), false) { shareSelected() }
+                actionIcon(MiuixIcons.Delete, "删除", selectedUrls.isNotEmpty(), true) {
+                    showDeleteConfirm = true
                 }
             }
         }

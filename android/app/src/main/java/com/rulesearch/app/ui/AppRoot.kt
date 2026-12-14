@@ -106,7 +106,7 @@ import top.yukonga.miuix.kmp.theme.LocalContentColor
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** 多选时借用悬浮胶囊的功能动作：图标 + 文字，primary 为主按钮（实心色块）。 */
-enum class CapsuleActionKind { NORMAL, PRIMARY }
+enum class CapsuleActionKind { NORMAL, PRIMARY, DANGER }
 data class CapsuleAction(
     val label: String,
     val icon: ImageVector? = null,
@@ -543,14 +543,18 @@ private fun CapsuleSelectionContent(sel: CapsuleSelection, liquid: Boolean, dark
             color = MiuixTheme.colorScheme.onSurface,
             maxLines = 1,
         )
+        // 功能多（>=4）放不下时只用图标、不加文字；<=3 保持图标+文字
+        val iconOnly = sel.actions.size >= 4
         sel.actions.forEach { action ->
             val primary = action.kind == CapsuleActionKind.PRIMARY
+            val danger = action.kind == CapsuleActionKind.DANGER
             val bg = when {
                 !action.enabled -> MiuixTheme.colorScheme.outline.copy(alpha = 0.5f)
+                danger -> Color(0xFFE5484D).copy(alpha = if (liquid) 0.88f else 1f)
                 primary -> MiuixTheme.colorScheme.primary.copy(alpha = if (liquid) 0.88f else 1f)
                 else -> MiuixTheme.colorScheme.onSurface.copy(alpha = 0.08f)
             }
-            val fg = if (primary) MiuixTheme.colorScheme.onPrimary
+            val fg = if (primary || danger) MiuixTheme.colorScheme.onPrimary
                 else MiuixTheme.colorScheme.onSurface
             Row(
                 modifier = Modifier.weight(1f).height(44.dp)
@@ -566,17 +570,19 @@ private fun CapsuleSelectionContent(sel: CapsuleSelection, liquid: Boolean, dark
                         imageVector = it,
                         contentDescription = action.label,
                         tint = fg,
-                        modifier = Modifier.size(17.dp),
+                        modifier = Modifier.size(if (iconOnly) 20.dp else 17.dp),
                     )
-                    Spacer(modifier = Modifier.width(5.dp))
+                    if (!iconOnly) Spacer(modifier = Modifier.width(5.dp))
                 }
-                Text(
-                    text = action.label,
-                    fontSize = 13.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = fg,
-                    maxLines = 1,
-                )
+                if (!iconOnly) {
+                    Text(
+                        text = action.label,
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = fg,
+                        maxLines = 1,
+                    )
+                }
             }
         }
         // 退出多选
