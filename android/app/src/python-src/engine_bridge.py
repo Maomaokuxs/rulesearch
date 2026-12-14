@@ -25,7 +25,7 @@ _RULES_DIR = os.path.join(_HERE, "rules")
 # 由仓库根的 gen_manifest.py 从 rules/*.yaml 生成。
 _MANIFEST_URL = (
     "https://raw.githubusercontent.com/Maomaokuxs/rulesearch"
-    "/master/rules/manifest.json"
+    "/main/rules/manifest.json"
 )
 _user_rules_dir = None
 _rules_cache = None
@@ -339,8 +339,8 @@ def _check_updates_legacy():
 
 
 # Mirror for raw.githubusercontent.com, used when the primary host is unreachable.
-_RAW_BASE = "https://raw.githubusercontent.com/Maomaokuxs/rulesearch/master/"
-_JSDELIVR_BASE = "https://cdn.jsdelivr.net/gh/Maomaokuxs/rulesearch@master/"
+_RAW_BASE = "https://raw.githubusercontent.com/Maomaokuxs/rulesearch/main/"
+_JSDELIVR_BASE = "https://cdn.jsdelivr.net/gh/Maomaokuxs/rulesearch@main/"
 
 
 def _mirror_url(url):
@@ -418,7 +418,7 @@ def fetch_store():
 
 
 _HOOKS_URL_BASE = (
-    "https://raw.githubusercontent.com/Maomaokuxs/rulesearch/master/hooks/"
+    "https://raw.githubusercontent.com/Maomaokuxs/rulesearch/main/hooks/"
 )
 _MODULE_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
