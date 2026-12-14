@@ -426,6 +426,9 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
     /** 高亮色（默认跟随样式，持久化，重启仍保持） */
     var accentColor by mutableStateOf(AccentColor.fromKey(prefs.getString(KEY_ACCENT_COLOR, null)))
         private set
+    /** 玻璃效果（仅 Miuix，持久化，重启仍保持；默认高斯模糊） */
+    var glassEffect by mutableStateOf(GlassEffect.fromKey(prefs.getString(KEY_GLASS_EFFECT, null)))
+        private set
     /** 被筛掉的网盘品牌（在筛选框里取消勾选的） */
     var hiddenPanBrands by mutableStateOf<Set<String>>(emptySet())
         private set
@@ -1622,6 +1625,13 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         prefs.edit().putString(KEY_ACCENT_COLOR, accent.key).apply()
     }
 
+    /** 切换玻璃效果：glassEffect 是 State，底栏形态立即联动。 */
+    // 注意：不能叫 setGlassEffect——属性 glassEffect 的 JVM setter 就叫这个，会平台声明冲突。
+    fun setGlass(effect: GlassEffect) {
+        glassEffect = effect
+        prefs.edit().putString(KEY_GLASS_EFFECT, effect.key).apply()
+    }
+
     /** 筛选框里切换网盘品牌的勾选 */
     fun togglePanBrandHidden(brand: String) {
         hiddenPanBrands =
@@ -1692,6 +1702,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         private const val KEY_THEME_MODE = "theme_mode"
         private const val KEY_UI_STYLE = "ui_style"
         private const val KEY_ACCENT_COLOR = "accent_color"
+        private const val KEY_GLASS_EFFECT = "glass_effect"
         private const val KEY_AUTO_CHECK_UPDATE = "auto_check_update"
         private const val KEY_KNOWN_LATEST = "known_latest_version"
         private const val KEY_REMIND_VERSION = "update_remind_version_b2"

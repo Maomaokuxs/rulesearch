@@ -99,7 +99,7 @@ internal fun HomeView(
                 // 底部锚定：零规则提示（有的话）在上，搜索框在下，悬浮胶囊栏上方留 20dp
                 Column(
                     modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                        .padding(start = 20.dp, end = 20.dp, bottom = LocalFloatingBarInset.current),
+                        .padding(start = 20.dp, end = 20.dp, bottom = maxOf(LocalFloatingBarInset.current, 16.dp)),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     if (vm.rulesLoaded && vm.rules.isEmpty()) {

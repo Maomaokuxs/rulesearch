@@ -58,6 +58,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.rulesearch.app.SearchViewModel
+import com.rulesearch.app.GlassEffect
 import com.rulesearch.app.UiStyle
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.blur.HazeBlurStyle
@@ -154,7 +155,9 @@ fun AppRoot(
         }
     }
 
-    if (hyper) {
+    // 玻璃效果联动底栏形态：Miuix 且未关闭时悬浮胶囊，关闭时贴底实心；经典不受影响
+    val floatingBar = hyper && vm.glassEffect != GlassEffect.OFF
+    if (floatingBar) {
         // Miuix：内容铺满全屏从悬浮胶囊栏下滚过，栏浮在内容之上；
         // 各滚动列表底部留白读 LocalFloatingBarInset（栏高 + 距底 + 导航栏内边距 + 间隙）。
         val navBottom = with(LocalDensity.current) {
@@ -169,6 +172,8 @@ fun AppRoot(
                 }
                 FloatingCapsuleBar(
                     hazeState = hazeState,
+                    // LIQUID 本批先按 BLUR 显示，折射着色器下一步在此分支接入
+                    liquid = vm.glassEffect == GlassEffect.LIQUID,
                     selected = pagerState.currentPage,
                     onSelect = { i ->
                         if (i == 0) vm.clearResults()
@@ -179,20 +184,22 @@ fun AppRoot(
             }
         }
     } else {
-        // 经典：简约样式，底栏与布局保持原样。
+        // 经典（简约样式）与 Miuix 玻璃关闭：贴底实心底栏，布局保持原样。
         // Scaffold 默认 containerColor 是 surface（浅色白），而页面背景是 pageBackground()（浅色 #F2F3F5），
         // 状态栏后面会露出一道白条；统一成 pageBackground() 让状态栏与页面同色。
         Scaffold(
             containerColor = pageBackground(),
             bottomBar = {
                 Column {
-                    Box(
-                        modifier = Modifier.fillMaxWidth().height(0.5.dp)
-                            .background(MiuixTheme.colorScheme.secondary.copy(alpha = 0.15f)),
-                    )
+                    if (!hyper) {
+                        Box(
+                            modifier = Modifier.fillMaxWidth().height(0.5.dp)
+                                .background(MiuixTheme.colorScheme.secondary.copy(alpha = 0.15f)),
+                        )
+                    }
                     NavigationBar(
                         color = pageBackground(),
-                        showDivider = true,
+                        showDivider = !hyper,
                     ) {
                         val navColors = top.yukonga.miuix.kmp.basic.NavigationBarDefaults.navigationBarItemColors(
                             selectedContentColor = MiuixTheme.colorScheme.primary,
@@ -201,21 +208,21 @@ fun AppRoot(
                         NavigationBarItem(
                             selected = pagerState.currentPage == 0,
                             onClick = { vm.clearResults(); goTab(0) },
-                            icon = Icons.Filled.Search,
+                            icon = if (hyper) MiuixIcons.Demibold.Search else Icons.Filled.Search,
                             label = "搜索",
                             colors = navColors,
                         )
                         NavigationBarItem(
                             selected = pagerState.currentPage == 1,
                             onClick = { goTab(1) },
-                            icon = Icons.Filled.FavoriteBorder,
+                            icon = if (hyper) MiuixIcons.Demibold.FavoritesFill else Icons.Filled.FavoriteBorder,
                             label = "收藏",
                             colors = navColors,
                         )
                         NavigationBarItem(
                             selected = pagerState.currentPage == 2,
                             onClick = { goTab(2) },
-                            icon = Icons.Filled.Person,
+                            icon = if (hyper) MiuixIcons.Demibold.Contacts else Icons.Filled.Person,
                             label = "我的",
                             colors = navColors,
                         )
@@ -248,6 +255,7 @@ fun AppRoot(
 @Composable
 private fun FloatingCapsuleBar(
     hazeState: dev.chrisbanes.haze.HazeState,
+    @Suppress("UNUSED_PARAMETER") liquid: Boolean,
     selected: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
