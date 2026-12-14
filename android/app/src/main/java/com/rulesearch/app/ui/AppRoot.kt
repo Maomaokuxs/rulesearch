@@ -1,5 +1,6 @@
 package com.rulesearch.app.ui
 
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -63,6 +64,13 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.rulesearch.app.SearchViewModel
 import com.rulesearch.app.GlassEffect
 import com.rulesearch.app.UiStyle
+import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.kyant.backdrop.drawBackdrop
+import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.lens
+import com.kyant.backdrop.effects.vibrancy
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.blur.HazeBlurStyle
 import dev.chrisbanes.haze.blur.HazeColorEffect
@@ -142,6 +150,14 @@ fun AppRoot(
     // 玻璃效果联动底栏形态：Miuix 且未关闭时悬浮胶囊，关闭时贴底实心；经典不受影响
     val floatingBar = hyper && vm.glassEffect != GlassEffect.OFF
     val hazeState = rememberHazeState()
+    // 液态玻璃：折射着色器要 Android 13+（AGSL），以下自动回退毛玻璃
+    val liquidGlass = floatingBar && vm.glassEffect == GlassEffect.LIQUID &&
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+    val pageBg = pageBackground()
+    val liquidBackdrop = rememberLayerBackdrop {
+        drawRect(pageBg)
+        drawContent()
+    }
     val navBottom = with(LocalDensity.current) {
         WindowInsets.navigationBars.getBottom(this).toDp()
     }
@@ -164,8 +180,14 @@ fun AppRoot(
                     // 顶部留状态栏高度（原 Scaffold 的 top padding），返回箭头/标题不进通知栏
                     .statusBarsPadding()
                     .padding(bottom = if (floatingBar) 0.dp else solidBarHeight)
-                    // 页面内容作为毛玻璃的模糊源，胶囊栏实时模糊身后滚过的内容
-                    .then(if (floatingBar) Modifier.hazeSource(hazeState) else Modifier),
+                    // 页面内容作为玻璃的采样源：毛玻璃走 Haze，液态走 Backdrop 录制层
+                    .then(
+                        when {
+                            liquidGlass -> Modifier.layerBackdrop(liquidBackdrop)
+                            floatingBar -> Modifier.hazeSource(hazeState)
+                            else -> Modifier
+                        },
+                    ),
             ) {
                 HorizontalPager(
                     state = pagerState,
@@ -186,8 +208,8 @@ fun AppRoot(
             if (floatingBar) {
                 FloatingCapsuleBar(
                     hazeState = hazeState,
-                    // LIQUID 本批先按 BLUR 显示，折射着色器下一步在此分支接入
-                    liquid = vm.glassEffect == GlassEffect.LIQUID,
+                    liquidBackdrop = liquidBackdrop,
+                    liquid = liquidGlass,
                     selected = pagerState.currentPage,
                     onSelect = { i ->
                         if (i == 0) vm.clearResults()
@@ -257,13 +279,16 @@ fun AppRoot(
 }
 
 /**
- * Miuix 悬浮胶囊底栏（A 案）：居中胶囊，选中项 primary 胶囊底在标签间滑动，
- * 毛玻璃半透明底（Haze 背景模糊）+ 半透明白描边 + 柔和阴影，内容从栏下滚过。
+ * Miuix 悬浮胶囊底栏（A 案）：居中胶囊，选中项 primary 胶囊底在标签间滑动。
+ * BLUR：毛玻璃半透明底（Haze 背景模糊）+ 半透明白描边 + 柔和阴影；
+ * LIQUID：Backdrop 液态玻璃——轻模糊 + 边缘折射 + 色散 + 饱和度提升 + 高光描边，
+ * 与毛玻璃一眼可分。内容从栏下滚过。
  */
 @Composable
 private fun FloatingCapsuleBar(
     hazeState: dev.chrisbanes.haze.HazeState,
-    @Suppress("UNUSED_PARAMETER") liquid: Boolean,
+    liquidBackdrop: Backdrop,
+    liquid: Boolean,
     selected: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
@@ -300,20 +325,44 @@ private fun FloatingCapsuleBar(
             )
         }
     }
+    val density = LocalDensity.current
+    // 液态玻璃 tint：比毛玻璃透得多，让折射内容透出来；文字可读性靠轻模糊兜底
+    val liquidTint = cardBg.copy(alpha = if (dark) 0.42f else 0.38f)
     Box(
         modifier = modifier
             .navigationBarsPadding()
             .padding(bottom = 22.dp)
-            .shadow(elevation = 16.dp, shape = CircleShape)
-            .clip(CircleShape)
-            .hazeBlur(
-                input = HazeInput.Sources(hazeState),
-                style = blurStyle,
-            )
-            .border(
-                width = 1.dp,
-                color = Color.White.copy(alpha = if (dark) 0.16f else 0.65f),
-                shape = CircleShape,
+            .then(
+                if (liquid) {
+                    Modifier.drawBackdrop(
+                        backdrop = liquidBackdrop,
+                        shape = { CircleShape },
+                        effects = {
+                            vibrancy()
+                            blur(with(density) { 4.dp.toPx() })
+                            lens(
+                                refractionHeight = with(density) { 20.dp.toPx() },
+                                refractionAmount = with(density) { 32.dp.toPx() },
+                                depthEffect = true,
+                                chromaticAberration = true,
+                            )
+                        },
+                        onDrawSurface = { drawRect(liquidTint) },
+                    )
+                } else {
+                    Modifier
+                        .shadow(elevation = 16.dp, shape = CircleShape)
+                        .clip(CircleShape)
+                        .hazeBlur(
+                            input = HazeInput.Sources(hazeState),
+                            style = blurStyle,
+                        )
+                        .border(
+                            width = 1.dp,
+                            color = Color.White.copy(alpha = if (dark) 0.16f else 0.65f),
+                            shape = CircleShape,
+                        )
+                },
             )
             .padding(8.dp),
     ) {
