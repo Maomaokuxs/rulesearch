@@ -1,6 +1,13 @@
 package com.rulesearch.app.ui
 
+import android.content.ContentValues
+import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
@@ -12,6 +19,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -34,14 +42,19 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -57,6 +70,14 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextAlign
 import com.rulesearch.app.BuildConfig
 import com.rulesearch.app.R
+import java.io.File
+import java.io.FileOutputStream
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.SmallTitle
@@ -64,6 +85,7 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Blocklist
 import top.yukonga.miuix.kmp.icon.extended.ChevronForward
+import top.yukonga.miuix.kmp.icon.extended.Favorites
 import top.yukonga.miuix.kmp.icon.extended.Info
 import top.yukonga.miuix.kmp.icon.extended.ListView
 import top.yukonga.miuix.kmp.icon.extended.Store
@@ -115,6 +137,7 @@ fun MineTab(vm: SearchViewModel) {
             "store" -> MineSubPage(onBack = { page = "rules" }) { RuleStoreScreen(vm = vm) }
             "blocklist" -> MineSubPage(onBack = { page = null }) { BlocklistPage(vm = vm) }
             "appearance" -> MineSubPage(onBack = { page = null }) { AppearancePage(vm = vm) }
+            "sponsor" -> MineSubPage(onBack = { page = null }) { SponsorPage() }
             "about" -> MineSubPage(onBack = { page = null }) { AboutPage(vm = vm, onLicense = { page = "license" }) }
             "license" -> MineSubPage(onBack = { page = "about" }) {
                 LicensePage(onEntryClick = { selectedLicense = it })
@@ -126,6 +149,7 @@ fun MineTab(vm: SearchViewModel) {
                 onStore = { page = "store" },
                 onBlocklist = { page = "blocklist" },
                 onAppearance = { page = "appearance" },
+                onSponsor = { page = "sponsor" },
                 onAbout = { page = "about" },
             )
         }
@@ -141,10 +165,11 @@ private fun MineMenu(
     onStore: () -> Unit,
     onBlocklist: () -> Unit,
     onAppearance: () -> Unit,
+    onSponsor: () -> Unit,
     onAbout: () -> Unit,
 ) {
     if (LocalUiStyle.current == UiStyle.HYPER) {
-        MineMenuHyper(vm, onFootprints, onRules, onStore, onBlocklist, onAppearance, onAbout)
+        MineMenuHyper(vm, onFootprints, onRules, onStore, onBlocklist, onAppearance, onSponsor, onAbout)
         return
     }
     val health = vm.ruleHealth
@@ -228,7 +253,21 @@ private fun MineMenu(
                     },
                 )
             }
-            // 4. 关于
+            // 4. 赞助支持
+            MineCard(onClick = onSponsor) {
+                MineMenuRow(
+                    title = "赞助支持",
+                    icon = Icons.Filled.Favorite,
+                    trailing = {
+                        Text(
+                            text = "请作者喝杯咖啡",
+                            fontSize = 14.sp,
+                            color = MiuixTheme.colorScheme.secondary,
+                        )
+                    },
+                )
+            }
+            // 5. 关于
             MineCard(onClick = onAbout) {
                 MineMenuRow(title = "关于", trailing = null)
             }
@@ -257,6 +296,7 @@ private fun MineMenuRow(
     title: String,
     trailing: @Composable (() -> Unit)? = null,
     onClick: (() -> Unit)? = null,
+    icon: ImageVector? = null,
 ) {
     val mod = Modifier.fillMaxWidth().heightIn(min = 54.dp)
         .padding(horizontal = 16.dp, vertical = 12.dp)
@@ -265,6 +305,15 @@ private fun MineMenuRow(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (icon != null) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MiuixTheme.colorScheme.onSurface,
+                modifier = Modifier.size(24.dp),
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+        }
         Text(
             text = title,
             fontWeight = FontWeight.Medium,
@@ -376,6 +425,7 @@ private fun MineMenuHyper(
     onStore: () -> Unit,
     onBlocklist: () -> Unit,
     onAppearance: () -> Unit,
+    onSponsor: () -> Unit,
     onAbout: () -> Unit,
 ) {
     val health = vm.ruleHealth
@@ -458,6 +508,12 @@ private fun MineMenuHyper(
                     title = "外观",
                     summary = "${vm.uiStyle.label} · ${vm.themeMode.label}",
                     onClick = onAppearance,
+                )
+                HyperMenuRow(
+                    icon = MiuixIcons.Favorites,
+                    title = "赞助支持",
+                    summary = "请作者喝杯咖啡",
+                    onClick = onSponsor,
                 )
                 HyperMenuRow(
                     icon = MiuixIcons.Info,
@@ -1246,5 +1302,139 @@ private fun LicenseDetailPage(entry: LicenseEntry) {
                 color = MiuixTheme.colorScheme.onSurface,
             )
         }
+    }
+}
+
+/** 赞助页：说明 + 微信赞赏码整图卡片 + 保存到相册。两套样式共用，深色下图片保持白底原图。 */
+@Composable
+private fun SponsorPage() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    Column(
+        modifier = Modifier.fillMaxSize().background(pageBackground())
+            .verticalScroll(rememberScrollState()),
+    ) {
+        Text(
+            text = "赞助支持",
+            fontWeight = FontWeight.ExtraBold,
+            fontSize = 32.sp,
+            color = MiuixTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(start = 24.dp, end = 20.dp, top = 12.dp, bottom = 16.dp),
+        )
+        Text(
+            text = "RuleSearch 是免费开源的，规则也由作者长期维护。" +
+                "如果它帮到了你，欢迎请作者喝杯咖啡，金额随意，感谢支持。",
+            fontSize = 15.sp,
+            lineHeight = 24.sp,
+            color = MiuixTheme.colorScheme.secondary,
+            modifier = Modifier.padding(horizontal = 16.dp),
+        )
+        Spacer(modifier = Modifier.height(18.dp))
+        // 赞赏码整图卡片：图内自带感谢语与黄底，不裁剪
+        Box(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                .shadow(8.dp, RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(16.dp))
+                .background(Color.White),
+        ) {
+            Image(
+                painter = painterResource(R.drawable.sponsor_qr),
+                contentDescription = "微信赞赏码",
+                contentScale = ContentScale.FillWidth,
+                modifier = Modifier.fillMaxWidth().aspectRatio(1f),
+            )
+        }
+        Box(
+            modifier = Modifier.fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, top = 20.dp)
+                .height(52.dp)
+                .clip(RoundedCornerShape(50))
+                .background(MiuixTheme.colorScheme.primary)
+                .clickable {
+                    scope.launch {
+                        val result = withContext(Dispatchers.IO) { saveSponsorImage(context) }
+                        val msg = when (result) {
+                            SponsorSaveResult.GALLERY -> "已保存到相册"
+                            SponsorSaveResult.APP_DIR -> "已保存到应用目录"
+                            SponsorSaveResult.FAILED -> "保存失败，请重试"
+                        }
+                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                    }
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = "保存图片到相册",
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                color = MiuixTheme.colorScheme.onPrimary,
+            )
+        }
+        Text(
+            text = "保存后打开微信扫一扫，从相册选取即可",
+            fontSize = 13.sp,
+            color = MiuixTheme.colorScheme.secondary,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 24.dp),
+        )
+    }
+}
+
+private enum class SponsorSaveResult { GALLERY, APP_DIR, FAILED }
+
+/**
+ * 把赞赏码图片写入相册。Android 10+ 走 MediaStore 免权限；
+ * 低版本先试公共相册目录（需存储权限），不行退到应用专属目录，不崩。
+ */
+private fun saveSponsorImage(context: Context): SponsorSaveResult {
+    val name = "sponsor_qr_" +
+        SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date()) + ".jpg"
+    val bytes = try {
+        context.resources.openRawResource(R.drawable.sponsor_qr).use { it.readBytes() }
+    } catch (e: Exception) {
+        return SponsorSaveResult.FAILED
+    }
+    if (Build.VERSION.SDK_INT >= 29) {
+        return try {
+            val values = ContentValues().apply {
+                put(MediaStore.Images.Media.DISPLAY_NAME, name)
+                put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES)
+                put(MediaStore.Images.Media.IS_PENDING, 1)
+            }
+            val uri = context.contentResolver.insert(
+                MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values,
+            ) ?: return SponsorSaveResult.FAILED
+            val out = context.contentResolver.openOutputStream(uri)
+                ?: return SponsorSaveResult.FAILED
+            out.use { it.write(bytes) }
+            values.clear()
+            values.put(MediaStore.Images.Media.IS_PENDING, 0)
+            context.contentResolver.update(uri, values, null, null)
+            SponsorSaveResult.GALLERY
+        } catch (e: Exception) {
+            SponsorSaveResult.FAILED
+        }
+    }
+    try {
+        val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES)
+        if (dir != null && (dir.exists() || dir.mkdirs())) {
+            val file = File(dir, name)
+            FileOutputStream(file).use { it.write(bytes) }
+            context.sendBroadcast(
+                Intent(Intent.ACTION_MEDIA_SCANNER_SCAN_FILE, Uri.fromFile(file)),
+            )
+            return SponsorSaveResult.GALLERY
+        }
+    } catch (e: Exception) {
+        // 无存储权限等情况：退到应用专属目录
+    }
+    return try {
+        val dir = context.getExternalFilesDir(Environment.DIRECTORY_PICTURES)
+            ?: return SponsorSaveResult.FAILED
+        FileOutputStream(File(dir, name)).use { it.write(bytes) }
+        SponsorSaveResult.APP_DIR
+    } catch (e: Exception) {
+        SponsorSaveResult.FAILED
     }
 }
