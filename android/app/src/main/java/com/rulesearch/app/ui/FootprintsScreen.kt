@@ -214,7 +214,7 @@ fun FootprintsTab(vm: SearchViewModel) {
                                                 Text(
                                                     text = "✓",
                                                     fontSize = 14.sp,
-                                                    color = Color.White,
+                                                    color = MiuixTheme.colorScheme.onPrimary,
                                                     fontWeight = FontWeight.Bold,
                                                 )
                                             } else {

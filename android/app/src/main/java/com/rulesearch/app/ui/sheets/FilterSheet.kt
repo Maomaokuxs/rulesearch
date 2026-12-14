@@ -168,7 +168,7 @@ internal fun FilterSheet(vm: SearchViewModel, onDismiss: () -> Unit) {
                 Text(
                     text = "完成",
                     fontSize = 17.sp,
-                    color = Color.White,
+                    color = MiuixTheme.colorScheme.onPrimary,
                     fontWeight = FontWeight.Medium,
                 )
             }
@@ -213,7 +213,7 @@ private fun FilterChip(
         Text(
             text = label,
             fontSize = 15.sp,
-            color = if (selected) Color.White else MiuixTheme.colorScheme.onSurface,
+            color = if (selected) MiuixTheme.colorScheme.onPrimary else MiuixTheme.colorScheme.onSurface,
         )
     }
 }
