@@ -186,7 +186,7 @@ fun FootprintsTab(vm: SearchViewModel) {
                             )
                             Column(
                                 modifier = Modifier.fillMaxWidth()
-                                    .clip(RoundedCornerShape(16.dp))
+                                    .clip(glassCardShape(16.dp))
                                     .background(cardBackground()),
                             ) {
                             items.forEachIndexed { index, f ->
@@ -285,7 +285,7 @@ fun FootprintsTab(vm: SearchViewModel) {
                 item(key = "clear_all") {
                     Box(
                         modifier = Modifier.fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
+                            .clip(glassCardShape(16.dp))
                             .background(cardBackground())
                             .clickable { showClearConfirm = true }
                             .padding(vertical = 14.dp),
