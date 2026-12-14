@@ -346,6 +346,18 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
     /** 全部搜索源（从 Python 规则加载） */
     var rules by mutableStateOf<List<RuleUi>>(emptyList())
         private set
+    /** 规则列表是否已加载过一次（区分“加载中”与“零规则”） */
+    var rulesLoaded by mutableStateOf(false)
+        private set
+    /** 打开规则商店的请求计数：首页零规则提示用，AppRoot/MineTab 监听后跳转 */
+    var openStoreRequest by mutableIntStateOf(0)
+        private set
+
+    /** 首页零规则提示：请求打开规则商店。 */
+    fun requestOpenStore() {
+        openStoreRequest++
+    }
+
     /** 被禁用的搜索源名 */
     var disabledRules by mutableStateOf<Set<String>>(emptySet())
         private set
@@ -615,6 +627,8 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
             }
         } catch (e: Exception) {
             // 规则加载失败就不展示管理界面，不阻塞搜索
+        } finally {
+            rulesLoaded = true
         }
     }
 
@@ -1092,7 +1106,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** 写入新版规则并重载；新规则用 file 指明写入内置规则目录的文件名。 */
+    /** 写入新版规则并重载；写进用户规则目录（装下来的规则 source 为 user、才可删）。 */
     suspend fun applyRuleUpdate(name: String, newYaml: String, file: String = ""): Boolean =
         withContext(Dispatchers.IO) {
             val ok = Python.getInstance()

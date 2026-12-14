@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -59,6 +60,13 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 fun MineTab(vm: SearchViewModel) {
     var page by remember { mutableStateOf<String?>(null) } // null=菜单
     var selectedLicense by remember { mutableStateOf<LicenseEntry?>(null) }
+
+    // 首页零规则提示请求打开规则商店：直接进商店子页
+    LaunchedEffect(vm.openStoreRequest) {
+        if (vm.openStoreRequest > 0) {
+            page = "store"
+        }
+    }
 
     // 层级返回：详情 -> 许可列表 -> 关于 -> 我的菜单；商店 -> 规则管理
     BackHandler(enabled = page != null || selectedLicense != null) {
