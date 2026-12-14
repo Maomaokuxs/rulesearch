@@ -245,7 +245,7 @@ private fun MineMenu(
                     title = "外观",
                     trailing = {
                         Text(
-                            text = vm.themeMode.label,
+                            text = "${vm.uiStyle.label} · ${vm.themeMode.label}",
                             fontSize = 14.sp,
                             color = MiuixTheme.colorScheme.secondary,
                         )
@@ -557,6 +557,13 @@ private fun AppearancePage(vm: SearchViewModel) {
             modifier = Modifier.padding(start = 24.dp, top = 12.dp, bottom = 16.dp),
         )
         // 样式组
+        Text(
+            text = "界面样式",
+            fontWeight = FontWeight.Medium,
+            fontSize = 17.sp,
+            color = MiuixTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(start = 32.dp, bottom = 8.dp),
+        )
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
                 .clip(RoundedCornerShape(16.dp))
@@ -587,6 +594,13 @@ private fun AppearancePage(vm: SearchViewModel) {
         }
         Spacer(modifier = Modifier.height(16.dp))
         // 亮度组
+        Text(
+            text = "亮度",
+            fontWeight = FontWeight.Medium,
+            fontSize = 17.sp,
+            color = MiuixTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(start = 32.dp, bottom = 8.dp),
+        )
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
                 .clip(RoundedCornerShape(16.dp))
@@ -710,7 +724,7 @@ private fun AppearanceHyper(vm: SearchViewModel) {
                     HyperMenuRow(
                         icon = MiuixIcons.Theme,
                         title = style.label,
-                        summary = if (style == UiStyle.HYPER) "分组卡片、单色图标" else "现在的样子",
+                        summary = if (style == UiStyle.HYPER) "分组卡片、单色图标" else "原有样式",
                         onClick = { vm.setStyle(style) },
                         trailing = { HyperRadio(selected = vm.uiStyle == style) },
                     )
