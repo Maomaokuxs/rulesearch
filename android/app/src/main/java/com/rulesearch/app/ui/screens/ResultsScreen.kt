@@ -404,11 +404,14 @@ private fun SearchStatusLine(vm: SearchViewModel) {
         }
     }
     val text = when {
-        vm.loading -> "正在搜索 · 已找到 ${vm.results.size} 条" + "·".repeat(dots)
+        vm.loading -> "正在搜索 · 已找到 ${vm.results.size} 条" +
+            if (vm.searchFilteredTotal > 0) " · 已过滤 ${vm.searchFilteredTotal} 条" else "" +
+            "·".repeat(dots)
         vm.searchTotalRules > 0 -> {
             val sources = vm.results.map { it.source }.distinct().size
             val elapsed = String.format(Locale.US, "%.1f", vm.searchElapsedSec)
             "共 ${vm.results.size} 条 · $sources 个来源 · 用时 $elapsed 秒" +
+                (if (vm.searchFilteredTotal > 0) " · 已过滤 ${vm.searchFilteredTotal} 条" else "") +
                 if (vm.searchSkippedDeadRules > 0) " · 已跳过 ${vm.searchSkippedDeadRules} 条失效规则" else ""
         }
         else -> return

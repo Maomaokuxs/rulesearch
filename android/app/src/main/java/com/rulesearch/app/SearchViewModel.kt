@@ -374,6 +374,9 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
     /** 本次搜索跳过的已标记失效规则数（状态行展示，免得以为规则丢了） */
     var searchSkippedDeadRules by mutableIntStateOf(0)
         private set
+    /** 本次搜索已排除的过滤条数（含内置与用户词，状态区实时显示） */
+    var searchFilteredTotal by mutableIntStateOf(0)
+        private set
     /** 本次搜索用时（秒，搜完定格；搜索中为 0） */
     var searchElapsedSec by mutableDoubleStateOf(0.0)
         private set
@@ -989,6 +992,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         linkStatus = emptyMap()
         checkProgress = null
         filteredCount = 0
+        searchFilteredTotal = 0
         searchDoneRules = 0
         searchTotalRules = enabled?.size ?: 0
         searchElapsedSec = 0.0
@@ -1036,6 +1040,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
                         val filteredDelta = o.optInt("filtered")
                         filteredSum += filteredDelta
                         filteredCount = filteredSum
+                        searchFilteredTotal += o.optInt("filtered_total")
                         // 累计过滤数逐条累加落盘：流式搜索中途返回/取消时，
                         // 已拦截的条数也不能丢。口径只统计用户添加的过滤词，
                         // 内置词拦截由 Python 侧排除在 filtered 之外
