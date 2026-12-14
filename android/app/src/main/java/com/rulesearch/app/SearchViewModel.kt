@@ -520,6 +520,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         favorites = loadFavorites()
         footprints = loadFootprints()
         totalFiltered = prefs.getLong(KEY_TOTAL_FILTERED, 0L)
+        ruleHealth = loadPersistedHealth()
         viewModelScope.launch {
             // 先把用户规则目录告诉 Python 引擎，再加载规则列表
             withContext(Dispatchers.IO) {
@@ -543,6 +544,55 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun userRulesDir(): File =
         File(getApplication<Application>().filesDir, "rules").also { it.mkdirs() }
+
+    /** 检测结果落盘文件：重启 App 后检测状态还在。 */
+    private fun ruleHealthFile(): File =
+        File(getApplication<Application>().filesDir, "rule_health.json")
+
+    /** 读落盘的检测结果；文件不存在或损坏时返回空。 */
+    private fun loadPersistedHealth(): Map<String, RuleHealth> {
+        return try {
+            val file = ruleHealthFile()
+            if (!file.exists()) return emptyMap()
+            val arr = JSONArray(file.readText())
+            val out = mutableMapOf<String, RuleHealth>()
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                val name = o.optString("name")
+                if (name.isBlank()) continue
+                out[name] = RuleHealth(
+                    ok = o.optBoolean("ok"),
+                    count = o.optInt("count"),
+                    elapsedMs = o.optInt("elapsed_ms"),
+                    error = if (o.isNull("error")) null else o.optString("error").ifEmpty { null },
+                )
+            }
+            out
+        } catch (e: Exception) {
+            emptyMap()
+        }
+    }
+
+    /** 把检测结果写盘。 */
+    private fun savePersistedHealth(map: Map<String, RuleHealth>) {
+        try {
+            val arr = JSONArray()
+            map.forEach { (name, h) ->
+                arr.put(
+                    JSONObject().apply {
+                        put("name", name)
+                        put("ok", h.ok)
+                        put("count", h.count)
+                        put("elapsed_ms", h.elapsedMs)
+                        if (h.error != null) put("error", h.error) else put("error", JSONObject.NULL)
+                    },
+                )
+            }
+            ruleHealthFile().writeText(arr.toString())
+        } catch (e: Exception) {
+            // 写盘失败不影响检测，只是不留档
+        }
+    }
 
     fun selectTab(i: Int) {
         selectedTab = i
@@ -1001,11 +1051,13 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
     fun testAllRules(keyword: String = "三体") {
         if (testingAllRules || rules.isEmpty()) return
         testingAllRules = true
-        ruleHealth = emptyMap()
         viewModelScope.launch {
             val total = rules.size
             val done = AtomicInteger(0)
-            val out = ConcurrentHashMap<String, RuleHealth>()
+            // 不先清空：旧结果留着，哪条出新结果就覆盖哪条
+            val out = ConcurrentHashMap<String, RuleHealth>(
+                ruleHealth.filterKeys { name -> rules.any { it.name == name } },
+            )
             try {
                 withContext(Dispatchers.IO.limitedParallelism(4)) {
                     rules.map { rule ->
@@ -1013,7 +1065,8 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
                             val h = try {
                                 val r = testRule(rule.name, keyword)
                                 RuleHealth(
-                                    ok = r.error == null,
+                                    // 报错、或无报错但 0 条结果，都算失效
+                                    ok = r.error == null && r.results.isNotEmpty(),
                                     count = r.results.size,
                                     elapsedMs = r.elapsedMs,
                                     error = r.error,
@@ -1031,7 +1084,9 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
                             }
                             out[rule.name] = h
                             ruleTestProgress = done.incrementAndGet() to total
-                            ruleHealth = HashMap(out) // 逐步刷新 UI
+                            val snapshot = HashMap(out)
+                            ruleHealth = snapshot // 逐步刷新 UI
+                            savePersistedHealth(snapshot)
                             if (!h.ok) {
                                 android.util.Log.e(
                                     "RuleSearch",
@@ -1072,7 +1127,13 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
             .getModule("engine_bridge")
             .callAttr("delete_user_rule", name)
             .toString().toBoolean()
-        if (ok) loadRules()
+        if (ok) {
+            loadRules()
+            // 规则删了，它的检测结果一起删
+            val updated = ruleHealth - name
+            ruleHealth = updated
+            savePersistedHealth(updated)
+        }
         ok
     }
 
