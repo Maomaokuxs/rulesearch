@@ -289,8 +289,23 @@ sealed interface UpdateState {
     data object Idle : UpdateState
     data object Checking : UpdateState
     data object UpToDate : UpdateState
-    data class Available(val latest: String, val url: String, val notes: String) : UpdateState
+    data class Available(
+        val latest: String,
+        val url: String,
+        val notes: String,
+        val apkUrl: String = "",
+        val apkSize: Long = 0L,
+        val apkName: String = "",
+    ) : UpdateState
     data object Error : UpdateState
+}
+
+/** 应用内下载更新包状态 */
+sealed interface DownloadState {
+    data object Idle : DownloadState
+    data class Downloading(val downloaded: Long, val total: Long) : DownloadState
+    data class Done(val filePath: String) : DownloadState
+    data object Error : DownloadState
 }
 
 /** 比较版本号：返回 >0 表示 latest 更新，0 表示相等，<0 表示 current 更新 */
@@ -481,7 +496,23 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
                 val htmlUrl = json.optString("html_url", "https://github.com/Maomaokuxs/rulesearch/releases")
                 val notes = json.optString("body", "")
                 if (tagName.isBlank()) return UpdateState.Error
-                return compareWithCurrent(current, tagName, htmlUrl, notes)
+                var apkUrl = ""
+                var apkSize = 0L
+                var apkName = ""
+                val assets = json.optJSONArray("assets")
+                if (assets != null) {
+                    for (i in 0 until assets.length()) {
+                        val asset = assets.optJSONObject(i) ?: continue
+                        val name = asset.optString("name", "")
+                        if (name.endsWith(".apk", ignoreCase = true)) {
+                            apkName = name
+                            apkUrl = asset.optString("browser_download_url", "")
+                            apkSize = asset.optLong("size", 0L)
+                            break
+                        }
+                    }
+                }
+                return compareWithCurrent(current, tagName, htmlUrl, notes, apkUrl, apkSize, apkName)
             }
             conn.disconnect()
             // Non-200 non-404 (e.g. 403 rate limit): fall through to web fallback
@@ -509,9 +540,17 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun compareWithCurrent(current: String, tagName: String, htmlUrl: String, notes: String): UpdateState {
+    private fun compareWithCurrent(
+        current: String,
+        tagName: String,
+        htmlUrl: String,
+        notes: String,
+        apkUrl: String = "",
+        apkSize: Long = 0L,
+        apkName: String = "",
+    ): UpdateState {
         return if (compareVersions(current, tagName) > 0) {
-            UpdateState.Available(tagName, htmlUrl, notes)
+            UpdateState.Available(tagName, htmlUrl, notes, apkUrl, apkSize, apkName)
         } else {
             UpdateState.UpToDate
         }
@@ -528,8 +567,87 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
     }
 
 
-    /** 重置更新状态（弹窗关闭后调用） */
+    /** 应用内下载状态 */
+    var downloadState by mutableStateOf<DownloadState>(DownloadState.Idle)
+        private set
+    private var downloadJob: Job? = null
+    private var downloadFile: File? = null
+
+    /** 下载更新包到 cacheDir/updates/，流式写文件并更新进度。 */
+    fun startDownload(apkUrl: String, apkName: String, apkSize: Long) {
+        if (downloadState is DownloadState.Downloading) return
+        val app = getApplication<Application>()
+        val dir = File(app.cacheDir, "updates").apply { mkdirs() }
+        val fileName = apkName.ifBlank { "RuleSearch-update.apk" }
+        val target = File(dir, fileName)
+        downloadFile = target
+        downloadState = DownloadState.Downloading(0L, apkSize)
+        downloadJob = viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val conn = URL(apkUrl).openConnection() as HttpURLConnection
+                conn.instanceFollowRedirects = true
+                conn.connectTimeout = 15000
+                conn.readTimeout = 30000
+                conn.setRequestProperty("User-Agent", "RuleSearch")
+                if (conn.responseCode !in 200..299) {
+                    conn.disconnect()
+                    throw IllegalStateException("HTTP ${conn.responseCode}")
+                }
+                val total = if (apkSize > 0) apkSize else conn.contentLengthLong
+                var downloaded = 0L
+                var lastReported = 0L
+                conn.inputStream.use { input ->
+                    target.outputStream().use { output ->
+                        val buffer = ByteArray(64 * 1024)
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read < 0) break
+                            output.write(buffer, 0, read)
+                            downloaded += read
+                            if (downloaded - lastReported >= 256 * 1024) {
+                                lastReported = downloaded
+                                val snapshot = downloaded
+                                withContext(Dispatchers.Main) {
+                                    if (downloadState is DownloadState.Downloading) {
+                                        downloadState = DownloadState.Downloading(snapshot, total)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                conn.disconnect()
+                withContext(Dispatchers.Main) {
+                    if (downloadState is DownloadState.Downloading) {
+                        downloadState = DownloadState.Done(target.absolutePath)
+                    } else {
+                        target.delete()
+                    }
+                }
+            } catch (e: Exception) {
+                target.delete()
+                withContext(Dispatchers.Main) {
+                    // 取消时状态已由 cancelDownload 复位，不要覆盖成失败
+                    if (downloadState is DownloadState.Downloading) {
+                        downloadState = DownloadState.Error
+                    }
+                }
+            }
+        }
+    }
+
+    /** 取消下载并删除半成品。 */
+    fun cancelDownload() {
+        downloadJob?.cancel()
+        downloadJob = null
+        downloadFile?.delete()
+        downloadFile = null
+        downloadState = DownloadState.Idle
+    }
+
+    /** 重置更新状态（弹窗关闭后调用）；下载中关闭则取消，已下载完成保留文件。 */
     fun resetUpdateState() {
+        if (downloadState is DownloadState.Downloading) cancelDownload()
         updateState = UpdateState.Idle
     }
     /** 多选模式 */

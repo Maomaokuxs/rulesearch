@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -63,6 +64,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.core.content.FileProvider
 import androidx.core.net.toUri
 import androidx.core.graphics.drawable.toBitmap
 import com.rulesearch.app.AccentColor
@@ -990,39 +992,118 @@ private fun AboutPage(vm: SearchViewModel, onLicense: () -> Unit) {
                                 }
                             }
                             Spacer(modifier = Modifier.height(18.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                Box(
-                                    modifier = Modifier.weight(1f)
-                                        .clip(RoundedCornerShape(16.dp))
-                                        .background(MiuixTheme.colorScheme.outline)
-                                        .clickable { vm.resetUpdateState() }
-                                        .padding(vertical = 15.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(text = "稍后", fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                            when (val download = vm.downloadState) {
+                                is com.rulesearch.app.DownloadState.Downloading -> {
+                                    val percent = if (download.total > 0) {
+                                        (download.downloaded * 100 / download.total).toInt()
+                                    } else {
+                                        0
+                                    }
+                                    Text(
+                                        text = "正在下载 $percent% · " +
+                                            "${formatMb(download.downloaded)} / ${formatMb(download.total)} MB",
+                                        fontSize = 13.sp,
+                                        color = MiuixTheme.colorScheme.secondary,
+                                    )
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    Box(
+                                        modifier = Modifier.fillMaxWidth()
+                                            .height(6.dp)
+                                            .clip(CircleShape)
+                                            .background(MiuixTheme.colorScheme.outline),
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth(
+                                                    if (download.total > 0) {
+                                                        download.downloaded.toFloat() / download.total
+                                                    } else {
+                                                        0f
+                                                    },
+                                                )
+                                                .height(6.dp)
+                                                .clip(CircleShape)
+                                                .background(MiuixTheme.colorScheme.primary),
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier.align(Alignment.CenterHorizontally)
+                                            .clickable { vm.cancelDownload() }
+                                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                                    ) {
+                                        Text(
+                                            text = "取消",
+                                            fontSize = 14.sp,
+                                            color = MiuixTheme.colorScheme.secondary,
+                                        )
+                                    }
                                 }
-                                Box(
-                                    modifier = Modifier.weight(1f)
-                                        .clip(RoundedCornerShape(16.dp))
-                                        .background(MiuixTheme.colorScheme.primary)
-                                        .clickable {
-                                            vm.resetUpdateState()
-                                            context.startActivity(
-                                                Intent(Intent.ACTION_VIEW, updateState.url.toUri()),
+                                else -> {
+                                    if (download is com.rulesearch.app.DownloadState.Error) {
+                                        Text(
+                                            text = "下载失败，请检查网络",
+                                            fontSize = 13.sp,
+                                            color = MiuixTheme.colorScheme.secondary,
+                                            modifier = Modifier.padding(bottom = 12.dp),
+                                        )
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    ) {
+                                        Box(
+                                            modifier = Modifier.weight(1f)
+                                                .clip(RoundedCornerShape(16.dp))
+                                                .background(MiuixTheme.colorScheme.outline)
+                                                .clickable { vm.resetUpdateState() }
+                                                .padding(vertical = 15.dp),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Text(text = "稍后", fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                        Box(
+                                            modifier = Modifier.weight(1f)
+                                                .clip(RoundedCornerShape(16.dp))
+                                                .background(MiuixTheme.colorScheme.primary)
+                                                .clickable {
+                                                    when {
+                                                        download is com.rulesearch.app.DownloadState.Done ->
+                                                            installApk(context, download.filePath)
+                                                        updateState.apkUrl.isNotBlank() ->
+                                                            vm.startDownload(
+                                                                updateState.apkUrl,
+                                                                updateState.apkName,
+                                                                updateState.apkSize,
+                                                            )
+                                                        else -> {
+                                                            vm.resetUpdateState()
+                                                            context.startActivity(
+                                                                Intent(
+                                                                    Intent.ACTION_VIEW,
+                                                                    updateState.url.toUri(),
+                                                                ),
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                                .padding(vertical = 15.dp),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Text(
+                                                text = when {
+                                                    download is com.rulesearch.app.DownloadState.Done ->
+                                                        "立即安装"
+                                                    download is com.rulesearch.app.DownloadState.Error ->
+                                                        "重试"
+                                                    updateState.apkUrl.isNotBlank() -> "立即下载"
+                                                    else -> "去下载"
+                                                },
+                                                color = MiuixTheme.colorScheme.onPrimary,
+                                                fontSize = 15.sp,
+                                                fontWeight = FontWeight.Bold,
                                             )
                                         }
-                                        .padding(vertical = 15.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(
-                                        text = "立即下载",
-                                        color = MiuixTheme.colorScheme.onPrimary,
-                                        fontSize = 15.sp,
-                                        fontWeight = FontWeight.Bold,
-                                    )
+                                    }
                                 }
                             }
                         }
@@ -1562,4 +1643,34 @@ private fun parseReleaseNotes(notes: String): List<String> {
                 .trim()
         }
         .filter { it.isNotEmpty() }
+}
+
+/** 字节转 MB 文本（一位小数）。 */
+private fun formatMb(bytes: Long): String =
+    String.format(Locale.US, "%.1f", bytes / 1048576.0)
+
+/** 安装已下载的更新包；未授权安装未知应用时先跳系统设置授权。 */
+private fun installApk(context: Context, filePath: String) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+        !context.packageManager.canRequestPackageInstalls()
+    ) {
+        Toast.makeText(context, "请允许安装未知应用后，回来再点安装", Toast.LENGTH_LONG).show()
+        context.startActivity(
+            Intent(
+                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:${context.packageName}"),
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+        return
+    }
+    val uri = FileProvider.getUriForFile(
+        context,
+        "${context.packageName}.fileprovider",
+        File(filePath),
+    )
+    context.startActivity(
+        Intent(Intent.ACTION_VIEW)
+            .setDataAndType(uri, "application/vnd.android.package-archive")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK),
+    )
 }
