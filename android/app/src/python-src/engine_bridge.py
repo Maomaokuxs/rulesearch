@@ -87,21 +87,58 @@ def _read_blocklist(path):
     return words
 
 
-def _load_blocklists():
-    """返回 (内置词, 用户词)。
+# 弱拦截引流特征：歧义词与这些同现才拦，单独出现不拦（防误伤影视文艺作品）
+_TRAP_WORDS = [
+    "加微信", "加qq", "加vx", "微信号", "qq号", "私聊", "免费看", "免费下载",
+    "下载地址", "点击下载", "扫码", "网址", "http", "www.", ".com", "注册送",
+    "领取", "红包", "兼职", "日赚", "赚钱",
+]
 
-    拦截时两份合并生效；计数口径只认用户词——内置词命中照常拦截、
-    不计入累计过滤数。用户词表里历史残留的内置词也剔除，
-    免得内置词借用户文件被计数。
+
+def _read_builtin_tiers():
+    """内置词表分级：# strong 段强拦截，# weak 段弱拦截，其余默认强拦截。"""
+    strong, weak = [], []
+    section = "strong"
+    try:
+        with open(_builtin_blocklist_path(), encoding="utf-8") as f:
+            for ln in f:
+                w = ln.strip()
+                if not w:
+                    continue
+                if w.startswith("#"):
+                    tag = w.lstrip("#").strip().lower()
+                    if tag in ("strong", "weak"):
+                        section = tag
+                    continue
+                (strong if section == "strong" else weak).append(w)
+    except OSError:
+        pass
+    return strong, weak
+
+
+def _load_blocklists():
+    """返回 (内置强拦截词, 用户词)；弱拦截词走 _read_builtin_tiers。
+
+    计数口径只认用户词——内置命中照常拦截、不计入累计过滤数。
+    用户词表里历史残留的内置词也剔除，免得内置词借用户文件被计数。
     """
-    builtin = _read_blocklist(_builtin_blocklist_path())
-    builtin_lower = {w.lower() for w in builtin}
+    strong, weak = _read_builtin_tiers()
+    builtin_lower = {w.lower() for w in strong + weak}
     user = [
         w
         for w in _read_blocklist(_user_blocklist_path())
         if w.lower() not in builtin_lower
     ]
-    return builtin, user
+    return strong, user
+
+
+def _is_blocked(title_lower, strong_words, weak_words):
+    """强拦截命中直接拦；弱拦截须与引流特征同现才拦。"""
+    if any(w in title_lower for w in strong_words):
+        return True
+    if weak_words and any(w in title_lower for w in weak_words):
+        return any(t in title_lower for t in _TRAP_WORDS)
+    return False
 
 
 def get_builtin_blocklist():
@@ -213,15 +250,19 @@ def search_one(name, keyword):
             ensure_ascii=False,
         )
     builtin, user = _load_blocklists()
-    blocked = [w.strip().lower() for w in builtin + user if w.strip()]
+    _, weak = _read_builtin_tiers()
+    strong = [w.strip().lower() for w in builtin + user if w.strip()]
+    weak_words = [w.strip().lower() for w in weak if w.strip()]
     count_words = [w.strip().lower() for w in user if w.strip()]
     results, error = run_rule(rule, keyword)
     seen = set()
     uniq = []
     filtered = 0
+    filtered_total = 0
     for r in results:
         title = r.title.lower()
-        if blocked and any(w in title for w in blocked):
+        if _is_blocked(title, strong, weak_words):
+            filtered_total += 1
             # 同时命中两类只按用户词计一次；纯内置词命中不计数
             if any(w in title for w in count_words):
                 filtered += 1
@@ -230,7 +271,12 @@ def search_one(name, keyword):
             seen.add(r.url)
             uniq.append(r.to_dict())
     return json.dumps(
-        {"results": uniq, "error": error, "filtered": filtered},
+        {
+            "results": uniq,
+            "error": error,
+            "filtered": filtered,
+            "filtered_total": filtered_total,
+        },
         ensure_ascii=False,
     )
 
