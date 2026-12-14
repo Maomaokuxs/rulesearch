@@ -1,19 +1,19 @@
 name: "AnimeTosho"
 type: magnet
 enabled: true
-version: 1
+version: 2
 update_url: "https://raw.githubusercontent.com/Maomaokuxs/rulesearch/master/rules/magnet-animetosho.yaml"
 
 request:
-  url: "https://feed.animetosho.org/rss2?q={keyword}"
+  url: "https://animetosho.org/search/{keyword}"
   method: GET
   timeout: 20
 
-# AnimeTosho 动漫 RSS，description 里取 magnet（见 hooks/animetosho.py）
-hook: "animetosho:parse"
-
+# feed.animetosho.org 2026-12-11 起连不上（TLS 握手被掐，80/443 都不通），改抓主站搜索页；
+# 主站每条结果自带 magnet 链接，用声明式解析，不用钩子
 parse:
-  list: "body"
+  list: "div.home_list_entry"
   fields:
-    title: {attr: text}
-    url: {attr: text}
+    title: {select: "div.link a", attr: text}
+    url: {select: "div.links a[href^='magnet:']", attr: href}
+    size: {select: "div.size", attr: text}

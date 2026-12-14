@@ -64,12 +64,11 @@ chaquopy {
     }
 }
 
-// 把仓库根目录的 engine/、rules/、hooks/ 同步进 Chaquopy 的 python 源码目录。
+// 把仓库根目录的 engine/ 同步进 Chaquopy 的 python 源码目录。
+// 规则不再打包：APK 默认零规则，用户从规则商店自己挑着装（写进 filesDir/rules）。
 // 每次构建前自动执行，生成的 src/main/python 不进版本库。
 val syncPython by tasks.registering(Sync::class) {
     from(rootDir.resolve("../engine")) { into("engine") }
-    from(rootDir.resolve("../rules")) { into("rules") }
-    from(rootDir.resolve("../hooks")) { into("hooks") }
     from("src/python-src")
     into("src/main/python")
 }

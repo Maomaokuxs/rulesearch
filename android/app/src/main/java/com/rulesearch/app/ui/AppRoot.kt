@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -93,6 +94,11 @@ fun AppRoot(
     BackHandler(enabled = pagerState.currentPage != 0) {
         vm.clearResults()
         goTab(0)
+    }
+
+    // 首页零规则提示请求打开规则商店：切到“我的”页，MineTab 再打开商店子页
+    LaunchedEffect(vm.openStoreRequest) {
+        if (vm.openStoreRequest > 0) goTab(2)
     }
 
     // Scaffold 默认 containerColor 是 surface（浅色白），而页面背景是 pageBackground()（浅色 #F2F3F5），

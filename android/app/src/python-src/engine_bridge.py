@@ -31,10 +31,23 @@ _user_rules_dir = None
 _rules_cache = None
 
 
+def _user_hooks_dir():
+    """用户规则配套的 hook 目录：filesDir/hooks，与 filesDir/rules 并列。"""
+    if _user_rules_dir:
+        return os.path.join(os.path.dirname(_user_rules_dir), "hooks")
+    return None
+
+
 def init(user_rules_dir):
     """Kotlin 层启动时调用一次，传入 app filesDir 下的 rules 目录。"""
     global _user_rules_dir
     _user_rules_dir = user_rules_dir
+    # 用户 hook 目录也加进 sys.path：商店装下来的带 hook 规则才能找到自己的 hook
+    hooks_dir = _user_hooks_dir()
+    if hooks_dir:
+        os.makedirs(hooks_dir, exist_ok=True)
+        if hooks_dir not in sys.path:
+            sys.path.insert(0, hooks_dir)
     reload_rules()
 
 
@@ -425,14 +438,16 @@ def _download_hook_if_missing(yaml_text):
     module = hook.split(":", 1)[0].strip()
     if not _MODULE_RE.match(module):
         return
-    hooks_dir = os.path.join(_HERE, "hooks")
-    hook_path = os.path.join(hooks_dir, module + ".py")
-    if os.path.exists(hook_path):
-        return
+    # 内置 hook 目录（APK 自带）与用户 hook 目录（商店下载）都认；
+    # 新下载的 hook 写用户目录，升级重装也不会丢
+    for d in (os.path.join(_HERE, "hooks"), _user_hooks_dir()):
+        if d and os.path.exists(os.path.join(d, module + ".py")):
+            return
     text = _http_get_text(_HOOKS_URL_BASE + module + ".py")
     compile(text, module + ".py", "exec")
+    hooks_dir = _user_hooks_dir() or os.path.join(_HERE, "hooks")
     os.makedirs(hooks_dir, exist_ok=True)
-    with open(hook_path, "w", encoding="utf-8") as f:
+    with open(os.path.join(hooks_dir, module + ".py"), "w", encoding="utf-8") as f:
         f.write(text)
 
 
@@ -508,21 +523,26 @@ def delete_user_rule(name):
 def apply_rule_update(name, new_yaml, filename=""):
     """写入新版规则 YAML 并重载，返回是否成功。
 
-    本地已有同名规则时覆盖原文件；新规则写入内置规则目录
-    （_RULES_DIR/<filename>），文件名只取 basename 且限 .yaml/.yml。
+    一律写用户规则目录（_user_rules_dir）：新规则、或覆盖内置规则时
+    都落到这里，source 变 user、才可删；文件名只取 basename 且限 .yaml/.yml。
+    用户规则原地覆盖自己的文件。
     """
     rule = next((r for r in _rules() if r.name == name), None)
     try:
         validated = validate(yaml.safe_load(new_yaml), "<update>")
         if validated.name != name:
             return False
-        if rule is not None:
+        if rule is not None and _is_user_rule(rule):
             path = rule.path
         else:
             safe = os.path.basename(filename or "")
             if not safe.endswith((".yaml", ".yml")):
+                # 没给可用文件名时，沿用本地同名规则的文件名
+                safe = os.path.basename(rule.path) if rule is not None else ""
+            if not safe.endswith((".yaml", ".yml")) or not _user_rules_dir:
                 return False
-            path = os.path.join(_RULES_DIR, safe)
+            os.makedirs(_user_rules_dir, exist_ok=True)
+            path = os.path.join(_user_rules_dir, safe)
         with open(path, "w", encoding="utf-8") as f:
             f.write(new_yaml)
     except Exception:  # noqa: BLE001

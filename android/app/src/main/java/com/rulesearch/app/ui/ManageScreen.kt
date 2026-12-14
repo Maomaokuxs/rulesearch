@@ -5,10 +5,13 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,7 +41,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -70,6 +76,29 @@ fun ManageTab(vm: SearchViewModel, onOpenStore: () -> Unit = {}) {
     var updates by remember { mutableStateOf<List<RuleUpdate>?>(null) }
     var checkingUpdates by remember { mutableStateOf(false) }
     var healthError by remember { mutableStateOf<Pair<String, RuleHealth>?>(null) }
+    // 更新弹窗单条安装的状态：正在装 / 已装完（装完变“已安装”，弹窗不关）
+    var applyingUpdates by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var installedUpdates by remember { mutableStateOf<Set<String>>(emptySet()) }
+    // 长按多选删除
+    var multiSelect by remember { mutableStateOf(false) }
+    var selectedRules by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
+    var batchDeleting by remember { mutableStateOf(false) }
+
+    // 多选模式下系统返回先退出多选，不直接回上一级
+    BackHandler(enabled = multiSelect) {
+        multiSelect = false
+        selectedRules = emptySet()
+    }
+
+    fun exitMultiSelect() {
+        multiSelect = false
+        selectedRules = emptySet()
+    }
+
+    // 多选时只有用户规则能选，内置规则不可选
+    val deletableNames = vm.rules.filter { it.source == "user" }.map { it.name }.toSet()
+    val allDeletableSelected = deletableNames.isNotEmpty() && deletableNames.all { it in selectedRules }
 
     fun toast(msg: String) =
         Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
@@ -96,22 +125,79 @@ fun ManageTab(vm: SearchViewModel, onOpenStore: () -> Unit = {}) {
         }
     }
 
+    Box(modifier = Modifier.fillMaxSize()) {
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
     ) {
-        Text(
-            text = "规则管理",
-            fontWeight = FontWeight.ExtraBold,
-            fontSize = 32.sp,
-            modifier = Modifier.padding(start = 24.dp, top = 12.dp, bottom = 16.dp),
-        )
+        // 标题行：规则管理 / 已选 N 条 + ✕
+        Row(
+            modifier = Modifier.fillMaxWidth()
+                .padding(start = 24.dp, end = 16.dp, top = 12.dp, bottom = 16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = if (multiSelect) "已选 ${selectedRules.size} 条" else "规则管理",
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 32.sp,
+            )
+            if (multiSelect) {
+                Box(
+                    modifier = Modifier.size(40.dp)
+                        .clip(CircleShape)
+                        .background(MiuixTheme.colorScheme.secondaryContainer)
+                        .clickable { exitMultiSelect() },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "✕",
+                        fontSize = 20.sp,
+                        color = MiuixTheme.colorScheme.onSecondaryContainer,
+                    )
+                }
+            }
+        }
 
-        if (vm.rules.isEmpty()) {
+        if (!vm.rulesLoaded) {
             Text(
                 "搜索源加载中…",
                 color = MiuixTheme.colorScheme.secondary,
                 modifier = Modifier.padding(horizontal = 24.dp),
             )
+        } else if (vm.rules.isEmpty()) {
+            // 零规则空态：包里不再带规则，给进规则商店的入口
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 32.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    text = "暂无规则",
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MiuixTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = "去规则商店挑几条装上就能搜了",
+                    fontSize = 14.sp,
+                    color = MiuixTheme.colorScheme.secondary,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+                Box(
+                    modifier = Modifier.padding(top = 16.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MiuixTheme.colorScheme.primary)
+                        .clickable { onOpenStore() }
+                        .padding(horizontal = 20.dp, vertical = 10.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "去规则商店",
+                        color = Color.White,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
         } else {
             // 第一张卡片：添加规则 / 检测全部 / 检查更新
             Column(
@@ -144,6 +230,9 @@ fun ManageTab(vm: SearchViewModel, onOpenStore: () -> Unit = {}) {
                     trailingText = if (checkingUpdates) "检查中…" else null,
                     onClick = {
                         if (!checkingUpdates) {
+                            // 新一轮检查：上一轮的单条安装状态清掉
+                            installedUpdates = emptySet()
+                            applyingUpdates = emptySet()
                             scope.launch {
                                 checkingUpdates = true
                                 val result = vm.checkRuleUpdates()
@@ -181,12 +270,86 @@ fun ManageTab(vm: SearchViewModel, onOpenStore: () -> Unit = {}) {
                     RuleListRow(
                         rule = rule,
                         enabled = vm.isRuleEnabled(rule.name),
-                        onClick = { selectedRule = rule },
+                        health = vm.ruleHealth[rule.name],
+                        multiSelect = multiSelect,
+                        checked = rule.name in selectedRules,
+                        checkEnabled = rule.source == "user",
+                        onClick = {
+                            if (multiSelect) {
+                                if (rule.source == "user") {
+                                    selectedRules = if (rule.name in selectedRules) selectedRules - rule.name
+                                    else selectedRules + rule.name
+                                }
+                            } else {
+                                selectedRule = rule
+                            }
+                        },
                         onToggle = { vm.setRuleEnabled(rule.name, it) },
+                        onCheckedChange = { checked ->
+                            selectedRules = if (checked) selectedRules + rule.name
+                            else selectedRules - rule.name
+                        },
+                        onLongClick = {
+                            if (!multiSelect) {
+                                if (rule.source == "user") {
+                                    multiSelect = true
+                                    selectedRules = setOf(rule.name)
+                                } else {
+                                    toast("内置规则不能删除")
+                                }
+                            }
+                        },
                     )
                 }
             }
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(if (multiSelect) 96.dp else 24.dp))
+        }
+    }
+
+        // 底部悬浮操作栏（多选模式）
+        if (multiSelect) {
+            Row(
+                modifier = Modifier.align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(cardBackground())
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = if (allDeletableSelected) "取消全选" else "全选",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MiuixTheme.colorScheme.primary,
+                    modifier = Modifier.clip(RoundedCornerShape(8.dp))
+                        .clickable {
+                            selectedRules = if (allDeletableSelected) selectedRules - deletableNames
+                            else selectedRules + deletableNames
+                        }
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                )
+                Box(
+                    modifier = Modifier.clip(RoundedCornerShape(12.dp))
+                        .background(
+                            if (selectedRules.isEmpty() || batchDeleting) MiuixTheme.colorScheme.outline
+                            else MiuixTheme.colorScheme.primary,
+                        )
+                        .clickable(enabled = selectedRules.isNotEmpty() && !batchDeleting) {
+                            showDeleteConfirm = true
+                        }
+                        .padding(horizontal = 20.dp, vertical = 10.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = if (batchDeleting) "删除中…" else "删除所选（${selectedRules.size}）",
+                        color = Color.White,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
         }
     }
 
@@ -268,6 +431,19 @@ fun ManageTab(vm: SearchViewModel, onOpenStore: () -> Unit = {}) {
         UpdateDialog(
             updates = list,
             onDismiss = { updates = null },
+            onApplyOne = { u ->
+                if (u.name !in applyingUpdates && u.name !in installedUpdates) {
+                    scope.launch {
+                        applyingUpdates = applyingUpdates + u.name
+                        val ok = vm.applyRuleUpdate(u.name, u.newYaml, u.file)
+                        applyingUpdates = applyingUpdates - u.name
+                        if (ok) installedUpdates = installedUpdates + u.name
+                        else toast("安装失败，请稍后再试")
+                    }
+                }
+            },
+            applyingNames = applyingUpdates,
+            installedNames = installedUpdates,
             onApplyAll = {
                 scope.launch {
                     var added = 0
@@ -289,6 +465,61 @@ fun ManageTab(vm: SearchViewModel, onOpenStore: () -> Unit = {}) {
                 }
             },
         )
+    }
+
+    // 批量删除确认弹窗
+    if (showDeleteConfirm) {
+        Dialog(onDismissRequest = { showDeleteConfirm = false }) {
+            Card(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 28.dp),
+                insideMargin = PaddingValues(20.dp),
+            ) {
+                Text(
+                    text = "删除 ${selectedRules.size} 条规则？",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp,
+                )
+                Text(
+                    text = "删除后无法恢复",
+                    fontSize = 13.sp,
+                    color = MiuixTheme.colorScheme.secondary,
+                    modifier = Modifier.padding(top = 12.dp),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Button(
+                        onClick = { showDeleteConfirm = false },
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text("取消")
+                    }
+                    Button(
+                        onClick = {
+                            showDeleteConfirm = false
+                            scope.launch {
+                                batchDeleting = true
+                                var done = 0
+                                var failed = 0
+                                selectedRules.toList().forEach { name ->
+                                    if (vm.deleteUserRule(name)) done++ else failed++
+                                }
+                                batchDeleting = false
+                                exitMultiSelect()
+                                toast(
+                                    if (failed == 0) "已删除 $done 条规则"
+                                    else "已删除 $done 条，$failed 条失败",
+                                )
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text("删除")
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -339,35 +570,107 @@ private fun ManageMenuRow(
     }
 }
 
-/** 规则列表行：规则名 + 启用状态。 */
+/** 规则列表行（B 样式）：两行，第一行规则名，第二行 v版本 · 类型 · 检测状态。 */
 @Composable
 private fun RuleListRow(
     rule: RuleUi,
     enabled: Boolean,
+    health: RuleHealth?,
+    multiSelect: Boolean,
+    checked: Boolean,
+    checkEnabled: Boolean,
     onClick: () -> Unit,
     onToggle: (Boolean) -> Unit,
+    onCheckedChange: (Boolean) -> Unit,
+    onLongClick: () -> Unit,
 ) {
+    // 已失效整行置灰；测有效后恢复正常颜色
+    val invalid = health != null && !health.ok
+    val nameColor = if (invalid) MiuixTheme.colorScheme.secondary else MiuixTheme.colorScheme.onSurface
+    val subText = buildAnnotatedString {
+        val parts = mutableListOf<String>()
+        if (rule.version.isNotBlank()) parts += "v${rule.version}"
+        parts += if (rule.type == "magnet") "磁力" else "网盘"
+        append(parts.joinToString(" · "))
+        if (health != null) {
+            if (health.ok) {
+                withStyle(SpanStyle(color = Color(0xFF34C759))) {
+                    append(" · 有效")
+                }
+            } else {
+                append(" · 已失效")
+            }
+        }
+    }
     Row(
         modifier = Modifier.fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = rule.name,
-            fontWeight = FontWeight.Bold,
-            fontSize = 16.sp,
-            color = MiuixTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false),
-        )
-        Switch(
-            checked = enabled,
-            onCheckedChange = onToggle,
-            modifier = Modifier.padding(start = 12.dp),
-        )
+        Column(modifier = Modifier.weight(1f, fill = false)) {
+            Text(
+                text = rule.name,
+                fontWeight = FontWeight.Bold,
+                fontSize = 16.sp,
+                color = nameColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = subText,
+                fontSize = 13.sp,
+                color = MiuixTheme.colorScheme.secondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+        }
+        if (multiSelect) {
+            // 复选框放在原开关的位置；内置规则灰色、不可选
+            Box(
+                modifier = Modifier.padding(start = 12.dp)
+                    .size(24.dp)
+                    .clip(CircleShape)
+                    .background(
+                        when {
+                            !checkEnabled -> MiuixTheme.colorScheme.outline
+                            checked -> MiuixTheme.colorScheme.primary
+                            else -> Color.Transparent
+                        },
+                    )
+                    .border(
+                        1.5.dp,
+                        when {
+                            !checkEnabled -> MiuixTheme.colorScheme.outline
+                            checked -> MiuixTheme.colorScheme.primary
+                            else -> MiuixTheme.colorScheme.secondary
+                        },
+                        CircleShape,
+                    )
+                    .then(
+                        if (checkEnabled) Modifier.clickable { onCheckedChange(!checked) }
+                        else Modifier,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (checked) {
+                    Text(
+                        text = "✓",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                    )
+                }
+            }
+        } else {
+            Switch(
+                checked = enabled,
+                onCheckedChange = onToggle,
+                modifier = Modifier.padding(start = 12.dp),
+            )
+        }
     }
 }
 
@@ -593,6 +896,9 @@ private fun UpdateDialog(
     updates: List<RuleUpdate>,
     onDismiss: () -> Unit,
     onApplyAll: () -> Unit,
+    onApplyOne: (RuleUpdate) -> Unit = {},
+    applyingNames: Set<String> = emptySet(),
+    installedNames: Set<String> = emptySet(),
 ) {
     Dialog(onDismissRequest = onDismiss) {
         Column(
@@ -614,27 +920,64 @@ private fun UpdateDialog(
                         .verticalScroll(rememberScrollState()),
                 ) {
                     available.forEach { u ->
-                        Column(modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(text = u.name, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                                if (u.isNew) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f, fill = false)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(
-                                        text = "新增",
-                                        fontSize = 11.sp,
-                                        color = MiuixTheme.colorScheme.primary,
-                                        modifier = Modifier.padding(start = 6.dp),
+                                        text = u.name,
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
+                                    if (u.isNew) {
+                                        Text(
+                                            text = "新增",
+                                            fontSize = 11.sp,
+                                            color = MiuixTheme.colorScheme.primary,
+                                            modifier = Modifier.padding(start = 6.dp),
+                                        )
+                                    }
                                 }
+                                Text(
+                                    text = if (u.isNew) {
+                                        "新规则 · v${u.newVersion}"
+                                    } else {
+                                        "${u.currentVersion.ifBlank { "?" }} → ${u.newVersion}"
+                                    },
+                                    fontSize = 13.sp,
+                                    color = MiuixTheme.colorScheme.secondary,
+                                )
                             }
-                            Text(
-                                text = if (u.isNew) {
-                                    "新规则 · v${u.newVersion}"
-                                } else {
-                                    "${u.currentVersion.ifBlank { "?" }} → ${u.newVersion}"
-                                },
-                                fontSize = 13.sp,
-                                color = MiuixTheme.colorScheme.secondary,
-                            )
+                            val installed = u.name in installedNames
+                            val applying = u.name in applyingNames
+                            Box(
+                                modifier = Modifier.padding(start = 12.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(
+                                        if (installed) MiuixTheme.colorScheme.outline
+                                        else MiuixTheme.colorScheme.primary,
+                                    )
+                                    .clickable(enabled = !installed && !applying) { onApplyOne(u) }
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = when {
+                                        installed -> "已安装"
+                                        applying -> "安装中…"
+                                        u.isNew -> "安装"
+                                        else -> "更新"
+                                    },
+                                    color = Color.White,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
                         }
                     }
                 }
