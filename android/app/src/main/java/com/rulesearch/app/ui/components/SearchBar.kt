@@ -32,6 +32,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -152,6 +153,8 @@ internal fun SearchBoxStatic(
         else -> if (hyper) 22.dp else 20.dp
     }
     val fontSize = if (boxH >= 56.dp) 15.sp else 14.sp
+    // Miuix：体育场圆角（半径为高度一半）；经典 16dp 圆角
+    val boxShape = if (hyper) RoundedCornerShape(percent = 50) else RoundedCornerShape(16.dp)
     val searchBoxState = with(sharedTransitionScope) {
         rememberSharedContentState(key = "searchBox")
     }
@@ -172,27 +175,40 @@ internal fun SearchBoxStatic(
         )
             // 首页沉底时带阴影，与背景分开轮廓（结果页顶部框不带）
             .then(
-                if (shadow) Modifier.shadow(elevation = 10.dp, shape = RoundedCornerShape(16.dp))
+                if (shadow) Modifier.shadow(elevation = 10.dp, shape = boxShape)
                 else Modifier
             )
-            .clip(RoundedCornerShape(16.dp))
+            .clip(boxShape)
             .background(MiuixTheme.colorScheme.secondaryContainer)
             .border(
-                // 澎湃：2dp 文字色描边加厚；经典 1dp 25% alpha
+                // Miuix：2dp 文字色描边加厚（深色反白）；经典 1dp 25% alpha
                 width = if (hyper) 2.dp else 1.dp,
                 color = if (hyper) MiuixTheme.colorScheme.onSurface
                 else MiuixTheme.colorScheme.onSurface.copy(alpha = 0.25f),
-                shape = RoundedCornerShape(16.dp),
+                shape = boxShape,
             )
             .clickable { onClick() },
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().height(boxH)
-                .padding(start = 16.dp, end = if (showFunnel) 6.dp else 5.dp),
+                .padding(
+                    start = if (hyper) 20.dp else 16.dp,
+                    end = if (hyper) 6.dp else if (showFunnel) 6.dp else 5.dp,
+                ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            if (hyper) {
+                Icon(
+                    imageVector = Icons.Filled.Search,
+                    contentDescription = null,
+                    tint = if (displayText.isBlank()) MiuixTheme.colorScheme.onSecondaryContainer
+                    else MiuixTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(if (boxH >= 56.dp) 24.dp else 20.dp),
+                )
+                Spacer(Modifier.size(8.dp))
+            }
             Text(
-                text = displayText.ifBlank { "搜索资源" },
+                text = displayText.ifBlank { if (hyper) "搜网盘 / 磁力" else "搜索资源" },
                 fontSize = fontSize,
                 color = if (displayText.isBlank()) MiuixTheme.colorScheme.onSecondaryContainer
                 else MiuixTheme.colorScheme.onSurface,
@@ -200,7 +216,23 @@ internal fun SearchBoxStatic(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
-            if (showSearchButton) {
+            if (showSearchButton && hyper) {
+                // Miuix：框内右侧黑色胶囊按钮，上下各留 6dp（深色反白走 primary/onPrimary）
+                Box(
+                    modifier = Modifier.height(boxH - 12.dp)
+                        .clip(RoundedCornerShape(percent = 50))
+                        .background(MiuixTheme.colorScheme.primary)
+                        .padding(horizontal = 28.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "搜索",
+                        fontSize = fontSize,
+                        fontWeight = FontWeight.Bold,
+                        color = MiuixTheme.colorScheme.onPrimary,
+                    )
+                }
+            } else if (showSearchButton) {
                 Box(
                     modifier = Modifier.size(btnSize)
                         .clip(CircleShape)
