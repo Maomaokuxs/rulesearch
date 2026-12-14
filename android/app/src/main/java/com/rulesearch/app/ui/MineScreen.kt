@@ -40,7 +40,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -59,10 +58,8 @@ import com.rulesearch.app.BuildConfig
 import com.rulesearch.app.R
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Blocklist
 import top.yukonga.miuix.kmp.icon.extended.ChevronForward
@@ -369,7 +366,7 @@ private fun HyperRadio(selected: Boolean) {
     }
 }
 
-/** "我的"澎湃菜单：大标题顶栏 + SmallTitle 分组 + 图标说明行。 */
+/** "我的"Miuix 菜单：自绘标题（与二级页对齐）+ SmallTitle 分组 + 图标说明行。 */
 @Composable
 private fun MineMenuHyper(
     vm: SearchViewModel,
@@ -386,17 +383,16 @@ private fun MineMenuHyper(
     } else {
         ""
     }
-    val scrollBehavior = MiuixScrollBehavior()
     Column(modifier = Modifier.fillMaxSize().background(pageBackground())) {
-        TopAppBar(
-            title = "我的",
-            largeTitle = "我的",
-            color = pageBackground(),
-            scrollBehavior = scrollBehavior,
-        )
+        Text(
+                text = "我的",
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 28.sp,
+                color = MiuixTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(start = 24.dp, end = 20.dp, top = 64.dp, bottom = 16.dp),
+            )
         Column(
             modifier = Modifier.weight(1f).fillMaxWidth()
-                .nestedScroll(scrollBehavior.nestedScrollConnection)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp),
         ) {
@@ -598,7 +594,7 @@ private fun AppearanceHyper(vm: SearchViewModel) {
                     HyperMenuRow(
                         icon = MiuixIcons.Theme,
                         title = style.label,
-                        summary = if (style == UiStyle.HYPER) "大标题、分组卡片、单色图标" else "现在的样子",
+                        summary = if (style == UiStyle.HYPER) "分组卡片、单色图标" else "现在的样子",
                         onClick = { vm.setStyle(style) },
                         trailing = { HyperRadio(selected = vm.uiStyle == style) },
                     )
