@@ -203,7 +203,7 @@ private fun MineMenu(
         ""
     }
     Column(
-        modifier = Modifier.fillMaxSize().background(pageBackground()),
+        modifier = Modifier.fillMaxSize(),
     ) {
         Text(
             text = "我的",
@@ -486,7 +486,7 @@ private fun MineMenuHyper(
     } else {
         ""
     }
-    Column(modifier = Modifier.fillMaxSize().background(pageBackground())) {
+    Column(modifier = Modifier.fillMaxSize()) {
         Text(
                 text = "我的",
                 fontWeight = FontWeight.ExtraBold,
@@ -2007,7 +2007,7 @@ private fun licenseEntries(): List<LicenseEntry> = listOf(
 private fun LicensePage(onEntryClick: (LicenseEntry) -> Unit) {
     val groups = licenseEntries().groupBy { it.license }
     val order = listOf("Apache-2.0", "MIT", "Chaquopy License")
-    Column(modifier = Modifier.fillMaxSize().background(pageBackground())) {
+    Column(modifier = Modifier.fillMaxSize()) {
         Text(
             text = "开源许可",
             fontWeight = FontWeight.ExtraBold,
@@ -2082,7 +2082,7 @@ private fun LicensePage(onEntryClick: (LicenseEntry) -> Unit) {
 /** 许可详情页：完整许可文本。 */
 @Composable
 private fun LicenseDetailPage(entry: LicenseEntry) {
-    Column(modifier = Modifier.fillMaxSize().background(pageBackground())) {
+    Column(modifier = Modifier.fillMaxSize()) {
         Text(
             text = entry.name,
             fontWeight = FontWeight.ExtraBold,
@@ -2119,7 +2119,7 @@ private fun SponsorPage() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     Column(
-        modifier = Modifier.fillMaxSize().background(pageBackground())
+        modifier = Modifier.fillMaxSize()
             .verticalScroll(rememberScrollState()),
     ) {
         Text(

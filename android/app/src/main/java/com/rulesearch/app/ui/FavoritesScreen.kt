@@ -134,7 +134,7 @@ fun FavoritesTab(vm: SearchViewModel) {
 
     Box(modifier = Modifier.fillMaxSize()) {
     Column(
-        modifier = Modifier.fillMaxSize().background(pageBackground()),
+        modifier = Modifier.fillMaxSize(),
     ) {
         // 标题行：多选且非悬浮时显示已选数量 + ✕（悬浮时胶囊已显示，不重复）
         Row(

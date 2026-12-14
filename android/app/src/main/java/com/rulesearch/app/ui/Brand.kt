@@ -1,9 +1,13 @@
 package com.rulesearch.app.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
 import com.rulesearch.app.PAN_BRAND_DEFS
 import com.rulesearch.app.UiStyle
+
+/** 是否设了全局背景图：有图时卡片压层加实保文字对比度。 */
+val LocalHasBackground = compositionLocalOf { false }
 
 /** 网盘品牌色：结果行里那个 8dp 小圆点的颜色，一眼认品牌。 */
 val BRAND_COLORS: Map<String, Color> = mapOf(
@@ -58,7 +62,8 @@ fun chipGray(): Color {
     val base = if (LocalIsDark.current) Color(0xFF2A2A2D) else Color(0xFFF0F0F3)
     val glass = LocalGlass.current
     if (!glass.active) return base
-    return base.copy(alpha = if (glass.liquid) 0.62f else 0.88f)
+    val a = if (glass.liquid) 0.62f else 0.88f
+    return base.copy(alpha = if (LocalHasBackground.current) maxOf(a, 0.92f) else a)
 }
 
 /** 卡片背景：经典深色 #3f3f3f / 浅色白；澎湃浅白 / 深 #1F1F21。
@@ -74,5 +79,7 @@ fun cardBackground(): Color {
     }
     val glass = LocalGlass.current
     if (!glass.active) return base
-    return base.copy(alpha = if (glass.liquid) 0.62f else 0.88f)
+    val a = if (glass.liquid) 0.62f else 0.88f
+    // 背景图上卡片加实到 92%，收藏/我的页文字不被花图吃掉
+    return base.copy(alpha = if (LocalHasBackground.current) maxOf(a, 0.92f) else a)
 }
