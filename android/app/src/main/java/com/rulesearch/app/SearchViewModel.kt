@@ -1881,7 +1881,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
                 } ?: error("无法读取所选图片")
                 withContext(Dispatchers.Main) { backgroundImage = dest.absolutePath }
             }.onFailure {
-                withContext(Dispatchers.Main) { toastText = "背景图设置失败：${it.message}" }
+                android.widget.Toast.makeText(app, "背景图设置失败", android.widget.Toast.LENGTH_SHORT).show()
             }
         }
     }
