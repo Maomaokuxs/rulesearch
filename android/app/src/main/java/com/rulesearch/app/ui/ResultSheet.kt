@@ -138,7 +138,7 @@ fun ResultSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = cardBackground(),
+        containerColor = glassContainerColor(cardBackground()),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth()
