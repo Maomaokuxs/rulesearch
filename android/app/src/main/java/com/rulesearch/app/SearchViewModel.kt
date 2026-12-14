@@ -387,6 +387,9 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
     /** 界面样式（经典/澎湃，持久化，重启仍保持；默认经典） */
     var uiStyle by mutableStateOf(UiStyle.fromKey(prefs.getString(KEY_UI_STYLE, null)))
         private set
+    /** 高亮色（默认跟随样式，持久化，重启仍保持） */
+    var accentColor by mutableStateOf(AccentColor.fromKey(prefs.getString(KEY_ACCENT_COLOR, null)))
+        private set
     /** 被筛掉的网盘品牌（在筛选框里取消勾选的） */
     var hiddenPanBrands by mutableStateOf<Set<String>>(emptySet())
         private set
@@ -1291,6 +1294,13 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         prefs.edit().putString(KEY_UI_STYLE, style.key).apply()
     }
 
+    /** 切换高亮色：accentColor 是 State，读它的组合会重组，整 App 立即变色。 */
+    // 注意：不能叫 setAccentColor——属性 accentColor 的 JVM setter 就叫这个，会平台声明冲突。
+    fun setAccent(accent: AccentColor) {
+        accentColor = accent
+        prefs.edit().putString(KEY_ACCENT_COLOR, accent.key).apply()
+    }
+
     /** 筛选框里切换网盘品牌的勾选 */
     fun togglePanBrandHidden(brand: String) {
         hiddenPanBrands =
@@ -1360,6 +1370,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         private const val KEY_TOTAL_FILTERED = "total_filtered"
         private const val KEY_THEME_MODE = "theme_mode"
         private const val KEY_UI_STYLE = "ui_style"
+        private const val KEY_ACCENT_COLOR = "accent_color"
         /** 链接检测结果缓存有效期：30 分钟 */
         private const val LINK_CACHE_TTL_MS = 30L * 60 * 1000
     }

@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.core.net.toUri
 import androidx.core.graphics.drawable.toBitmap
+import com.rulesearch.app.AccentColor
 import com.rulesearch.app.SearchViewModel
 import com.rulesearch.app.ThemeMode
 import com.rulesearch.app.UiStyle
@@ -501,7 +502,7 @@ private fun AppearancePage(vm: SearchViewModel) {
         AppearanceHyper(vm)
         return
     }
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Text(
             text = "外观",
             fontWeight = FontWeight.ExtraBold,
@@ -567,6 +568,74 @@ private fun AppearancePage(vm: SearchViewModel) {
                 )
             }
         }
+        Spacer(modifier = Modifier.height(16.dp))
+        // 高亮色组
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(cardBackground())
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+        ) {
+            Text(
+                text = "高亮色",
+                fontWeight = FontWeight.Medium,
+                fontSize = 17.sp,
+                color = MiuixTheme.colorScheme.onSurface,
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            AccentColorRow(vm)
+        }
+        Spacer(modifier = Modifier.height(24.dp))
+    }
+}
+
+/** 高亮色色块行：圆形色块 + 名称，选中加环；默认块灰色。两套样式共用。 */
+@Composable
+private fun AccentColorRow(vm: SearchViewModel) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        AccentColor.entries.forEach { accent ->
+            val selected = vm.accentColor == accent
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.clip(RoundedCornerShape(12.dp))
+                    .clickable { vm.setAccent(accent) }
+                    .padding(horizontal = 2.dp, vertical = 4.dp),
+            ) {
+                Box(
+                    modifier = Modifier.size(42.dp)
+                        .border(
+                            2.5.dp,
+                            if (selected) MiuixTheme.colorScheme.onSurface else Color.Transparent,
+                            CircleShape,
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        modifier = Modifier.size(32.dp)
+                            .clip(CircleShape)
+                            .background(
+                                accent.colorArgb?.let { Color(it) }
+                                    ?: MiuixTheme.colorScheme.outline
+                            )
+                            .border(1.dp, MiuixTheme.colorScheme.outline, CircleShape),
+                    )
+                }
+                Text(
+                    text = accent.label,
+                    fontSize = 12.sp,
+                    color = if (selected) {
+                        MiuixTheme.colorScheme.onSurface
+                    } else {
+                        MiuixTheme.colorScheme.secondary
+                    },
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+        }
     }
 }
 
@@ -613,6 +682,15 @@ private fun AppearanceHyper(vm: SearchViewModel) {
                         onClick = { vm.setTheme(mode) },
                         trailing = { HyperRadio(selected = vm.themeMode == mode) },
                     )
+                }
+            }
+            SmallTitle(
+                text = "高亮色",
+                insideMargin = PaddingValues(start = 4.dp, top = 16.dp, bottom = 8.dp),
+            )
+            HyperGroupCard {
+                Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+                    AccentColorRow(vm)
                 }
             }
             Spacer(modifier = Modifier.height(24.dp))
