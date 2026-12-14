@@ -11,13 +11,14 @@ import top.yukonga.miuix.kmp.theme.defaultTextStyles
 
 /**
  * 内置 MiSans 字体（小米官方渠道 hyperos.mi.com/font 下载，免费商用授权，
- * 软件中注明使用，见关于页）。只打包 Regular/Medium/Bold 三个字重：
- * SemiBold/Bold/ExtraBold 统一映射 Bold，标题 ExtraBold 由 Bold 顶替。
+ * 软件中注明使用，见关于页）。用户反馈原字重太细，映射整体上调一档：
+ * Normal 用 Medium 文件，Medium 及以上统一映射 Bold 文件，
+ * 只打包 Medium/Bold 两个字重文件。
  * 链接等宽字体（FontFamily.Monospace）不受影响，保持系统等宽。
  */
 val MiSansFamily = FontFamily(
-    Font(R.font.misans_regular, FontWeight.Normal),
-    Font(R.font.misans_medium, FontWeight.Medium),
+    Font(R.font.misans_medium, FontWeight.Normal),
+    Font(R.font.misans_bold, FontWeight.Medium),
     Font(R.font.misans_bold, FontWeight.SemiBold),
     Font(R.font.misans_bold, FontWeight.Bold),
     Font(R.font.misans_bold, FontWeight.ExtraBold),
