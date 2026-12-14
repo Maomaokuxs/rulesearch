@@ -150,7 +150,7 @@ fun FootprintsTab(vm: SearchViewModel) {
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize().weight(1f),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 8.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 8.dp + LocalFloatingBarInset.current),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 groups.forEach { (groupName, items) ->
