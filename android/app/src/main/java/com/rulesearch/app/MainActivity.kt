@@ -7,9 +7,12 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.chaquo.python.Python
 import com.chaquo.python.android.AndroidPlatform
@@ -37,6 +40,14 @@ class MainActivity : ComponentActivity() {
             // 同一个 ViewModel 实例传给 AppRoot，避免建两份。
             val vm: SearchViewModel = viewModel()
             val dark = isDarkTheme(vm)
+            // 状态栏/导航栏图标明暗跟随应用深浅模式：enableEdgeToEdge 默认跟系统，
+            // 手动切深色（系统仍浅色）时图标不变色会压在深底上看不清，这里按 dark 覆盖
+            val view = LocalView.current
+            SideEffect {
+                val controller = WindowCompat.getInsetsController(window, view)
+                controller.isAppearanceLightStatusBars = !dark
+                controller.isAppearanceLightNavigationBars = !dark
+            }
             val hyper = vm.uiStyle == UiStyle.HYPER
             // 高亮色：默认跟随样式（经典蓝 / Miuix 黑且深色反白）；显式选色两套都听，
             // 深色下用原色，只有选黑时深色反白（否则看不见）
