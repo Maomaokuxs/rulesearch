@@ -231,6 +231,17 @@ fun AppRoot(
     CompositionLocalProvider(
         LocalFloatingBarInset provides if (floatingBar) 110.dp + navBottom else 0.dp,
         LocalCapsuleBar provides capsuleState,
+        // 全局玻璃适配：仅 Miuix 提供采样源；经典与开关关闭时组件回原实心
+        LocalGlass provides if (hyper) {
+            GlassState(
+                effect = vm.glassEffect,
+                global = vm.glassGlobal,
+                hazeState = hazeState,
+                backdrop = liquidBackdrop,
+            )
+        } else {
+            GlassState()
+        },
         LocalContentColor provides MiuixTheme.colorScheme.onBackground,
         androidx.compose.material3.LocalContentColor provides MiuixTheme.colorScheme.onBackground,
     ) {

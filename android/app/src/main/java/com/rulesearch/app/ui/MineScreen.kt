@@ -905,6 +905,22 @@ private fun AppearanceHyper(vm: SearchViewModel) {
                         trailing = { HyperRadio(selected = vm.glassEffect == effect) },
                     )
                 }
+                // 全局适配开关：开时搜索框/弹层等其他组件跟随玻璃，
+                // 关时只有底栏/多选胶囊保持玻璃（保底形态）
+                if (vm.glassEffect != com.rulesearch.app.GlassEffect.OFF) {
+                    HyperMenuRow(
+                        icon = MiuixIcons.Layers,
+                        title = "全局适配",
+                        summary = "搜索框、弹层等组件跟随玻璃效果",
+                        onClick = { vm.setGlassGlobal(!vm.glassGlobal) },
+                        trailing = {
+                            Switch(
+                                checked = vm.glassGlobal,
+                                onCheckedChange = { vm.setGlassGlobal(it) },
+                            )
+                        },
+                    )
+                }
             }
             Spacer(modifier = Modifier.height(24.dp + LocalFloatingBarInset.current))
         }

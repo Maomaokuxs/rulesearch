@@ -429,6 +429,9 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
     /** 玻璃效果（仅 Miuix，持久化，重启仍保持；默认高斯模糊） */
     var glassEffect by mutableStateOf(GlassEffect.fromKey(prefs.getString(KEY_GLASS_EFFECT, null)))
         private set
+    /** 全局玻璃适配开关（默认开；关掉只有底栏/多选胶囊保持玻璃，其余组件回实心） */
+    var glassGlobal by mutableStateOf(prefs.getBoolean(KEY_GLASS_GLOBAL, true))
+        private set
     /** 应用字体（MiSans/系统，持久化，重启仍保持；默认 MiSans） */
     var appFont by mutableStateOf(AppFont.fromKey(prefs.getString(KEY_APP_FONT, null)))
         private set
@@ -1639,6 +1642,12 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         prefs.edit().putString(KEY_GLASS_EFFECT, effect.key).apply()
     }
 
+    /** 切换全局玻璃适配：glassGlobal 是 State，组件表面立即联动，不重置导航。 */
+    fun setGlassGlobal(v: Boolean) {
+        glassGlobal = v
+        prefs.edit().putBoolean(KEY_GLASS_GLOBAL, v).apply()
+    }
+
     /** 切换应用字体：appFont 是 State，根部 Typography 立即换字体。 */
     fun setFont(font: AppFont) {
         appFont = font
@@ -1716,6 +1725,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         private const val KEY_UI_STYLE = "ui_style"
         private const val KEY_ACCENT_COLOR = "accent_color"
         private const val KEY_GLASS_EFFECT = "glass_effect"
+        private const val KEY_GLASS_GLOBAL = "glass_global"
         private const val KEY_APP_FONT = "app_font"
         private const val KEY_AUTO_CHECK_UPDATE = "auto_check_update"
         private const val KEY_KNOWN_LATEST = "known_latest_version"
