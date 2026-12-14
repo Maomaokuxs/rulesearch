@@ -358,6 +358,10 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         openStoreRequest++
     }
 
+    /** 商店请求已被消费：清零，免得下次进“我的”页又跳商店。 */
+    fun consumeOpenStoreRequest() {
+        openStoreRequest = 0
+    }
     /** 被禁用的搜索源名 */
     var disabledRules by mutableStateOf<Set<String>>(emptySet())
         private set
