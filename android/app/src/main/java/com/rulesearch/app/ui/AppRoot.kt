@@ -691,6 +691,7 @@ private fun ClipboardLinkDialog(link: String, onDismiss: () -> Unit) {
         Card(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 28.dp),
             insideMargin = PaddingValues(20.dp),
+            colors = glassCardColors(),
         ) {
             Text(
                 text = "检测到剪贴板链接",

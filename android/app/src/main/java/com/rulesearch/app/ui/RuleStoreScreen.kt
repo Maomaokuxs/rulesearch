@@ -324,8 +324,7 @@ fun RuleStoreScreen(vm: SearchViewModel) {
                         }
                         .padding(start = 8.dp, end = 8.dp, top = 12.dp, bottom = 12.dp + LocalFloatingBarInset.current)
                         .shadow(elevation = 10.dp, shape = RoundedCornerShape(16.dp))
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(cardBackground())
+                        .glassSurface(RoundedCornerShape(16.dp), cardBackground())
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,

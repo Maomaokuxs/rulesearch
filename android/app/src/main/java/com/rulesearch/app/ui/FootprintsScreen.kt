@@ -306,8 +306,7 @@ fun FootprintsTab(vm: SearchViewModel) {
     if (showClearConfirm) {
         Dialog(onDismissRequest = { showClearConfirm = false }) {
             Column(
-                modifier = Modifier.clip(RoundedCornerShape(16.dp))
-                    .background(cardBackground())
+                modifier = Modifier.glassSimulated(RoundedCornerShape(16.dp), cardBackground())
                     .padding(20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {

@@ -23,6 +23,9 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.blur.HazeBlurStyle
 import dev.chrisbanes.haze.blur.HazeColorEffect
 import dev.chrisbanes.haze.blur.hazeBlur
+import top.yukonga.miuix.kmp.basic.CardColors
+import top.yukonga.miuix.kmp.basic.CardDefaults
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
  * 全局玻璃适配状态（底栏/多选胶囊是保底，不受此开关控制）。
@@ -154,3 +157,9 @@ fun glassContainerColor(solid: Color): Color {
     }
     return solid.copy(alpha = alpha)
 }
+
+/** Dialog 里 Miuix Card 的玻璃色：全局适配时半透明模拟，否则默认实心。 */
+@Composable
+fun glassCardColors(): CardColors = CardDefaults.defaultColors(
+    color = glassContainerColor(MiuixTheme.colorScheme.surfaceContainer),
+)

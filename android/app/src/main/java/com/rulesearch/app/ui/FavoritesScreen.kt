@@ -270,8 +270,7 @@ fun FavoritesTab(vm: SearchViewModel) {
                     .fillMaxWidth()
                     .padding(start = 8.dp, end = 8.dp, top = 12.dp, bottom = 12.dp + LocalFloatingBarInset.current)
                     .shadow(elevation = 10.dp, shape = RoundedCornerShape(16.dp))
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(cardBackground())
+                    .glassSurface(RoundedCornerShape(16.dp), cardBackground())
                     .padding(horizontal = 12.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -321,6 +320,7 @@ fun FavoritesTab(vm: SearchViewModel) {
             Card(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 28.dp),
                 insideMargin = PaddingValues(20.dp),
+                colors = glassCardColors(),
             ) {
                 Text(
                     text = "删除 ${selectedUrls.size} 条收藏？",
