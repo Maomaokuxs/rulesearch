@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -38,12 +39,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
@@ -74,7 +77,6 @@ import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.NavigationBar
 import top.yukonga.miuix.kmp.basic.NavigationBarItem
-import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Contacts
@@ -136,40 +138,47 @@ fun AppRoot(
     }
 
     val hyper = LocalUiStyle.current == UiStyle.HYPER
-
-    // 三个标签页内容（经典 / Miuix 共用，容器不同）
-    val pagerContent: @Composable () -> Unit = {
-        HorizontalPager(
-            state = pagerState,
-            modifier = Modifier.fillMaxSize().graphicsLayer { alpha = pageAlpha; translationX = pageOffsetX },
-        ) { page ->
-            when (page) {
-                0 -> SearchTab(
-                    vm = vm,
-                    initialKeyword = initialKeyword,
-                    autoOpenDialog = autoOpenDialog,
-                )
-                1 -> FavoritesTab(vm = vm)
-                else -> MineTab(vm = vm)
-            }
-        }
-    }
-
     // 玻璃效果联动底栏形态：Miuix 且未关闭时悬浮胶囊，关闭时贴底实心；经典不受影响
     val floatingBar = hyper && vm.glassEffect != GlassEffect.OFF
-    if (floatingBar) {
-        // Miuix：内容铺满全屏从悬浮胶囊栏下滚过，栏浮在内容之上；
-        // 各滚动列表底部留白读 LocalFloatingBarInset（栏高 + 距底 + 导航栏内边距 + 间隙）。
-        val navBottom = with(LocalDensity.current) {
-            WindowInsets.navigationBars.getBottom(this).toDp()
-        }
-        val hazeState = rememberHazeState()
-        CompositionLocalProvider(LocalFloatingBarInset provides 110.dp + navBottom) {
-            Box(modifier = Modifier.fillMaxSize().background(pageBackground())) {
-                // 页面内容作为毛玻璃的模糊源，胶囊栏实时模糊身后滚过的内容
-                Box(modifier = Modifier.fillMaxSize().hazeSource(hazeState)) {
-                    pagerContent()
+    val hazeState = rememberHazeState()
+    val navBottom = with(LocalDensity.current) {
+        WindowInsets.navigationBars.getBottom(this).toDp()
+    }
+    // 贴底实心栏的实测高度：内容区底部 padding 避开它（悬浮时为 0，内容从栏下滚过）
+    var solidBarHeightPx by remember { mutableIntStateOf(0) }
+    val solidBarHeight = with(LocalDensity.current) { solidBarHeightPx.toDp() }
+
+    // 统一骨架：两种底栏形态共用同一组合结构，只换底栏组件与内容 padding，
+    // 切换玻璃效果/样式时页面组合不销毁，当前标签与二级页状态不重置。
+    CompositionLocalProvider(
+        LocalFloatingBarInset provides if (floatingBar) 110.dp + navBottom else 0.dp,
+    ) {
+        Box(modifier = Modifier.fillMaxSize().background(pageBackground())) {
+            Box(
+                modifier = Modifier.fillMaxSize()
+                    // 顶部留状态栏高度（原 Scaffold 的 top padding），返回箭头/标题不进通知栏
+                    .statusBarsPadding()
+                    .padding(bottom = if (floatingBar) 0.dp else solidBarHeight)
+                    // 页面内容作为毛玻璃的模糊源，胶囊栏实时模糊身后滚过的内容
+                    .then(if (floatingBar) Modifier.hazeSource(hazeState) else Modifier),
+            ) {
+                HorizontalPager(
+                    state = pagerState,
+                    modifier = Modifier.fillMaxSize()
+                        .graphicsLayer { alpha = pageAlpha; translationX = pageOffsetX },
+                ) { page ->
+                    when (page) {
+                        0 -> SearchTab(
+                            vm = vm,
+                            initialKeyword = initialKeyword,
+                            autoOpenDialog = autoOpenDialog,
+                        )
+                        1 -> FavoritesTab(vm = vm)
+                        else -> MineTab(vm = vm)
+                    }
                 }
+            }
+            if (floatingBar) {
                 FloatingCapsuleBar(
                     hazeState = hazeState,
                     // LIQUID 本批先按 BLUR 显示，折射着色器下一步在此分支接入
@@ -181,16 +190,14 @@ fun AppRoot(
                     },
                     modifier = Modifier.align(Alignment.BottomCenter),
                 )
-            }
-        }
-    } else {
-        // 经典（简约样式）与 Miuix 玻璃关闭：贴底实心底栏，布局保持原样。
-        // Scaffold 默认 containerColor 是 surface（浅色白），而页面背景是 pageBackground()（浅色 #F2F3F5），
-        // 状态栏后面会露出一道白条；统一成 pageBackground() 让状态栏与页面同色。
-        Scaffold(
-            containerColor = pageBackground(),
-            bottomBar = {
-                Column {
+            } else {
+                // 经典（简约样式）与 Miuix 玻璃关闭：贴底实心底栏，形态保持原样
+                Column(
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .background(pageBackground())
+                        .onSizeChanged { solidBarHeightPx = it.height },
+                ) {
                     if (!hyper) {
                         Box(
                             modifier = Modifier.fillMaxWidth().height(0.5.dp)
@@ -228,10 +235,6 @@ fun AppRoot(
                         )
                     }
                 }
-            },
-        ) { padding ->
-            Box(modifier = Modifier.padding(padding)) {
-                pagerContent()
             }
         }
     }
