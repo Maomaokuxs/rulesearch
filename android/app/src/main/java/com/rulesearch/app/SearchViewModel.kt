@@ -1892,7 +1892,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         backgroundImage = null
     }
 
-    fun setBackgroundMask(v: Float) {
+    fun updateBackgroundMask(v: Float) {
         backgroundMask = v
         prefs.edit().putFloat(KEY_BACKGROUND_MASK, v).apply()
     }
