@@ -368,7 +368,7 @@ private fun FloatingCapsuleBar(
             .padding(8.dp),
     ) {
         // 选中底胶囊（在标签行下方滑动）
-        // LIQUID：高斯磨砂——采样同一 backdrop 强模糊 + 半透明主题色压层 + 高光描边；
+        // LIQUID：primary 色块带一点透（alpha 88%）+ 高光描边；
         // BLUR（含低版本回退）：实心 primary 不变
         Box(
             modifier = Modifier
@@ -378,15 +378,9 @@ private fun FloatingCapsuleBar(
                 .then(
                     if (liquid) {
                         Modifier
-                            .drawBackdrop(
-                                backdrop = liquidBackdrop,
-                                shape = { CircleShape },
-                                effects = {
-                                    blur(with(density) { 20.dp.toPx() })
-                                },
-                                onDrawSurface = {
-                                    drawRect(cardBg.copy(alpha = 0.55f))
-                                },
+                            .clip(CircleShape)
+                            .background(
+                                MiuixTheme.colorScheme.primary.copy(alpha = 0.88f),
                             )
                             .border(
                                 width = 1.dp,
@@ -404,11 +398,10 @@ private fun FloatingCapsuleBar(
             tabs.forEachIndexed { i, (icon, label) ->
                 val isSelected = i == selected
                 val contentColor by animateColorAsState(
-                    targetValue = when {
-                        // LIQUID 选中胶囊是磨砂浅底，文字改 onSurface（浅黑深白）
-                        isSelected && liquid -> MiuixTheme.colorScheme.onSurface
-                        isSelected -> MiuixTheme.colorScheme.onPrimary
-                        else -> MiuixTheme.colorScheme.secondary
+                    targetValue = if (isSelected) {
+                        MiuixTheme.colorScheme.onPrimary
+                    } else {
+                        MiuixTheme.colorScheme.secondary
                     },
                     label = "capsuleTabColor",
                 )
