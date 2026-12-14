@@ -2,8 +2,11 @@ package com.rulesearch.app.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -32,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rulesearch.app.LinkStatus
 import com.rulesearch.app.SearchResultUi
+import com.rulesearch.app.UiStyle
 import com.rulesearch.app.panBrandOf
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -49,6 +53,33 @@ fun highlightTitle(title: String, keyword: String, highlight: Color): AnnotatedS
         while (i >= 0) {
             addStyle(
                 SpanStyle(color = highlightFg, background = highlightBg, fontWeight = FontWeight.Medium),
+                i,
+                i + kw.length,
+            )
+            i = title.indexOf(kw, i + kw.length, ignoreCase = true)
+        }
+    }
+}
+
+/**
+ * Miuix 标题高亮：跟强调色走——强调色浅底 + 强调色字。
+ * 默认黑强调时浅底即灰阶、深色反白时浅底为白的低透明度，都不残留蓝色；
+ * 显式选高亮色时底色与字色随该色。
+ */
+@Composable
+fun highlightTitleAccent(title: String, keyword: String, accent: Color): AnnotatedString {
+    val kw = keyword.trim()
+    if (kw.isEmpty()) return AnnotatedString(title)
+    return buildAnnotatedString {
+        append(title)
+        var i = title.indexOf(kw, ignoreCase = true)
+        while (i >= 0) {
+            addStyle(
+                SpanStyle(
+                    color = accent,
+                    background = accent.copy(alpha = 0.14f),
+                    fontWeight = FontWeight.SemiBold,
+                ),
                 i,
                 i + kw.length,
             )
@@ -124,6 +155,11 @@ fun ResultRow(
     onClick: () -> Unit,
     onLongClick: () -> Unit = {},
 ) {
+    // Miuix 走 M2 大卡片，经典保持原卡片
+    if (LocalUiStyle.current == UiStyle.HYPER) {
+        MiuixResultCard(r, keyword, modifier, selectionMode, selected, linkState, onClick, onLongClick)
+        return
+    }
     val primary = MiuixTheme.colorScheme.primary
     val secondary = MiuixTheme.colorScheme.secondary
     // 已失效的卡整条变灰、标题变灰
@@ -211,6 +247,134 @@ fun ResultRow(
                     }
                 }
             }
+    }
+}
+
+/**
+ * Miuix 结果卡（M2 大卡片）：圆角 20、标题 17 SemiBold 关键词高亮跟强调色、
+ * 右上有效状态胶囊、下方 chips 行（品牌黑底 / 来源灰底 / 大小灰底）。
+ * 磁力无品牌 chip，chips 为来源 + 大小/时间 + 仅格式校验。
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun MiuixResultCard(
+    r: SearchResultUi,
+    keyword: String,
+    modifier: Modifier = Modifier,
+    selectionMode: Boolean = false,
+    selected: Boolean = false,
+    linkState: LinkStatus? = null,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit = {},
+) {
+    val primary = MiuixTheme.colorScheme.primary
+    val secondary = MiuixTheme.colorScheme.secondary
+    val dimmed = linkState == LinkStatus.Unreachable
+    val brand = panBrandOf(r.url)
+    val meta = r.size.ifEmpty { r.time }
+    Column(
+        modifier = modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(cardBackground())
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .graphicsLayer { alpha = if (dimmed) 0.55f else 1f }
+            .padding(horizontal = 18.dp, vertical = 17.dp),
+    ) {
+        Row(verticalAlignment = Alignment.Top) {
+            top.yukonga.miuix.kmp.basic.Text(
+                text = highlightTitleAccent(r.title, keyword, primary),
+                fontSize = 17.sp,
+                fontWeight = FontWeight.SemiBold,
+                lineHeight = 24.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                color = if (dimmed) secondary else MiuixTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+            )
+            if (selectionMode) {
+                Spacer(Modifier.width(10.dp))
+                SelectCircle(selected = selected)
+            } else if (linkState != null && linkState != LinkStatus.Skipped) {
+                Spacer(Modifier.width(10.dp))
+                StatusPill(linkState)
+            }
+        }
+        FlowRow(
+            modifier = Modifier.padding(top = 11.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            if (brand != null) {
+                ResultChip(brand, filled = true)
+            }
+            ResultChip(r.source, filled = false)
+            if (meta.isNotEmpty()) {
+                ResultChip(meta, filled = false)
+            }
+            if (brand == null) {
+                // 磁力不参与链接检测，标注仅格式校验
+                ResultChip("仅格式校验", filled = false)
+            }
+        }
+    }
+}
+
+/** Miuix 有效状态胶囊：有效浅绿底绿字，未测出/已失效灰底次级字，检测中灰底转圈。 */
+@Composable
+private fun StatusPill(linkState: LinkStatus) {
+    val dark = LocalIsDark.current
+    val (bg, fg, label) = when (linkState) {
+        LinkStatus.Reachable -> Triple(
+            COLOR_REACHABLE.copy(alpha = 0.14f),
+            if (dark) COLOR_REACHABLE else Color(0xFF1F9D4D),
+            "有效",
+        )
+        LinkStatus.Unreachable -> Triple(chipGray(), MiuixTheme.colorScheme.secondary, "已失效")
+        LinkStatus.Unknown -> Triple(chipGray(), MiuixTheme.colorScheme.secondary, "未测出")
+        LinkStatus.Checking -> Triple(chipGray(), MiuixTheme.colorScheme.secondary, "检测中")
+        LinkStatus.Skipped -> Triple(chipGray(), MiuixTheme.colorScheme.secondary, "")
+    }
+    Row(
+        modifier = Modifier.clip(RoundedCornerShape(50))
+            .background(bg)
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (linkState == LinkStatus.Checking) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(11.dp),
+                strokeWidth = 1.5.dp,
+                color = fg,
+            )
+            Spacer(Modifier.width(4.dp))
+        }
+        top.yukonga.miuix.kmp.basic.Text(
+            text = label,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            color = fg,
+            maxLines = 1,
+        )
+    }
+}
+
+/** Miuix 结果卡 chip：品牌黑底白字（深色反白，跟随 primary/onPrimary），其余灰底次级字。 */
+@Composable
+private fun ResultChip(text: String, filled: Boolean) {
+    Box(
+        modifier = Modifier.clip(RoundedCornerShape(50))
+            .background(if (filled) MiuixTheme.colorScheme.primary else chipGray())
+            .padding(horizontal = 11.dp, vertical = 4.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        top.yukonga.miuix.kmp.basic.Text(
+            text = text,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = if (filled) MiuixTheme.colorScheme.onPrimary
+            else MiuixTheme.colorScheme.secondary,
+            maxLines = 1,
+        )
     }
 }
 

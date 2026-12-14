@@ -52,6 +52,11 @@ fun pageBackground(): Color = when {
     else -> Color(0xFFF2F3F5)
 }
 
+/** Miuix 结果卡 chips / 状态胶囊的灰底：浅 #F0F0F3 / 深 #2A2A2D（压在卡片上看得出轮廓）。 */
+@Composable
+fun chipGray(): Color =
+    if (LocalIsDark.current) Color(0xFF2A2A2D) else Color(0xFFF0F0F3)
+
 /** 卡片背景：经典深色 #3f3f3f / 浅色白；澎湃浅白 / 深 #1F1F21。 */
 @Composable
 fun cardBackground(): Color = when {
