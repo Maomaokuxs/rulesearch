@@ -308,6 +308,13 @@ sealed interface DownloadState {
     data object Error : DownloadState
 }
 
+/** 更新日志一条：版本号 tag、发布日期文案、说明原文。 */
+data class ReleaseInfo(
+    val tag: String,
+    val dateLabel: String,
+    val notes: String,
+)
+
 /** 比较版本号：返回 >0 表示 latest 更新，0 表示相等，<0 表示 current 更新 */
 fun compareVersions(current: String, latest: String): Int {
     val cur = current.trimStart('v').split(".").map { it.toIntOrNull() ?: 0 }
@@ -455,6 +462,140 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
     var updateState by mutableStateOf<UpdateState>(UpdateState.Idle)
         private set
 
+    /** 自动检查更新开关（默认开，落盘）。 */
+    var autoCheckUpdate by mutableStateOf(prefs.getBoolean(KEY_AUTO_CHECK_UPDATE, true))
+        private set
+
+    /** 已知最新版本 tag（落盘，菜单与状态卡留痕用）；空 = 还没查过。 */
+    var knownLatest by mutableStateOf(prefs.getString(KEY_KNOWN_LATEST, "") ?: "")
+        private set
+
+    /** 当前版本号。 */
+    val currentVersion: String get() = currentVersionName()
+
+    /** 已知最新版本是否高于当前版本。 */
+    val hasNewVersion: Boolean
+        get() = knownLatest.isNotBlank() && compareVersions(currentVersion, knownLatest) > 0
+
+    fun updateAutoCheck(v: Boolean) {
+        autoCheckUpdate = v
+        prefs.edit().putBoolean(KEY_AUTO_CHECK_UPDATE, v).apply()
+    }
+
+    /** 更新日志列表（VM 缓存，null = 未加载）。 */
+    var changelog by mutableStateOf<List<ReleaseInfo>?>(null)
+        private set
+    var changelogLoading by mutableStateOf(false)
+        private set
+    var changelogError by mutableStateOf(false)
+        private set
+
+    /** 拉取各版本更新日志（GitHub releases 列表），已缓存则不重复拉。 */
+    fun loadChangelog() {
+        if (changelog != null || changelogLoading) return
+        changelogLoading = true
+        changelogError = false
+        viewModelScope.launch(Dispatchers.IO) {
+            val result = try {
+                fetchChangelog()
+            } catch (e: Exception) {
+                null
+            }
+            withContext(Dispatchers.Main) {
+                changelogLoading = false
+                if (result != null) {
+                    changelog = result
+                } else {
+                    changelogError = true
+                }
+            }
+        }
+    }
+
+    private fun fetchChangelog(): List<ReleaseInfo>? {
+        val conn = URL(
+            "https://api.github.com/repos/Maomaokuxs/rulesearch/releases?per_page=20",
+        ).openConnection() as HttpURLConnection
+        conn.requestMethod = "GET"
+        conn.connectTimeout = 10000
+        conn.readTimeout = 10000
+        conn.setRequestProperty("Accept", "application/vnd.github+json")
+        conn.setRequestProperty("User-Agent", "RuleSearch")
+        if (conn.responseCode != 200) {
+            conn.disconnect()
+            return null
+        }
+        val body = conn.inputStream.bufferedReader().readText()
+        conn.disconnect()
+        val arr = JSONArray(body)
+        val list = mutableListOf<ReleaseInfo>()
+        for (i in 0 until arr.length()) {
+            val obj = arr.optJSONObject(i) ?: continue
+            if (obj.optBoolean("draft", false)) continue
+            val tag = obj.optString("tag_name", "")
+            if (tag.isBlank()) continue
+            // published_at 形如 2026-12-14T07:35:47Z，取月日
+            val published = obj.optString("published_at", "")
+            val dateLabel = if (published.length >= 10) {
+                val month = published.substring(5, 7).toIntOrNull()
+                val day = published.substring(8, 10).toIntOrNull()
+                if (month != null && day != null) "${month}月${day}日" else ""
+            } else {
+                ""
+            }
+            list.add(ReleaseInfo(tag, dateLabel, obj.optString("body", "")))
+        }
+        return list
+    }
+
+    private var autoChecked = false
+
+    /**
+     * 启动时静默自动检查：开关开才查，无 Checking UI、无 Toast；
+     * 有新版且满足提醒规则（同版本一天一次、最多三次、未跳过）才弹弹窗。
+     */
+    fun autoCheckOnStartup() {
+        if (!autoCheckUpdate || autoChecked) return
+        autoChecked = true
+        viewModelScope.launch(Dispatchers.IO) {
+            val result = try {
+                fetchLatestRelease()
+            } catch (e: Exception) {
+                UpdateState.Error
+            }
+            if (result !is UpdateState.Available) return@launch
+            val latest = result.latest
+            if (prefs.getString(KEY_SKIPPED_VERSION, "") == latest) return@launch
+            var count = prefs.getInt(KEY_REMIND_COUNT, 0)
+            var lastDate = prefs.getString(KEY_REMIND_LAST_DATE, "") ?: ""
+            if (prefs.getString(KEY_REMIND_VERSION, "") != latest) {
+                // 出现更新的版本：计数与日期重置
+                count = 0
+                lastDate = ""
+            }
+            val today = java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US)
+                .format(java.util.Date())
+            if (count >= 3 || lastDate == today) return@launch
+            prefs.edit()
+                .putString(KEY_REMIND_VERSION, latest)
+                .putInt(KEY_REMIND_COUNT, count + 1)
+                .putString(KEY_REMIND_LAST_DATE, today)
+                .apply()
+            withContext(Dispatchers.Main) {
+                if (updateState is UpdateState.Idle) updateState = result
+            }
+        }
+    }
+
+    /** 跳过当前弹窗的版本：该版本永不再自动提醒，更新的版本照常提醒。 */
+    fun skipThisVersion() {
+        val state = updateState
+        if (state is UpdateState.Available) {
+            prefs.edit().putString(KEY_SKIPPED_VERSION, state.latest).apply()
+        }
+        resetUpdateState()
+    }
+
     /** Check GitHub latest release and compare with current version.
      *  API first; on non-200 (e.g. 403 rate limit) fall back to the web page
      *  /releases/latest and take the tag from the 302 Location header.
@@ -549,6 +690,11 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         apkSize: Long = 0L,
         apkName: String = "",
     ): UpdateState {
+        // 记录已知最新版本（菜单/状态卡留痕，重启保留）
+        if (knownLatest != tagName) {
+            knownLatest = tagName
+            prefs.edit().putString(KEY_KNOWN_LATEST, tagName).apply()
+        }
         return if (compareVersions(current, tagName) > 0) {
             UpdateState.Available(tagName, htmlUrl, notes, apkUrl, apkSize, apkName)
         } else {
@@ -1546,6 +1692,12 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         private const val KEY_THEME_MODE = "theme_mode"
         private const val KEY_UI_STYLE = "ui_style"
         private const val KEY_ACCENT_COLOR = "accent_color"
+        private const val KEY_AUTO_CHECK_UPDATE = "auto_check_update"
+        private const val KEY_KNOWN_LATEST = "known_latest_version"
+        private const val KEY_REMIND_VERSION = "update_remind_version_b2"
+        private const val KEY_REMIND_COUNT = "update_remind_count_b2"
+        private const val KEY_REMIND_LAST_DATE = "update_remind_last_date_b2"
+        private const val KEY_SKIPPED_VERSION = "update_skipped_version_b2"
         /** 链接检测结果缓存有效期：30 分钟 */
         private const val LINK_CACHE_TTL_MS = 30L * 60 * 1000
     }
