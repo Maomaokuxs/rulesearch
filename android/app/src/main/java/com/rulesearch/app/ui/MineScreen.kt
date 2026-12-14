@@ -1047,8 +1047,11 @@ fun UpdateDialogHost(vm: SearchViewModel) {
                     ) {
                         Column(
                             modifier = Modifier.fillMaxWidth()
-                                .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
-                                .background(cardBackground())
+                                // 全局玻璃适配：Dialog 独立窗口采不到页面，模拟压层保文字清晰
+                                .glassSimulated(
+                                    RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                                    cardBackground(),
+                                )
                                 .clickable(
                                     interactionSource = remember { MutableInteractionSource() },
                                     indication = null,

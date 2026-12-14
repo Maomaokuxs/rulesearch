@@ -40,7 +40,7 @@ internal fun FilterSheet(vm: SearchViewModel, onDismiss: () -> Unit) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MiuixTheme.colorScheme.surface,
+        containerColor = glassContainerColor(MiuixTheme.colorScheme.surface),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth()
