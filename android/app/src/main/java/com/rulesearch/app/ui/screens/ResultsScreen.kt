@@ -1,6 +1,7 @@
 package com.rulesearch.app.ui
 
 import android.content.Intent
+import android.os.SystemClock
 import android.widget.Toast
 import androidx.compose.animation.AnimatedContentScope
 import androidx.compose.animation.AnimatedVisibility
@@ -43,6 +44,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -156,6 +158,10 @@ internal fun ResultsView(
                 )
                 // 状态行：搜索中报已找到条数，搜完变汇总
                 SearchStatusLine(vm)
+                // 卡片入场记账：已入场过的 url 不重播（滚动回收/切分段/筛选重现都不播），
+                // 新搜索代际变化时清空；同批到达的卡片按序号错开入场
+                val seenUrls = remember(vm.searchGen) { mutableSetOf<String>() }
+                val enterStagger = remember(vm.searchGen) { EnterStagger() }
                 when {
                     // 搜索中列表还空：只靠进度条与状态行，不显示空态文案
                     vm.loading && vm.results.isEmpty() -> {
@@ -215,42 +221,48 @@ internal fun ResultsView(
                         }
                     }
                     else -> {
-                        // 已入场过的 url 记下来，滚动回收再回来不重复播入场动画
-                        val seenUrls = remember { mutableSetOf<String>() }
                         LazyColumn(
                             modifier = Modifier.weight(1f).fillMaxWidth(),
                             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                             verticalArrangement = Arrangement.spacedBy(if (hyper) 10.dp else 8.dp),
                         ) {
                             items(vm.currentTabResults, key = { it.url }) { r ->
-                                val animateEnter = remember { r.url !in seenUrls }
-                                var shown by remember { mutableStateOf(!animateEnter) }
+                                // 首次出现的卡片错开入场：同批序号 × 70ms，封顶 560ms；
+                                // 已入场过的直接显示，不重播
+                                val enterDelay = remember {
+                                    if (r.url in seenUrls) -1 else enterStagger.nextDelay()
+                                }
+                                var shown by remember { mutableStateOf(enterDelay < 0) }
                                 LaunchedEffect(Unit) {
                                     seenUrls.add(r.url)
                                     shown = true
                                 }
-                                val enterAlpha by animateFloatAsState(
+                                val enterProgress by animateFloatAsState(
                                     targetValue = if (shown) 1f else 0f,
-                                    animationSpec = tween(280, easing = FastOutSlowInEasing),
-                                    label = "card_enter_alpha",
+                                    animationSpec = tween(
+                                        durationMillis = 420,
+                                        delayMillis = maxOf(enterDelay, 0),
+                                        easing = FastOutSlowInEasing,
+                                    ),
+                                    label = "card_enter",
                                 )
-                                val enterOffset by animateFloatAsState(
-                                    targetValue = if (shown) 0f else 36f,
-                                    animationSpec = tween(320, easing = FastOutSlowInEasing),
-                                    label = "card_enter_offset",
-                                )
+                                val enterOffsetPx = with(LocalDensity.current) { 28.dp.toPx() }
                                 ResultRow(
                                     r = r,
                                     keyword = keyword,
                                     modifier = Modifier
                                         .animateItem(
                                             placementSpec = tween(220, easing = FastOutSlowInEasing),
-                                            fadeInSpec = tween(180, easing = FastOutSlowInEasing),
+                                            // 入场淡入由下方 graphicsLayer 统一做，这里关掉避免叠快
+                                            fadeInSpec = null,
                                             fadeOutSpec = tween(150),
                                         )
                                         .graphicsLayer {
-                                            alpha = enterAlpha
-                                            translationY = enterOffset
+                                            alpha = enterProgress
+                                            translationY = (1f - enterProgress) * enterOffsetPx
+                                            val enterScale = 0.97f + 0.03f * enterProgress
+                                            scaleX = enterScale
+                                            scaleY = enterScale
                                         },
                                     selectionMode = vm.selectionMode,
                                     selected = r.url in vm.selectedUrls,
@@ -407,5 +419,24 @@ private fun SelectionBar(vm: SearchViewModel) {
         ) {
             Text("分享")
         }
+    }
+}
+
+
+/**
+ * 卡片入场错开计时：120ms 内连续首次出现的卡片算同一批，
+ * 延迟 = 批内序号 × 70ms，封顶 560ms；隔得久的新批次从 0 重新算。
+ */
+private class EnterStagger {
+    private var lastMs = 0L
+    private var countInBatch = 0
+
+    fun nextDelay(): Int {
+        val now = SystemClock.uptimeMillis()
+        if (now - lastMs > 120L) countInBatch = 0
+        lastMs = now
+        val delay = minOf(countInBatch * 70, 560)
+        countInBatch++
+        return delay
     }
 }

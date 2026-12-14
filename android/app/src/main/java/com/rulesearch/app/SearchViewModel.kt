@@ -333,7 +333,9 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
     var loading by mutableStateOf(false)
     var error by mutableStateOf<String?>(null)
     private var searchJob: Job? = null
-    private var searchGen = 0
+    /** 搜索代际：每次新搜索/清空递增，界面用它重置卡片入场记账 */
+    var searchGen by mutableIntStateOf(0)
+        private set
 
     /** 流式搜索进度：已完成规则数 / 本次总规则数（进度条用） */
     var searchDoneRules by mutableIntStateOf(0)
