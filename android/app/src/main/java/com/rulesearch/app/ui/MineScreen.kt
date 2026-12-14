@@ -1159,9 +1159,11 @@ private fun LicenseDetailPage(entry: LicenseEntry) {
             modifier = Modifier.padding(start = 24.dp, bottom = 12.dp),
         )
         Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+            modifier = Modifier.fillMaxWidth().weight(1f)
+                .padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
                 .clip(RoundedCornerShape(16.dp))
                 .background(cardBackground())
+                .verticalScroll(rememberScrollState())
                 .padding(16.dp),
         ) {
             Text(
