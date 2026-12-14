@@ -254,6 +254,9 @@ fun AppRoot(
                     // 页面内容作为玻璃的采样源：毛玻璃走 Haze，液态走 Backdrop 录制层
                     .then(
                         when {
+                            // 切页动画期间冻结玻璃采样（实证采样是切页慢主因，
+                            // 液态>高斯>无悬浮），动画结束恢复，胶囊同期走实心
+                            pageAlpha < 0.99f -> Modifier
                             liquidGlass -> Modifier.layerBackdrop(liquidBackdrop)
                             floatingBar -> Modifier.hazeSource(hazeState)
                             else -> Modifier
@@ -285,6 +288,7 @@ fun AppRoot(
                     hazeState = hazeState,
                     liquidBackdrop = liquidBackdrop,
                     liquid = liquidGlass,
+                    glassFrozen = pageAlpha < 0.99f,
                     selected = pagerState.currentPage,
                     selection = capsuleState.selection,
                     onSelect = { i ->
@@ -366,6 +370,7 @@ private fun FloatingCapsuleBar(
     hazeState: dev.chrisbanes.haze.HazeState,
     liquidBackdrop: Backdrop,
     liquid: Boolean,
+    glassFrozen: Boolean = false,
     selected: Int,
     selection: CapsuleSelection?,
     onSelect: (Int) -> Unit,
@@ -431,7 +436,17 @@ private fun FloatingCapsuleBar(
             .width(capsuleWidth)
             .height(capsuleHeight)
             .then(
-                if (liquid) {
+                if (glassFrozen) {
+                    // 切页动画期间冻结采样：实心压层顶替，动画结束恢复玻璃
+                    Modifier
+                        .clip(CircleShape)
+                        .background(cardBg.copy(alpha = 0.94f))
+                        .border(
+                            width = 1.dp,
+                            color = Color.White.copy(alpha = if (dark) 0.16f else 0.65f),
+                            shape = CircleShape,
+                        )
+                } else if (liquid) {
                     Modifier.drawBackdrop(
                         backdrop = liquidBackdrop,
                         shape = { CircleShape },
