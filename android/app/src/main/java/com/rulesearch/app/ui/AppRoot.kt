@@ -40,6 +40,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.rulesearch.app.SearchViewModel
+import com.rulesearch.app.UiStyle
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -106,14 +107,18 @@ fun AppRoot(
     Scaffold(
         containerColor = pageBackground(),
         bottomBar = {
-            // 底部栏与页面背景同色（浅色 #F2F3F5 / 深色纯黑），只留一条 hairline 分隔，不再突兀。
+            // 底部栏与页面背景同色，只留一条 hairline 分隔；澎湃下去掉分割线（HyperCopy 式）。
+            val hyper = LocalUiStyle.current == UiStyle.HYPER
             Column {
-                Box(
-                    modifier = Modifier.fillMaxWidth().height(0.5.dp)
-                        .background(MiuixTheme.colorScheme.secondary.copy(alpha = 0.15f)),
-                )
+                if (!hyper) {
+                    Box(
+                        modifier = Modifier.fillMaxWidth().height(0.5.dp)
+                            .background(MiuixTheme.colorScheme.secondary.copy(alpha = 0.15f)),
+                    )
+                }
                 NavigationBar(
                     color = pageBackground(),
+                    showDivider = !hyper,
                 ) {
                 val navColors = top.yukonga.miuix.kmp.basic.NavigationBarDefaults.navigationBarItemColors(
                     selectedContentColor = MiuixTheme.colorScheme.primary,

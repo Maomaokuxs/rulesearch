@@ -57,6 +57,7 @@ import com.rulesearch.app.RuleTestResult
 import com.rulesearch.app.RuleUi
 import com.rulesearch.app.RuleUpdate
 import com.rulesearch.app.SearchViewModel
+import com.rulesearch.app.UiStyle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -323,7 +324,7 @@ fun ManageTab(vm: SearchViewModel, onOpenStore: () -> Unit = {}) {
                 Text(
                     text = if (allDeletableSelected) "取消全选" else "全选",
                     fontSize = 15.sp,
-                    fontWeight = FontWeight.Medium,
+                    fontWeight = if (LocalUiStyle.current == UiStyle.HYPER) FontWeight.Bold else FontWeight.Medium,
                     color = MiuixTheme.colorScheme.primary,
                     modifier = Modifier.clip(RoundedCornerShape(8.dp))
                         .clickable {
@@ -341,7 +342,10 @@ fun ManageTab(vm: SearchViewModel, onOpenStore: () -> Unit = {}) {
                         .clickable(enabled = selectedRules.isNotEmpty() && !batchDeleting) {
                             showDeleteConfirm = true
                         }
-                        .padding(horizontal = 20.dp, vertical = 10.dp),
+                        .padding(
+                            horizontal = if (LocalUiStyle.current == UiStyle.HYPER) 24.dp else 20.dp,
+                            vertical = if (LocalUiStyle.current == UiStyle.HYPER) 12.dp else 10.dp,
+                        ),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
