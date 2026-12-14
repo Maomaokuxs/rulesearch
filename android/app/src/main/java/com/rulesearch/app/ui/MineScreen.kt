@@ -107,12 +107,12 @@ fun MineTab(vm: SearchViewModel) {
         }
     }
 
-    // 层级返回：详情 -> 许可列表 -> 关于 -> 我的菜单；商店 -> 规则管理
+    // 层级返回：详情 -> 许可列表 -> 关于 -> 我的菜单；商店是我的二级页，直接回菜单
     BackHandler(enabled = page != null || selectedLicense != null) {
         when {
             selectedLicense != null -> selectedLicense = null
             page == "license" -> page = "about"
-            page == "store" -> page = "rules"
+            page == "store" -> page = null
             else -> page = null
         }
     }
@@ -133,7 +133,7 @@ fun MineTab(vm: SearchViewModel) {
         when (p) {
             "footprints" -> MineSubPage(onBack = { page = null }) { FootprintsTab(vm = vm) }
             "rules" -> MineSubPage(onBack = { page = null }) { ManageTab(vm = vm, onOpenStore = { page = "store" }) }
-            "store" -> MineSubPage(onBack = { page = "rules" }) { RuleStoreScreen(vm = vm) }
+            "store" -> MineSubPage(onBack = { page = null }) { RuleStoreScreen(vm = vm) }
             "blocklist" -> MineSubPage(onBack = { page = null }) { BlocklistPage(vm = vm) }
             "appearance" -> MineSubPage(onBack = { page = null }) { AppearancePage(vm = vm) }
             "sponsor" -> MineSubPage(onBack = { page = null }) { SponsorPage() }
@@ -210,7 +210,7 @@ private fun MineMenu(
                     },
                 )
             }
-            // 2. 规则管理 + 内容过滤（一张卡片两行）
+            // 2. 规则管理 + 规则商店 + 内容过滤（一张卡片三行）
             MineCard(onClick = null) {
                 MineMenuRow(
                     title = "规则管理",
@@ -222,6 +222,21 @@ private fun MineMenu(
                         )
                     },
                     onClick = onRules,
+                )
+                Box(
+                    modifier = Modifier.fillMaxWidth().padding(start = 16.dp)
+                        .height(0.5.dp).background(MiuixTheme.colorScheme.outline),
+                )
+                MineMenuRow(
+                    title = "规则商店",
+                    trailing = {
+                        Text(
+                            text = "从清单挑规则安装",
+                            fontSize = 14.sp,
+                            color = MiuixTheme.colorScheme.secondary,
+                        )
+                    },
+                    onClick = onStore,
                 )
                 Box(
                     modifier = Modifier.fillMaxWidth().padding(start = 16.dp)

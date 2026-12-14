@@ -223,10 +223,6 @@ fun ManageTab(vm: SearchViewModel, onOpenStore: () -> Unit = {}) {
                     onClick = { if (!vm.testingAllRules) vm.testAllRules() },
                 )
                 ManageMenuRow(
-                    title = "规则商店",
-                    onClick = onOpenStore,
-                )
-                ManageMenuRow(
                     title = "检查更新",
                     trailingText = if (checkingUpdates) "检查中…" else null,
                     onClick = {
