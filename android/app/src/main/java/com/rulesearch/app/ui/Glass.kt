@@ -66,10 +66,10 @@ fun Modifier.glassSurface(shape: Shape, solid: Color): Modifier {
         // 栈溢出闪退，2026-12-14 实测）。真折射只留给录制层外的底栏/
         // 多选胶囊；内容层组件走开放模拟：调透压层 + 强高光描边。
         this.clip(shape)
-            .background(solid.copy(alpha = if (dark) 0.52f else 0.48f))
+            .background(solid.copy(alpha = if (dark) 0.42f else 0.38f))
             .border(
-                width = 1.dp,
-                color = Color.White.copy(alpha = if (dark) 0.35f else 0.85f),
+                width = 1.5.dp,
+                color = Color.White.copy(alpha = if (dark) 0.55f else 0.95f),
                 shape = shape,
             )
     } else if (glass.hazeState != null) {
@@ -114,7 +114,7 @@ fun Modifier.glassSimulated(shape: Shape, solid: Color): Modifier {
     if (!glass.active) return this.clip(shape).background(solid)
     val dark = LocalIsDark.current
     val alpha = when {
-        glass.effect == GlassEffect.LIQUID -> if (dark) 0.72f else 0.68f
+        glass.effect == GlassEffect.LIQUID -> if (dark) 0.62f else 0.58f
         else -> if (dark) 0.93f else 0.92f
     }
     return this.clip(shape)
@@ -139,7 +139,7 @@ fun glassContainerColor(solid: Color): Color {
     if (!glass.active) return solid
     val dark = LocalIsDark.current
     val alpha = when {
-        glass.effect == GlassEffect.LIQUID -> if (dark) 0.72f else 0.68f
+        glass.effect == GlassEffect.LIQUID -> if (dark) 0.62f else 0.58f
         else -> if (dark) 0.93f else 0.92f
     }
     return solid.copy(alpha = alpha)
