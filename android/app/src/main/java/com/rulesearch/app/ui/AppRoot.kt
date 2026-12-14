@@ -90,6 +90,7 @@ import dev.chrisbanes.haze.blur.hazeBlur
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Button
@@ -437,7 +438,7 @@ private fun FloatingCapsuleBar(
                 },
             )
             .animateContentSize(
-                animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+                animationSpec = spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMedium),
             )
             .padding(8.dp),
     ) {
@@ -447,8 +448,8 @@ private fun FloatingCapsuleBar(
         AnimatedContent(
             targetState = selection != null,
             transitionSpec = {
-                (fadeIn(tween(180)) + scaleIn(tween(220), initialScale = 0.92f))
-                    .togetherWith(fadeOut(tween(140)) + scaleOut(tween(160), targetScale = 0.94f))
+                (fadeIn(tween(220, delayMillis = 60)) + scaleIn(tween(260, delayMillis = 60), initialScale = 0.96f))
+                    .togetherWith(fadeOut(tween(200)) + scaleOut(tween(200), targetScale = 0.92f))
             },
             label = "capsuleSelection",
         ) { inSelection ->
@@ -496,6 +497,7 @@ private fun FloatingCapsuleBar(
                 )
                 Column(
                     modifier = Modifier
+                        .capsuleStaggerIn(i)
                         .width(tabWidth)
                         .height(52.dp)
                         .clip(CircleShape)
@@ -527,6 +529,31 @@ private fun FloatingCapsuleBar(
     }
 }
 
+
+/**
+ * 胶囊内容逐个错开弹出：每项延迟 40ms，translateY 10dp→0 + scale 0.8→1 弹簧。
+ * 只动 graphicsLayer，过渡中点击不丢；进多选与回三标签共用。
+ */
+@Composable
+private fun Modifier.capsuleStaggerIn(index: Int): Modifier {
+    val progress = remember { Animatable(0f) }
+    val risePx = with(LocalDensity.current) { 10.dp.toPx() }
+    LaunchedEffect(Unit) {
+        delay(index * 40L)
+        progress.animateTo(
+            1f,
+            spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMedium),
+        )
+    }
+    val p = progress.value
+    return this.graphicsLayer {
+        alpha = p.coerceIn(0f, 1f)
+        scaleX = 0.8f + 0.2f * p
+        scaleY = 0.8f + 0.2f * p
+        translationY = (1f - p) * risePx
+    }
+}
+
 /** 多选功能栏内容：已选数量靠左 + 动作按钮均分剩余空间 + ✕ 靠右，形态沿用胶囊材质。 */
 @Composable
 private fun CapsuleSelectionContent(sel: CapsuleSelection, liquid: Boolean, dark: Boolean) {
@@ -536,16 +563,35 @@ private fun CapsuleSelectionContent(sel: CapsuleSelection, liquid: Boolean, dark
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
+        // 已选数变化时轻微跳动（scale 脉冲），首次出现不跳
+        val countPulse = remember { Animatable(1f) }
+        var lastCountText by remember { mutableStateOf<String?>(null) }
+        LaunchedEffect(sel.countText) {
+            if (lastCountText != null && lastCountText != sel.countText) {
+                countPulse.snapTo(1.18f)
+                countPulse.animateTo(
+                    1f,
+                    spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMedium),
+                )
+            }
+            lastCountText = sel.countText
+        }
         Text(
             text = sel.countText,
             fontSize = 14.sp,
             fontWeight = FontWeight.Bold,
             color = MiuixTheme.colorScheme.onSurface,
             maxLines = 1,
+            modifier = Modifier
+                .capsuleStaggerIn(0)
+                .graphicsLayer {
+                    scaleX = countPulse.value
+                    scaleY = countPulse.value
+                },
         )
         // 功能多（>=4）放不下时只用图标、不加文字；<=3 保持图标+文字
         val iconOnly = sel.actions.size >= 4
-        sel.actions.forEach { action ->
+        sel.actions.forEachIndexed { actionIndex, action ->
             val primary = action.kind == CapsuleActionKind.PRIMARY
             val danger = action.kind == CapsuleActionKind.DANGER
             val bg = when {
@@ -557,7 +603,7 @@ private fun CapsuleSelectionContent(sel: CapsuleSelection, liquid: Boolean, dark
             val fg = if (primary || danger) MiuixTheme.colorScheme.onPrimary
                 else MiuixTheme.colorScheme.onSurface
             Row(
-                modifier = Modifier.weight(1f).height(44.dp)
+                modifier = Modifier.weight(1f).capsuleStaggerIn(actionIndex + 1).height(44.dp)
                     .clip(CircleShape)
                     .background(bg)
                     .clickable(enabled = action.enabled) { action.onClick() }
@@ -587,7 +633,7 @@ private fun CapsuleSelectionContent(sel: CapsuleSelection, liquid: Boolean, dark
         }
         // 退出多选
         Box(
-            modifier = Modifier.size(44.dp)
+            modifier = Modifier.capsuleStaggerIn(sel.actions.size + 1).size(44.dp)
                 .clip(CircleShape)
                 .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.08f))
                 .clickable { sel.onExit() },
