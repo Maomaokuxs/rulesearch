@@ -668,41 +668,14 @@ private fun AppearancePage(vm: SearchViewModel) {
             }
         }
         Spacer(modifier = Modifier.height(16.dp))
-        // 亮度组
-        Text(
-            text = "亮度",
-            fontWeight = FontWeight.Medium,
-            fontSize = 17.sp,
-            color = MiuixTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(start = 32.dp, bottom = 8.dp),
-        )
+        // 深浅模式：一行 + 锚定下拉
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
                 .clip(glassCardShape(16.dp))
-                .background(cardBackground()),
+                .background(cardBackground())
+                .padding(horizontal = 16.dp),
         ) {
-            ThemeMode.entries.forEachIndexed { i, mode ->
-                if (i > 0) {
-                    Box(
-                        modifier = Modifier.fillMaxWidth().padding(start = 16.dp)
-                            .height(0.5.dp).background(MiuixTheme.colorScheme.outline),
-                    )
-                }
-                MineMenuRow(
-                    title = mode.label,
-                    trailing = {
-                        if (vm.themeMode == mode) {
-                            Text(
-                                text = "✓",
-                                fontSize = 17.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MiuixTheme.colorScheme.primary,
-                            )
-                        }
-                    },
-                    onClick = { vm.setTheme(mode) },
-                )
-            }
+            ThemeModeDropdown(vm)
         }
         Spacer(modifier = Modifier.height(16.dp))
         // 高亮色组
@@ -775,6 +748,79 @@ private fun AppearancePage(vm: SearchViewModel) {
             BackgroundImageGroup(vm)
         }
         Spacer(modifier = Modifier.height(24.dp + LocalFloatingBarInset.current))
+    }
+}
+
+/**
+ * 深浅模式一行下拉：当前值 + ⌄，点击在箭头下方展开锚定小下拉框
+ * （圆角 16、阴影、三行单选、选中加粗打勾），点选生效收起、点外面收起。
+ */
+@Composable
+private fun ThemeModeDropdown(vm: SearchViewModel) {
+    var expanded by remember { mutableStateOf(false) }
+    Box(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .clickable { expanded = true }
+                .padding(vertical = 16.dp),
+        ) {
+            Text(
+                text = "深浅模式",
+                fontSize = 16.sp,
+                color = MiuixTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = vm.themeMode.label,
+                fontSize = 15.sp,
+                color = MiuixTheme.colorScheme.secondary,
+            )
+            Text(
+                text = "  ⌄",
+                fontSize = 15.sp,
+                color = MiuixTheme.colorScheme.secondary,
+            )
+        }
+        androidx.compose.material3.DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            modifier = Modifier
+                .background(MiuixTheme.colorScheme.surface)
+                .width(200.dp),
+            shape = RoundedCornerShape(16.dp),
+            shadowElevation = 8.dp,
+        ) {
+            ThemeMode.entries.forEach { mode ->
+                val selected = vm.themeMode == mode
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth()
+                        .clickable {
+                            vm.setTheme(mode)
+                            expanded = false
+                        }
+                        .padding(horizontal = 16.dp, vertical = 13.dp),
+                ) {
+                    Text(
+                        text = mode.label,
+                        fontSize = 15.sp,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                        color = MiuixTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (selected) {
+                        Text(
+                            text = "✓",
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MiuixTheme.colorScheme.primary,
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -1022,22 +1068,12 @@ private fun AppearanceHyper(vm: SearchViewModel) {
                 }
             }
             SmallTitle(
-                text = "亮度",
+                text = "深浅模式",
                 insideMargin = PaddingValues(start = 4.dp, top = 16.dp, bottom = 8.dp),
             )
             HyperGroupCard {
-                ThemeMode.entries.forEach { mode ->
-                    HyperMenuRow(
-                        icon = when (mode) {
-                            ThemeMode.SYSTEM -> MiuixIcons.Settings
-                            ThemeMode.LIGHT -> MiuixIcons.Show
-                            ThemeMode.DARK -> MiuixIcons.Hide
-                        },
-                        title = mode.label,
-                        summary = "",
-                        onClick = { vm.setTheme(mode) },
-                        trailing = { HyperRadio(selected = vm.themeMode == mode) },
-                    )
+                Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                    ThemeModeDropdown(vm)
                 }
             }
             SmallTitle(
