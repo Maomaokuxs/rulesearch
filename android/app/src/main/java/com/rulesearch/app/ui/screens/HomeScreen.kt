@@ -5,6 +5,7 @@ import androidx.compose.animation.AnimatedContentScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -32,12 +34,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rulesearch.app.SearchViewModel
+import com.rulesearch.app.UiStyle
+import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
+import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** 首页：标题与历史在上方，搜索框沉底锚定在底部导航上方（拇指区）。点搜索框进独立搜索页。 */
@@ -54,32 +62,59 @@ internal fun HomeView(
         vm.search()
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        Column(
-            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-                .padding(top = 220.dp, bottom = 104.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Top,
-        ) {
-            Text(
-                text = "RuleSearch",
-                fontWeight = FontWeight.ExtraBold,
-                fontSize = 38.sp,
+    val hyper = LocalUiStyle.current == UiStyle.HYPER
+    val scrollBehavior = MiuixScrollBehavior()
+    Column(modifier = Modifier.fillMaxSize()) {
+        // 澎湃：大标题顶栏（只上标签页首页态，结果页/搜索页保持现有页头）
+        if (hyper) {
+            TopAppBar(
+                title = "搜索",
+                largeTitle = "搜索",
+                color = pageBackground(),
+                scrollBehavior = scrollBehavior,
             )
-            // 历史搜索
-            if (vm.history.isNotEmpty()) {
-                var histEdit by remember { mutableStateOf(false) }
-                BackHandler(enabled = histEdit) { histEdit = false }
-                HistoryFlow(
-                    history = vm.history,
-                    editMode = histEdit,
-                    onEnterEdit = { histEdit = true },
-                    onExitEdit = { histEdit = false },
-                    onSearch = { go(it) },
-                    onDelete = { vm.deleteHistoryItem(it) },
-                )
-            }
         }
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            Column(
+                modifier = Modifier.fillMaxSize()
+                    .then(
+                        if (hyper) Modifier.nestedScroll(scrollBehavior.nestedScrollConnection)
+                        else Modifier
+                    )
+                    .verticalScroll(rememberScrollState())
+                    .padding(top = if (hyper) 8.dp else 220.dp, bottom = 104.dp),
+                horizontalAlignment = Alignment.Start,
+                verticalArrangement = Arrangement.Top,
+            ) {
+                if (!hyper) {
+                    Text(
+                        text = "RuleSearch",
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 38.sp,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                // 历史搜索
+                if (vm.history.isNotEmpty()) {
+                    var histEdit by remember { mutableStateOf(false) }
+                    BackHandler(enabled = histEdit) { histEdit = false }
+                    if (hyper) {
+                        SmallTitle(
+                            text = "历史搜索",
+                            insideMargin = PaddingValues(start = 20.dp, top = 8.dp, bottom = 4.dp),
+                        )
+                    }
+                    HistoryFlow(
+                        history = vm.history,
+                        editMode = histEdit,
+                        onEnterEdit = { histEdit = true },
+                        onExitEdit = { histEdit = false },
+                        onSearch = { go(it) },
+                        onDelete = { vm.deleteHistoryItem(it) },
+                    )
+                }
+            }
         // 底部锚定：零规则提示（有的话）在上，搜索框在下，距底 16dp
         Column(
             modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
@@ -119,6 +154,7 @@ internal fun HomeView(
                 sharedTransitionScope = sharedTransitionScope,
                 animatedVisibilityScope = animatedVisibilityScope,
             )
+            }
         }
     }
 }
@@ -144,6 +180,14 @@ private fun HistoryFlow(
             Box(
                 modifier = Modifier.clip(CircleShape)
                     .background(cardBackground())
+                    // 澎湃：胶囊加 1.5dp 描边，质感加厚
+                    .then(
+                        if (LocalUiStyle.current == UiStyle.HYPER) {
+                            Modifier.border(1.5.dp, MiuixTheme.colorScheme.outline, CircleShape)
+                        } else {
+                            Modifier
+                        }
+                    )
                     .combinedClickable(
                         onClick = {
                             if (editMode) onExitEdit() else onSearch(h)

@@ -42,6 +42,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rulesearch.app.SearchViewModel
+import com.rulesearch.app.UiStyle
 import com.rulesearch.app.StoreRule
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
@@ -303,7 +304,7 @@ fun RuleStoreScreen(vm: SearchViewModel) {
                     Text(
                         text = if (allVisibleSelected) "取消全选" else "全选",
                         fontSize = 15.sp,
-                        fontWeight = FontWeight.Medium,
+                        fontWeight = if (LocalUiStyle.current == UiStyle.HYPER) FontWeight.Bold else FontWeight.Medium,
                         color = MiuixTheme.colorScheme.primary,
                         modifier = Modifier.clip(RoundedCornerShape(8.dp))
                             .clickable {
@@ -321,7 +322,10 @@ fun RuleStoreScreen(vm: SearchViewModel) {
                             .clickable(enabled = selected.isNotEmpty() && !batchInstalling) {
                                 installSelected()
                             }
-                            .padding(horizontal = 20.dp, vertical = 10.dp),
+                            .padding(
+                            horizontal = if (LocalUiStyle.current == UiStyle.HYPER) 24.dp else 20.dp,
+                            vertical = if (LocalUiStyle.current == UiStyle.HYPER) 12.dp else 10.dp,
+                        ),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(

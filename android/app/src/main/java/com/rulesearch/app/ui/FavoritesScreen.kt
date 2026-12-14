@@ -24,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -31,24 +32,38 @@ import androidx.compose.ui.unit.sp
 import com.rulesearch.app.FavoriteUi
 import com.rulesearch.app.SearchResultUi
 import com.rulesearch.app.SearchViewModel
+import com.rulesearch.app.UiStyle
+import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** 收藏页（底部 dock 的"收藏"标签）。 */
 @Composable
 fun FavoritesTab(vm: SearchViewModel) {
     var opened by remember { mutableStateOf<FavoriteUi?>(null) }
+    val hyper = LocalUiStyle.current == UiStyle.HYPER
+    val scrollBehavior = MiuixScrollBehavior()
 
     Column(
         modifier = Modifier.fillMaxSize().background(pageBackground()),
     ) {
-        Text(
-            text = "收藏",
-            fontWeight = FontWeight.ExtraBold,
-            fontSize = 32.sp,
-            color = MiuixTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(start = 24.dp, end = 20.dp, top = 64.dp, bottom = 16.dp),
-        )
+        if (hyper) {
+            TopAppBar(
+                title = "收藏",
+                largeTitle = "收藏",
+                color = pageBackground(),
+                scrollBehavior = scrollBehavior,
+            )
+        } else {
+            Text(
+                text = "收藏",
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 32.sp,
+                color = MiuixTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(start = 24.dp, end = 20.dp, top = 64.dp, bottom = 16.dp),
+            )
+        }
         if (vm.favorites.isEmpty()) {
             Box(
                 modifier = Modifier.fillMaxSize(),
@@ -62,7 +77,10 @@ fun FavoritesTab(vm: SearchViewModel) {
             }
         } else {
             LazyColumn(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().then(
+                    if (hyper) Modifier.nestedScroll(scrollBehavior.nestedScrollConnection)
+                    else Modifier
+                ),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {

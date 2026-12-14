@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.rulesearch.app.UiStyle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -141,8 +142,15 @@ internal fun SearchBoxStatic(
     sharedTransitionScope: SharedTransitionScope,
     animatedVisibilityScope: AnimatedContentScope,
 ) {
-    val btnSize = if (boxH >= 56.dp) 46.dp else 38.dp
-    val iconSize = if (boxH >= 56.dp) 24.dp else 20.dp
+    val hyper = LocalUiStyle.current == UiStyle.HYPER
+    val btnSize = when {
+        boxH >= 56.dp -> if (hyper) 48.dp else 46.dp
+        else -> if (hyper) 40.dp else 38.dp
+    }
+    val iconSize = when {
+        boxH >= 56.dp -> if (hyper) 26.dp else 24.dp
+        else -> if (hyper) 22.dp else 20.dp
+    }
     val fontSize = if (boxH >= 56.dp) 15.sp else 14.sp
     val searchBoxState = with(sharedTransitionScope) {
         rememberSharedContentState(key = "searchBox")
@@ -170,8 +178,10 @@ internal fun SearchBoxStatic(
             .clip(RoundedCornerShape(16.dp))
             .background(MiuixTheme.colorScheme.secondaryContainer)
             .border(
-                width = 1.dp,
-                color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.25f),
+                // 澎湃：2dp 文字色描边加厚；经典 1dp 25% alpha
+                width = if (hyper) 2.dp else 1.dp,
+                color = if (hyper) MiuixTheme.colorScheme.onSurface
+                else MiuixTheme.colorScheme.onSurface.copy(alpha = 0.25f),
                 shape = RoundedCornerShape(16.dp),
             )
             .clickable { onClick() },
