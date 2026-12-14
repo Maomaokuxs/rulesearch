@@ -65,6 +65,8 @@ fun MineTab(vm: SearchViewModel) {
     LaunchedEffect(vm.openStoreRequest) {
         if (vm.openStoreRequest > 0) {
             page = "store"
+            // 消费掉这次请求：不然下次进“我的”页 effect 重跑又跳商店
+            vm.consumeOpenStoreRequest()
         }
     }
 
