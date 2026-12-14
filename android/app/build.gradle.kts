@@ -21,7 +21,7 @@ android {
         minSdk = 26 // Chaquopy 17 要求 minSdk >= 24；26 起可用自适应图标
         targetSdk = 37
         versionCode = 5
-        versionName = "0.2.1"
+        versionName = "0.2.0"
 
         ndk {
             // Python 3.13 只支持 arm64-v8a / x86_64；真机只留 arm64 构建最快
