@@ -59,7 +59,13 @@ def _builtin_blocklist_path():
 def _user_blocklist_path():
     """用户自建过滤词表（内容过滤页增删）。"""
     if _user_rules_dir:
-        return os.path.join(os.path.dirname(_user_rules_dir), "blocked_words.txt")
+        state_path = os.path.join(
+        os.path.dirname(_user_rules_dir), "state", "blocked_words.txt"
+    )
+    if os.path.exists(state_path):
+        return state_path
+    # 兼容旧路径：filesDir 根目录散放的同名文件（Kotlin 层会迁移）
+    return os.path.join(os.path.dirname(_user_rules_dir), "blocked_words.txt")
     return None
 
 
