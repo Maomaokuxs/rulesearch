@@ -469,7 +469,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
     /** 足迹：点开过的结果，新在前，最多 100 条 */
     var footprints by mutableStateOf<List<FootprintUi>>(emptyList())
         private set
-    /** 用户自建内容过滤词（标题命中即过滤），存 filesDir/blocked_words.txt；
+    /** 用户自建内容过滤词（标题命中即过滤），存 filesDir/state/blocked_words.txt；
      * 另有一份内置词表打包在 APK 内（用户不可见），搜索时两份合并生效。
      * 界面展示时过滤掉内置词（文件本身不动）。 */
     var blockedWords by mutableStateOf<List<String>>(emptyList())
@@ -863,9 +863,32 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
     private fun userRulesDir(): File =
         File(getApplication<Application>().filesDir, "rules").also { it.mkdirs() }
 
+    /**
+     * 状态文件统一收纳 filesDir/state/（英文名），不在 filesDir 根目录散放。
+     * 旧版散在根目录的同名文件首次访问时迁移进来；迁移失败回退旧路径不崩。
+     */
+    private fun stateFile(name: String): File {
+        val filesDir = getApplication<Application>().filesDir
+        val dir = File(filesDir, "state").also { it.mkdirs() }
+        val target = File(dir, name)
+        if (!target.exists()) {
+            val legacy = File(filesDir, name)
+            if (legacy.exists()) {
+                val moved = try {
+                    legacy.renameTo(target) || run {
+                        legacy.copyTo(target, overwrite = false); legacy.delete(); true
+                    }
+                } catch (e: Exception) {
+                    false
+                }
+                if (!moved && !target.exists()) return legacy
+            }
+        }
+        return target
+    }
+
     /** 检测结果落盘文件：重启 App 后检测状态还在。 */
-    private fun ruleHealthFile(): File =
-        File(getApplication<Application>().filesDir, "rule_health.json")
+    private fun ruleHealthFile(): File = stateFile("rule_health.json")
 
     /** 读落盘的检测结果；文件不存在或损坏时返回空。 */
     private fun loadPersistedHealth(): Map<String, RuleHealth> {
@@ -1329,8 +1352,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
 
     // ===== 内容过滤 =====
 
-    private fun blocklistFile(): File =
-        File(getApplication<Application>().filesDir, "blocked_words.txt")
+    private fun blocklistFile(): File = stateFile("blocked_words.txt")
 
     private fun loadBlockedWords(): List<String> {
         val f = blocklistFile()
