@@ -1384,6 +1384,28 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         refreshBlockedWordsDisplay()
     }
 
+    /** 批量添加过滤词（导入/多行输入）：去空白去重合并，返回（新增，跳过）。 */
+    fun addBlockedWords(words: List<String>): Pair<Int, Int> {
+        var added = 0
+        var skipped = 0
+        val merged = allBlockedWords.toMutableList()
+        for (raw in words) {
+            val w = raw.trim()
+            if (w.isEmpty() || w in merged || w in builtinWords) {
+                skipped++
+            } else {
+                merged += w
+                added++
+            }
+        }
+        if (added > 0) {
+            allBlockedWords = merged
+            saveBlockedWords()
+            refreshBlockedWordsDisplay()
+        }
+        return added to skipped
+    }
+
     fun removeBlockedWord(w: String) {
         allBlockedWords = allBlockedWords - w
         saveBlockedWords()
