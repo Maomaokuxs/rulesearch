@@ -6,6 +6,7 @@ import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme as materialDarkColorScheme
@@ -47,7 +48,18 @@ class MainActivity : ComponentActivity() {
         if (!Python.isStarted()) {
             Python.start(AndroidPlatform(this))
         }
-        enableEdgeToEdge()
+        // 状态栏/导航栏全透明：默认导航栏带半透明 scrim 条带压在应用之上，
+        // 底部会出现一条横条、胶囊点按时像钻到它底下（2026-12-15 用户反馈）
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.auto(
+                android.graphics.Color.TRANSPARENT,
+                android.graphics.Color.TRANSPARENT,
+            ),
+            navigationBarStyle = SystemBarStyle.auto(
+                android.graphics.Color.TRANSPARENT,
+                android.graphics.Color.TRANSPARENT,
+            ),
+        )
         setContent {
             // 外观模式存在 ViewModel 里（State）：切换后读它的组合全部重组，立即变色；
             // 同一个 ViewModel 实例传给 AppRoot，避免建两份。
