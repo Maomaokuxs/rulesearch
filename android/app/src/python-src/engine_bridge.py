@@ -401,31 +401,40 @@ def _check_updates_legacy():
     return json.dumps(out, ensure_ascii=False)
 
 
-# Mirror for raw.githubusercontent.com, used when the primary host is unreachable.
+# 规则源多源顺序尝试：GitHub 主源 -> jsdelivr 镜像 -> 国内镜像。
+# 国内镜像（Gitee/GitCode）仓库建好后把 raw 基础地址填进 _DOMESTIC_BASE
+# 即可启用，留空表示未配置、跳过。地址一律英文路径。
 _RAW_BASE = "https://raw.githubusercontent.com/Maomaokuxs/rulesearch/main/"
 _JSDELIVR_BASE = "https://cdn.jsdelivr.net/gh/Maomaokuxs/rulesearch@main/"
-
-
-def _mirror_url(url):
-    """Map a raw.githubusercontent.com URL to its jsdelivr mirror; None otherwise."""
-    if url.startswith(_RAW_BASE):
-        return _JSDELIVR_BASE + url[len(_RAW_BASE):]
-    return None
+_DOMESTIC_BASE = ""  # TODO: 国内镜像 raw 基础地址，如 https://gitee.com/<user>/rulesearch/raw/main/
+_SOURCES = [
+    ("GitHub", _RAW_BASE),
+    ("jsdelivr 镜像", _JSDELIVR_BASE),
+    ("国内镜像", _DOMESTIC_BASE),
+]
+_last_source = ""
 
 
 def _http_get_text(url, timeout=15):
-    """GET text; on failure retry via the jsdelivr mirror for raw.githubusercontent URLs."""
-    try:
+    """GET text；raw.githubusercontent 地址按源顺序尝试并记录实际走的源。"""
+    global _last_source
+    if not url.startswith(_RAW_BASE):
         resp = new_session().get(url, timeout=timeout)
         resp.raise_for_status()
         return resp.text
-    except Exception:
-        mirror = _mirror_url(url)
-        if mirror is None:
-            raise
-        resp = new_session().get(mirror, timeout=timeout)
-        resp.raise_for_status()
-        return resp.text
+    rel = url[len(_RAW_BASE):]
+    last_err = None
+    for name, base_url in _SOURCES:
+        if not base_url:
+            continue
+        try:
+            resp = new_session().get(base_url + rel, timeout=timeout)
+            resp.raise_for_status()
+            _last_source = name
+            return resp.text
+        except Exception as e:  # noqa: BLE001
+            last_err = e
+    raise last_err
 
 
 def _fetch_manifest():
@@ -468,6 +477,7 @@ def fetch_store():
             "version": ver,
             "file": entry.get("file") or os.path.basename(url),
             "update_url": url,
+            "source": _last_source,
         }
         if name in local:
             local_ver = _rule_meta(local[name])["version"]

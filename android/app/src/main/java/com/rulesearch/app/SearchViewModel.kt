@@ -1698,6 +1698,10 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
             ok
         }
 
+    /** 规则商店本次实际走的源（GitHub/jsdelivr 镜像/国内镜像），界面展示用。 */
+    var storeSource by mutableStateOf("")
+        private set
+
     /** 规则商店：拉清单并与本地比 version。返回（列表，错误信息）；清单拉不到时错误非空。 */
     suspend fun fetchStore(): Pair<List<StoreRule>, String?> = withContext(Dispatchers.IO) {
         val arr = JSONArray(
@@ -1722,6 +1726,9 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
                 file = o.optString("file"),
                 status = o.optString("status"),
             )
+        }
+        if (arr.length() > 0) {
+            storeSource = arr.getJSONObject(0).optString("source")
         }
         list to null
     }
