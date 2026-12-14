@@ -98,4 +98,8 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-core")
     implementation("androidx.compose.animation:animation")
+
+    // Haze：背景模糊（毛玻璃），Miuix 悬浮胶囊底栏用
+    implementation("dev.chrisbanes.haze:haze:2.2.0")
+    implementation("dev.chrisbanes.haze:haze-blur:2.2.0")
 }
