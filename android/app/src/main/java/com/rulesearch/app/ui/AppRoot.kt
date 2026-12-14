@@ -356,8 +356,8 @@ fun AppRoot(
  * Miuix 悬浮胶囊底栏（A 案）：居中胶囊，选中项 primary 胶囊底在标签间滑动。
  * BLUR：毛玻璃半透明底（Haze 背景模糊）+ 半透明白描边 + 柔和阴影；
  * LIQUID：Backdrop 液态玻璃——轻模糊 + 边缘折射 + 色散 + 饱和度提升 + 高光描边，
- * 与毛玻璃一眼可分；选中胶囊改高斯磨砂（强模糊 + 半透明压层 + onSurface 字），
- * 外层折射、内层磨砂形成材质对比。内容从栏下滚过。
+ * 与毛玻璃一眼可分；选中胶囊 primary 色块带一点透（alpha 88%）。
+ * 内容从栏下滚过。
  */
 @Composable
 private fun FloatingCapsuleBar(
