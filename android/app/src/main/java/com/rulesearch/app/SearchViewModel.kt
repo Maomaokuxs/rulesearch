@@ -1874,8 +1874,9 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** 当前 tab 的结果（含可访问筛选、网盘品牌筛选和排序） */
-    val currentTabResults: List<SearchResultUi> by derivedStateOf {
-        val list = (groupedResults.getOrNull(selectedTab)?.second ?: emptyList())
+    /** 指定子页（网盘/磁力）的结果列表，子 pager 每页一份。 */
+    fun tabResults(index: Int): List<SearchResultUi> {
+        val list = (groupedResults.getOrNull(index)?.second ?: emptyList())
             // 只显示可访问：检测失效的隐藏，未检测/检测中/未测出/磁力保留
             .filter { !onlyReachable || linkStatus[it.url] != LinkStatus.Unreachable }
             // 网盘品牌筛选：非网盘链接（磁力等）不受影响
@@ -1920,6 +1921,10 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
                 list.sortedByDescending { parseTimeMs(it.time) ?: Long.MIN_VALUE }
             SortMode.SOURCE -> list.sortedBy { it.source }
         }
+    }
+
+    val currentTabResults: List<SearchResultUi> by derivedStateOf {
+        tabResults(selectedTab)
     }
 
     companion object {
