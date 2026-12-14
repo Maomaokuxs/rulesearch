@@ -51,8 +51,6 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -258,7 +256,6 @@ private fun MineMenu(
             MineCard(onClick = onSponsor) {
                 MineMenuRow(
                     title = "赞助支持",
-                    icon = Icons.Filled.Favorite,
                     trailing = {
                         Text(
                             text = "请作者喝杯咖啡",
@@ -297,7 +294,6 @@ private fun MineMenuRow(
     title: String,
     trailing: @Composable (() -> Unit)? = null,
     onClick: (() -> Unit)? = null,
-    icon: ImageVector? = null,
 ) {
     val mod = Modifier.fillMaxWidth().heightIn(min = 54.dp)
         .padding(horizontal = 16.dp, vertical = 12.dp)
@@ -306,15 +302,6 @@ private fun MineMenuRow(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (icon != null) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = MiuixTheme.colorScheme.onSurface,
-                modifier = Modifier.size(24.dp),
-            )
-            Spacer(modifier = Modifier.width(12.dp))
-        }
         Text(
             text = title,
             fontWeight = FontWeight.Medium,
