@@ -49,6 +49,8 @@ import androidx.compose.ui.unit.sp
 import com.rulesearch.app.SearchViewModel
 import kotlinx.coroutines.delay
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.extended.ChevronBackward
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
@@ -118,9 +120,9 @@ internal fun SearchPage(
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    imageVector = MiuixIcons.Demibold.ChevronBackward,
                     contentDescription = "返回",
-                    tint = MiuixTheme.colorScheme.onSurface,
+                    tint = MiuixTheme.colorScheme.primary,
                     modifier = Modifier.size(24.dp),
                 )
             }
