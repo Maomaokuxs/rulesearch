@@ -205,7 +205,7 @@ fun MineTab(vm: SearchViewModel) {
             // 下层整层暗色：全屏暗罩盖住一级，二级页滑入时整层压暗
             Box(modifier = Modifier.fillMaxSize()
                 .offset(y = -statusTop)
-                .requiredHeight(LocalConfiguration.current.screenHeightDp.dp)
+                .requiredHeight(LocalConfiguration.current.screenHeightDp.dp + 96.dp)
                 .background(Color.Black.copy(alpha = 0.45f * (1f - backProgress))))
             BlockTouches()
             key("licenseDetail") {
@@ -217,13 +217,15 @@ fun MineTab(vm: SearchViewModel) {
                 Box(
                     modifier = Modifier.fillMaxWidth()
                         .offset(y = -statusTop)
-                        .requiredHeight(LocalConfiguration.current.screenHeightDp.dp)
+                        .requiredHeight(LocalConfiguration.current.screenHeightDp.dp + 96.dp)
                         .graphicsLayer {
                             translationX = (1f - detailEnter) * size.width
                             // 左缘投影：滑入时在下层上投下影子
-                            shadowElevation = 48f * detailEnter * (1f - detailEnter * 0.85f)
-                            shape = RoundedCornerShape(topStart = screenCorner, bottomStart = screenCorner)
-                            clip = true
+                            if (detailEnter < 0.999f) {
+                                shadowElevation = 48f * detailEnter * (1f - detailEnter * 0.85f)
+                                shape = RoundedCornerShape(topStart = screenCorner, bottomStart = screenCorner)
+                                clip = true
+                            }
                         },
                 ) {
                     PredictiveBackPage(
@@ -231,7 +233,8 @@ fun MineTab(vm: SearchViewModel) {
                         onProgress = { backProgress = it },
                     ) {
                         SecondaryPageBackground(vm)
-                        Box(modifier = Modifier.fillMaxSize()
+                        Box(modifier = Modifier.fillMaxWidth()
+                            .requiredHeight(LocalConfiguration.current.screenHeightDp.dp)
                             .padding(top = statusTop)
                             .graphicsLayer { alpha = (detailEnter * 1.5f).coerceAtMost(1f) }) {
                             MineSubPage(onBack = { selectedLicense = null }) {
@@ -265,7 +268,7 @@ fun MineTab(vm: SearchViewModel) {
             // 下层变暗随滑入加深、随预测性返回手势消退
             Box(modifier = Modifier.fillMaxSize()
                 .offset(y = -statusTop)
-                .requiredHeight(LocalConfiguration.current.screenHeightDp.dp)
+                .requiredHeight(LocalConfiguration.current.screenHeightDp.dp + 96.dp)
                 .background(Color.Black.copy(alpha = 0.45f * enter * (1f - backProgress))))
             BlockTouches()
         }
@@ -277,21 +280,24 @@ fun MineTab(vm: SearchViewModel) {
                 Box(
                     modifier = Modifier.fillMaxWidth()
                         .offset(y = -statusTop)
-                        .requiredHeight(LocalConfiguration.current.screenHeightDp.dp)
+                        .requiredHeight(LocalConfiguration.current.screenHeightDp.dp + 96.dp)
                         .graphicsLayer {
                             // 整页不做 alpha 淡入：透明会露出下层一级菜单；淡入只加在内容层
                             translationX = (1f - enter) * size.width
                             // 左缘投影：整屏滑入时影子扫过一级页，更立体
-                            shadowElevation = 48f * enter * (1f - enter * 0.85f)
-                            shape = RoundedCornerShape(topStart = screenCorner, bottomStart = screenCorner)
-                            clip = true
+                            if (enter < 0.999f) {
+                                shadowElevation = 48f * enter * (1f - enter * 0.85f)
+                                shape = RoundedCornerShape(topStart = screenCorner, bottomStart = screenCorner)
+                                clip = true
+                            }
                         },
                 ) {
                     PredictiveBackPage(onBack = goBack, onProgress = { backProgress = it }) {
                         SecondaryPageBackground(vm)
                         // 内容层淡入：背景已不透明盖住一级，淡入只作用内容，
                         // 滑入不顿挫、也不会透出一级菜单（2026-12-15 用户要求）
-                        Box(modifier = Modifier.fillMaxSize()
+                        Box(modifier = Modifier.fillMaxWidth()
+                            .requiredHeight(LocalConfiguration.current.screenHeightDp.dp)
                             .padding(top = statusTop)
                             .graphicsLayer { alpha = (enter * 1.5f).coerceAtMost(1f) }) {
                         when (page) {
