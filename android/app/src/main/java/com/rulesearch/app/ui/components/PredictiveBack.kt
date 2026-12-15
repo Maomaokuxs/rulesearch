@@ -76,7 +76,13 @@ fun PredictiveBackPage(
                 edge = event.swipeEdge
                 onProgress(progress)
             }
-            // 手势完成（或返回键）：执行返回，进度清零避免下一页带着缩放
+            // 手势完成（或返回键）：先整页滑出屏外再执行返回，恢复原版
+            // 滑入/滑出对称手感（2026-12-15 用户定，缩放预览与原版不同）
+            animate(
+                initialValue = progress,
+                targetValue = 1f,
+                animationSpec = tween(240),
+            ) { value, _ -> progress = value; onProgress(value) }
             progress = 0f
             onProgress(0f)
             onBack()
@@ -99,14 +105,13 @@ fun PredictiveBackPage(
             .graphicsLayer {
                 val p = progress
                 if (p > 0f) {
+                    // 原版手感：整页跟手横向滑出，不缩放；下层整层暗罩
+                    // 随进度消退（onProgress），左缘圆角匹配屏幕物理圆角
                     val dir = if (edge == BackEventCompat.EDGE_LEFT) 1f else -1f
-                    scaleX = 1f - 0.08f * p
-                    scaleY = 1f - 0.08f * p
-                    translationX = dir * size.width * 0.16f * p
-                    // 四角圆角匹配屏幕物理圆角，缩放时不露方角
+                    translationX = dir * size.width * p
                     shape = RoundedCornerShape(screenCorner)
                     clip = true
-                    shadowElevation = 36f * p
+                    shadowElevation = 36f * (1f - p)
                 }
             },
     ) {
