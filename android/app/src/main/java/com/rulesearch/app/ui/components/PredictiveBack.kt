@@ -3,6 +3,7 @@ package com.rulesearch.app.ui.components
 import android.os.Build
 import android.view.RoundedCorner
 import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
@@ -19,6 +20,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
@@ -45,7 +47,7 @@ fun rememberScreenCornerRadius(): Dp {
 }
 
 /**
- * 预测性返回容器：手势拖动时当前页先缩放成小窗口（约 0.88）+ 圆角，
+ * 预测性返回容器：手势拖动时当前页右缘锚定缩放成小窗口（约 0.94）+ 圆角，
  * 露出下层页面预览，手指停住保持预览；松手完成才滑出并执行 [onBack]，
  * 取消则动画弹回原位（2026-12-15 用户定：先缩放成小窗口，不是整页推走）。
  *
@@ -75,11 +77,12 @@ fun PredictiveBackPage(
                 progress = event.progress
                 onProgress(progress)
             }
-            // 手势完成（或返回键）：小窗口整窗向右滑出屏外再执行返回
+            // 手势完成（或返回键）：小窗口整窗向右滑出屏外再执行返回。
+            // 420ms 强调减速：240ms 太快像闪走（2026-12-15 用户实测）
             animate(
                 initialValue = 0f,
                 targetValue = 1f,
-                animationSpec = tween(240),
+                animationSpec = tween(420, easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)),
             ) { value, _ -> exit = value; onProgress(value) }
             progress = 0f
             exit = 0f
@@ -91,7 +94,7 @@ fun PredictiveBackPage(
                 animate(
                     initialValue = progress,
                     targetValue = 0f,
-                    animationSpec = tween(220),
+                    animationSpec = tween(360, easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)),
                 ) { value, _ -> progress = value; onProgress(value) }
             }
             throw e
@@ -105,16 +108,17 @@ fun PredictiveBackPage(
                 val p = progress
                 val e = exit
                 if (p > 0f || e > 0f) {
-                    // 预览映射：进度到约六成即缩放成 0.88 小窗口并保持，
-                    // 手指停住预览不动；只轻微右移，不整页推走
-                    // （旧映射平移全宽、缩放仅 0.94，拉一下页面就没了，
-                    // 2026-12-15 用户实测）。方向统一向右走。
+                    // 预览映射：进度到约六成即右缘锚定缩放成 0.94 小窗口
+                    // 并保持，手指停住预览不动；右缘贴住、左边收进来，
+                    // 配右进右出方向感最顺（2026-12-15 用户选右缘锚定，
+                    // 且 0.88 幅度太大收至 0.94）。松手完成才向右滑出。
                     val t = (p / 0.6f).coerceIn(0f, 1f)
                     val preview = t * t * (3f - 2f * t)
-                    val scale = 1f - 0.12f * preview
+                    val scale = 1f - 0.06f * preview
+                    transformOrigin = TransformOrigin(1f, 0.5f)
                     scaleX = scale
                     scaleY = scale
-                    translationX = size.width * (0.05f * preview + e)
+                    translationX = size.width * e
                     alpha = 1f - 0.25f * e
                     shape = RoundedCornerShape(screenCorner + 10.dp * preview)
                     clip = true
