@@ -10,6 +10,7 @@ import android.provider.MediaStore
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
@@ -292,6 +293,7 @@ private fun MineMenu(
                     },
                 )
             }
+            BackupSection(vm, hyper = false)
             // 4. 赞助支持
             MineCard(onClick = onSponsor) {
                 MineMenuRow(
@@ -564,6 +566,18 @@ private fun MineMenuHyper(
                     onClick = onAppearance,
                 )
                 HyperMenuRow(
+                    icon = MiuixIcons.Layers,
+                    title = "导出备份",
+                    summary = "规则/收藏/设置等用户数据",
+                    onClick = { backupExport?.invoke() },
+                )
+                HyperMenuRow(
+                    icon = MiuixIcons.Refresh,
+                    title = "导入恢复",
+                    summary = "从备份 zip 恢复数据",
+                    onClick = { backupImport?.invoke() },
+                )
+                HyperMenuRow(
                     icon = MiuixIcons.Update,
                     title = "检查更新",
                     summary = if (vm.hasNewVersion) {
@@ -587,6 +601,7 @@ private fun MineMenuHyper(
                     onClick = onAbout,
                 )
             }
+            BackupSection(vm, hyper = true)
             Spacer(modifier = Modifier.height(24.dp + LocalFloatingBarInset.current))
         }
     }
@@ -2303,3 +2318,192 @@ private fun installApk(context: Context, filePath: String) {
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK),
     )
 }
+
+/**
+ * 数据备份与恢复入口：导出备份（SAF 选位置）/ 导入恢复（选 zip，
+ * 确认覆盖后恢复，成功提示重启）。只备用户数据。
+ */
+private var backupExport: (() -> Unit)? = null
+private var backupImport: (() -> Unit)? = null
+
+@Composable
+private fun BackupSection(vm: SearchViewModel, hyper: Boolean) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var pendingImport by remember { mutableStateOf<ByteArray?>(null) }
+    var showRestart by remember { mutableStateOf(false) }
+    fun toast(msg: String) = Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+
+    val exportPicker = rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts
+            .CreateDocument("application/zip"),
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val ok = withContext(kotlinx.coroutines.Dispatchers.IO) {
+                try {
+                    val stream = context.contentResolver.openOutputStream(uri, "wt")
+                        ?: return@withContext false
+                    stream.use { it.write(vm.exportBackupZip()) }
+                    true
+                } catch (e: Exception) {
+                    false
+                }
+            }
+            toast(if (ok) "备份已导出" else "导出失败")
+        }
+    }
+    val importPicker = rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.GetContent(),
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val bytes = withContext(kotlinx.coroutines.Dispatchers.IO) {
+                try {
+                    context.contentResolver.openInputStream(uri)?.readBytes()
+                } catch (e: Exception) {
+                    null
+                }
+            }
+            if (bytes == null || bytes.isEmpty()) {
+                toast("文件读取失败")
+            } else {
+                pendingImport = bytes
+            }
+        }
+    }
+    val stamp = remember {
+        java.text.SimpleDateFormat("yyyyMMdd_HHmm", java.util.Locale.US)
+            .format(java.util.Date())
+    }
+    val onExport = { exportPicker.launch("rulesearch_backup_$stamp.zip") }
+    val onImport = { importPicker.launch("application/zip") }
+
+    backupExport = onExport
+    backupImport = onImport
+    if (hyper) {
+        // 行已在「其他」分组里，借回调触发本组件的 launcher/弹窗
+    } else {
+        MineCard(onClick = null) {
+            MineMenuRow(
+                title = "导出备份",
+                trailing = {
+                    Text(
+                        text = "用户数据",
+                        fontSize = 14.sp,
+                        color = MiuixTheme.colorScheme.secondary,
+                    )
+                },
+                onClick = onExport,
+            )
+            Box(
+                modifier = Modifier.fillMaxWidth().padding(start = 16.dp)
+                    .height(0.5.dp).background(MiuixTheme.colorScheme.outline),
+            )
+            MineMenuRow(title = "导入恢复", trailing = null, onClick = onImport)
+        }
+    }
+
+    if (pendingImport != null) {
+        Dialog(onDismissRequest = { pendingImport = null }) {
+            SheetWindowBlur()
+            top.yukonga.miuix.kmp.basic.Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = glassCardColors(),
+            ) {
+                Column(modifier = Modifier.padding(20.dp)) {
+                    Text(
+                        text = "导入恢复",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MiuixTheme.colorScheme.onSurface,
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = "恢复将覆盖现有规则、收藏、历史与设置，确定继续吗？",
+                        fontSize = 14.sp,
+                        color = MiuixTheme.colorScheme.secondary,
+                    )
+                    Spacer(modifier = Modifier.height(18.dp))
+                    Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            text = "取消",
+                            fontSize = 15.sp,
+                            color = MiuixTheme.colorScheme.secondary,
+                            modifier = Modifier.clickable { pendingImport = null }
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                        )
+                        Text(
+                            text = "恢复",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MiuixTheme.colorScheme.primary,
+                            modifier = Modifier.clickable {
+                                val bytes = pendingImport
+                                pendingImport = null
+                                if (bytes != null) {
+                                    scope.launch {
+                                        val (ok, msg) = vm.importBackupZip(bytes)
+                                        toast(msg)
+                                        if (ok) showRestart = true
+                                    }
+                                }
+                            }.padding(horizontal = 14.dp, vertical = 8.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+    if (showRestart) {
+        Dialog(onDismissRequest = { showRestart = false }) {
+            SheetWindowBlur()
+            top.yukonga.miuix.kmp.basic.Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = glassCardColors(),
+            ) {
+                Column(modifier = Modifier.padding(20.dp)) {
+                    Text(
+                        text = "恢复完成",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MiuixTheme.colorScheme.onSurface,
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = "重启应用后恢复的数据生效。",
+                        fontSize = 14.sp,
+                        color = MiuixTheme.colorScheme.secondary,
+                    )
+                    Spacer(modifier = Modifier.height(18.dp))
+                    Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            text = "稍后",
+                            fontSize = 15.sp,
+                            color = MiuixTheme.colorScheme.secondary,
+                            modifier = Modifier.clickable { showRestart = false }
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                        )
+                        Text(
+                            text = "立即重启",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MiuixTheme.colorScheme.primary,
+                            modifier = Modifier.clickable {
+                                val intent = context.packageManager
+                                    .getLaunchIntentForPackage(context.packageName)
+                                intent?.addFlags(
+                                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                                        Intent.FLAG_ACTIVITY_CLEAR_TASK,
+                                )
+                                context.startActivity(intent)
+                                kotlin.system.exitProcess(0)
+                            }.padding(horizontal = 14.dp, vertical = 8.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+

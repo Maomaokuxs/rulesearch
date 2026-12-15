@@ -1676,6 +1676,130 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         out.toByteArray()
     }
 
+
+    // ===== 数据备份与恢复（只备用户数据，不备软件本身） =====
+    // 范围：已安装规则+hooks、收藏/历史/足迹/设置（prefs 全量）、
+    // 用户自加过滤词与累计计数、规则健康结果、背景图文件。
+    // 内置过滤词、内置资源、字体不进备份。
+
+    /** 导出用户数据备份 zip 字节。 */
+    suspend fun exportBackupZip(): ByteArray = withContext(Dispatchers.IO) {
+        val filesDir = getApplication<Application>().filesDir
+        val out = ByteArrayOutputStream()
+        ZipOutputStream(out).use { zip ->
+            fun put(name: String, bytes: ByteArray) {
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(bytes)
+                zip.closeEntry()
+            }
+            put(
+                "backup.json",
+                JSONObject()
+                    .put("app", "rulesearch")
+                    .put("type", "user-backup")
+                    .put("version", 1)
+                    .put("createdAt", System.currentTimeMillis())
+                    .toString().toByteArray(Charsets.UTF_8),
+            )
+            // prefs 全量带类型序列化：收藏/历史/足迹/设置/启用状态/计数都在里面
+            val prefsJson = JSONObject()
+            for ((k, v) in prefs.all) {
+                val item = when (v) {
+                    is String -> JSONObject().put("t", "s").put("v", v)
+                    is Int -> JSONObject().put("t", "i").put("v", v)
+                    is Long -> JSONObject().put("t", "l").put("v", v)
+                    is Float -> JSONObject().put("t", "f").put("v", v.toDouble())
+                    is Boolean -> JSONObject().put("t", "b").put("v", v)
+                    is Set<*> -> JSONObject().put("t", "ss")
+                        .put("v", JSONArray(v.map { it.toString() }))
+                    else -> null
+                }
+                if (item != null) prefsJson.put(k, item)
+            }
+            put("prefs.json", prefsJson.toString().toByteArray(Charsets.UTF_8))
+            // 用户文件目录：规则/hooks/状态（过滤词/健康）/背景图
+            for (dirName in listOf("rules", "hooks", "state", "background")) {
+                val dir = File(filesDir, dirName)
+                dir.walkTopDown().filter { it.isFile }.forEach { f ->
+                    if (f.path.contains("__pycache__")) return@forEach
+                    val rel = f.relativeTo(filesDir).path
+                    put(rel, f.readBytes())
+                }
+            }
+        }
+        out.toByteArray()
+    }
+
+    /**
+     * 导入恢复用户数据备份：先校验 backup.json 与 prefs.json，
+     * 通过后替换用户文件目录并全量恢复 prefs。返回（成功，说明）；
+     * 成功后需重启应用让各状态重新读取。
+     */
+    suspend fun importBackupZip(bytes: ByteArray): Pair<Boolean, String> =
+        withContext(Dispatchers.IO) {
+            try {
+                val entries = mutableMapOf<String, ByteArray>()
+                ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
+                    var e = zip.nextEntry
+                    while (e != null) {
+                        if (!e.isDirectory) entries[e.name] = zip.readBytes()
+                        e = zip.nextEntry
+                    }
+                }
+                val meta = entries["backup.json"]?.let {
+                    JSONObject(it.toString(Charsets.UTF_8))
+                } ?: return@withContext false to "不是有效的备份文件"
+                if (meta.optString("app") != "rulesearch" ||
+                    meta.optString("type") != "user-backup"
+                ) {
+                    return@withContext false to "不是 RuleSearch 数据备份"
+                }
+                val prefsJson = entries["prefs.json"]?.let {
+                    JSONObject(it.toString(Charsets.UTF_8))
+                } ?: return@withContext false to "备份缺少设置数据"
+                val filesDir = getApplication<Application>().filesDir
+                val allowed = listOf("rules/", "hooks/", "state/", "background/")
+                // 先清旧用户文件，再写入备份（防路径穿越，只收白名单目录）
+                for (dirName in listOf("rules", "hooks", "state", "background")) {
+                    File(filesDir, dirName).deleteRecursively()
+                }
+                var fileCount = 0
+                for ((name, data) in entries) {
+                    if (allowed.none { name.startsWith(it) } || name.contains("..")) {
+                        continue
+                    }
+                    val target = File(filesDir, name)
+                    target.parentFile?.mkdirs()
+                    target.writeBytes(data)
+                    fileCount++
+                }
+                val editor = prefs.edit().clear()
+                val keys = prefsJson.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    val item = prefsJson.getJSONObject(k)
+                    when (item.optString("t")) {
+                        "s" -> editor.putString(k, item.optString("v"))
+                        "i" -> editor.putInt(k, item.optInt("v"))
+                        "l" -> editor.putLong(k, item.optLong("v"))
+                        "f" -> editor.putFloat(k, item.optDouble("v").toFloat())
+                        "b" -> editor.putBoolean(k, item.optBoolean("v"))
+                        "ss" -> {
+                            val arr = item.optJSONArray("v") ?: JSONArray()
+                            editor.putStringSet(
+                                k,
+                                (0 until arr.length()).map { arr.optString(it) }.toSet(),
+                            )
+                        }
+                    }
+                }
+                editor.commit()
+                true to "恢复完成（$fileCount 个文件），重启后生效"
+            } catch (e: Exception) {
+                false to "恢复失败：${e.message ?: e}"
+            }
+        }
+
     /** 删除用户自建规则。 */
     suspend fun deleteUserRule(name: String): Boolean = withContext(Dispatchers.IO) {
         val ok = Python.getInstance()
