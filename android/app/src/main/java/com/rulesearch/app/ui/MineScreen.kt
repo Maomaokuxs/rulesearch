@@ -252,6 +252,7 @@ fun MineTab(vm: SearchViewModel, bottomInset: Dp = 0.dp) {
                         },
                 ) {
                     PredictiveBackPage(
+                        predictive = vm.predictiveBack,
                         onBack = { selectedLicense = null },
                         onProgress = { backProgress = it },
                     ) {
@@ -330,7 +331,7 @@ fun MineTab(vm: SearchViewModel, bottomInset: Dp = 0.dp) {
                             }
                         },
                 ) {
-                    PredictiveBackPage(onBack = goBack, onProgress = { backProgress = it }) {
+                    PredictiveBackPage(onBack = goBack, predictive = vm.predictiveBack, onProgress = { backProgress = it }) {
                         SecondaryPageBackground(vm)
                         // 内容层淡入：背景已不透明盖住一级，淡入只作用内容，
                         // 滑入不顿挫、也不会透出一级菜单（2026-12-15 用户要求）
@@ -994,6 +995,32 @@ private fun AppearancePage(vm: SearchViewModel) {
         ) {
             BackgroundImageGroup(vm)
         }
+        Spacer(modifier = Modifier.height(16.dp))
+        // 返回动画组：预测性返回开关（关掉直接横移退出）
+        Text(
+            text = "返回动画",
+            fontWeight = FontWeight.Medium,
+            fontSize = 17.sp,
+            color = MiuixTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(start = 32.dp, bottom = 8.dp),
+        )
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                .clip(glassCardShape(16.dp))
+                .background(cardBackground())
+                .glassEdge(glassCardShape(16.dp)),
+        ) {
+            MineMenuRow(
+                title = "预测性返回",
+                trailing = {
+                    Switch(
+                        checked = vm.predictiveBack,
+                        onCheckedChange = { vm.updatePredictiveBack(it) },
+                    )
+                },
+                onClick = { vm.updatePredictiveBack(!vm.predictiveBack) },
+            )
+        }
         Spacer(modifier = Modifier.height(24.dp + LocalFloatingBarInset.current))
     }
 }
@@ -1356,6 +1383,25 @@ private fun AppearanceHyper(vm: SearchViewModel) {
                         },
                     )
                 }
+            }
+            // 返回动画：预测性返回开关（关掉直接横移退出）
+            SmallTitle(
+                text = "返回动画",
+                insideMargin = PaddingValues(start = 4.dp, top = 16.dp, bottom = 8.dp),
+            )
+            HyperGroupCard {
+                HyperMenuRow(
+                    icon = MiuixIcons.Layers,
+                    title = "预测性返回",
+                    summary = "返回时缩放预览下层，关掉直接横移退出",
+                    onClick = { vm.updatePredictiveBack(!vm.predictiveBack) },
+                    trailing = {
+                        Switch(
+                            checked = vm.predictiveBack,
+                            onCheckedChange = { vm.updatePredictiveBack(it) },
+                        )
+                    },
+                )
             }
             Spacer(modifier = Modifier.height(24.dp + LocalFloatingBarInset.current))
         }

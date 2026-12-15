@@ -60,6 +60,8 @@ fun rememberScreenCornerRadius(): Dp {
 @Composable
 fun PredictiveBackPage(
     enabled: Boolean = true,
+    // 预测性返回开关：开=缩放小窗口预览，关=直接横移退出（2026-12-15 用户要求）
+    predictive: Boolean = true,
     onBack: () -> Unit,
     // 手势进度回调：下层变暗随进度消退，进出立体感一致
     onProgress: (Float) -> Unit = {},
@@ -82,7 +84,7 @@ fun PredictiveBackPage(
             animate(
                 initialValue = 0f,
                 targetValue = 1f,
-                animationSpec = tween(420, easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)),
+                animationSpec = tween(if (predictive) 420 else 320, easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)),
             ) { value, _ -> exit = value; onProgress(value) }
             progress = 0f
             exit = 0f
@@ -107,7 +109,13 @@ fun PredictiveBackPage(
             .graphicsLayer {
                 val p = progress
                 val e = exit
-                if (p > 0f || e > 0f) {
+                if (!predictive && (p > 0f || e > 0f)) {
+                    // 关预测性返回：不缩放预览，整页跟随手势直接横移退出
+                    translationX = size.width * maxOf(p, e)
+                    shadowElevation = 36f * maxOf(p, e)
+                    shape = RoundedCornerShape(topStart = screenCorner, bottomStart = screenCorner)
+                    clip = true
+                } else if (p > 0f || e > 0f) {
                     // 预览映射：进度到约六成即右缘锚定缩放成 0.94 小窗口
                     // 并保持，手指停住预览不动；右缘贴住、左边收进来，
                     // 配右进右出方向感最顺（2026-12-15 用户选右缘锚定，

@@ -63,6 +63,7 @@ fun SearchTab(
     // 结果页预测性返回：拖动时整页缩放平移预览，松手回首页
     PredictiveBackPage(
         enabled = vm.searched && !searchPageOpen,
+        predictive = vm.predictiveBack,
         onBack = { vm.clearResults() },
     ) {
     SharedTransitionLayout {
