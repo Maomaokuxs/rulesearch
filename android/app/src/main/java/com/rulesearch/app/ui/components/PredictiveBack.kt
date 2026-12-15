@@ -67,13 +67,11 @@ fun PredictiveBackPage(
 ) {
     val screenCorner = rememberScreenCornerRadius()
     var progress by remember { mutableFloatStateOf(0f) }
-    var edge by remember { mutableIntStateOf(BackEventCompat.EDGE_LEFT) }
 
     PredictiveBackHandler(enabled = enabled) { flow ->
         try {
             flow.collect { event ->
                 progress = event.progress
-                edge = event.swipeEdge
                 onProgress(progress)
             }
             // 手势完成（或返回键）：先整页滑出屏外再执行返回，恢复原版
@@ -107,8 +105,9 @@ fun PredictiveBackPage(
                 if (p > 0f) {
                     // 原版手感：整页跟手横向滑出，不缩放；下层整层暗罩
                     // 随进度消退（onProgress），左缘圆角匹配屏幕物理圆角
-                    val dir = if (edge == BackEventCompat.EDGE_LEFT) 1f else -1f
-                    translationX = dir * size.width * p
+                    // 方向统一：无论从哪边手势，二级页都从右边来、从右边走
+                    // （2026-12-15 用户定案，不跟随手势边翻转）
+                    translationX = size.width * p
                     shape = RoundedCornerShape(screenCorner)
                     clip = true
                     shadowElevation = 36f * (1f - p)
