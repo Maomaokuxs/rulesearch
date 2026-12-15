@@ -227,11 +227,10 @@ fun MineTab(vm: SearchViewModel, bottomInset: Dp = 0.dp) {
                 }
                 BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                 Box(
-                    // 上下各过冲 96dp：静止与滑动全程盖满状态栏区与底部，
-                    // 不露全局背景层（染色实证通知栏红色、底部红条盖绿）
-                    modifier = Modifier.fillMaxWidth()
-                        .offset(y = (-96).dp)
-                        .requiredHeight(LocalConfiguration.current.screenHeightDp.dp + 192.dp)
+                    // 容器真全屏：Pager 已全屏含状态栏区，背景 fillMaxSize
+                    // 即盖满上下；容器再过冲会与内容补偿叠加错位、标题顶进
+                    // 通知栏（2026-12-15 染色实测少垫约 96dp），故不再过冲
+                    modifier = Modifier.fillMaxSize()
                         .graphicsLayer {
                             translationX = (1f - detailEnter) * size.width
                             // 左缘投影：滑入时在下层上投下影子
@@ -247,11 +246,9 @@ fun MineTab(vm: SearchViewModel, bottomInset: Dp = 0.dp) {
                         onProgress = { backProgress = it },
                     ) {
                         SecondaryPageBackground(vm)
-                        // 内容层一步 padding 到位：容器上下过冲 96dp，
-                        // 顶部垫 96+状态栏、底部垫 96，内容正好落在屏内
-                        // 状态栏之下（offset 抵消实测不生效，标题顶进通知栏）
+                        // 内容只垫真实状态栏高度，返回键/标题落在图标下方
                         Box(modifier = Modifier.fillMaxSize()
-                            .padding(top = 96.dp + statusTop, bottom = 96.dp)
+                            .padding(top = statusTop)
                             .graphicsLayer { alpha = (detailEnter * 1.5f).coerceAtMost(1f) }) {
                             MineSubPage(onBack = { selectedLicense = null }) {
                                 LicenseDetailPage(entry = selectedLicense!!)
@@ -294,11 +291,10 @@ fun MineTab(vm: SearchViewModel, bottomInset: Dp = 0.dp) {
             key(page) {
                 BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                 Box(
-                    // 上下各过冲 96dp：静止与滑动全程盖满状态栏区与底部，
-                    // 不露全局背景层（染色实证通知栏红色、底部红条盖绿）
-                    modifier = Modifier.fillMaxWidth()
-                        .offset(y = (-96).dp)
-                        .requiredHeight(LocalConfiguration.current.screenHeightDp.dp + 192.dp)
+                    // 容器真全屏：Pager 已全屏含状态栏区，背景 fillMaxSize
+                    // 即盖满上下；容器再过冲会与内容补偿叠加错位、标题顶进
+                    // 通知栏（2026-12-15 染色实测少垫约 96dp），故不再过冲
+                    modifier = Modifier.fillMaxSize()
                         .graphicsLayer {
                             // 整页不做 alpha 淡入：透明会露出下层一级菜单；淡入只加在内容层
                             translationX = (1f - enter) * size.width
@@ -315,7 +311,7 @@ fun MineTab(vm: SearchViewModel, bottomInset: Dp = 0.dp) {
                         // 内容层淡入：背景已不透明盖住一级，淡入只作用内容，
                         // 滑入不顿挫、也不会透出一级菜单（2026-12-15 用户要求）
                         Box(modifier = Modifier.fillMaxSize()
-                            .padding(top = 96.dp + statusTop, bottom = 96.dp)
+                            .padding(top = statusTop)
                             .graphicsLayer { alpha = (enter * 1.5f).coerceAtMost(1f) }) {
                         when (page) {
                                 "footprints" -> MineSubPage(onBack = { page = null }) { FootprintsTab(vm = vm) }
@@ -357,9 +353,11 @@ private fun SecondaryPageBackground(vm: SearchViewModel) {
     // 容器已 edge-to-edge 延展到状态栏下，本层起点即屏顶；
     // 与 AppRoot 全局背景同裁切（上下各延展 96dp），位置对齐不跳动，
     // 状态栏区背景随整页一起滑入/手势缩放。
-    // 容器已上下过冲 96dp，本层与全局背景同尺寸同位置（顶 -96dp），裁切对齐
+    // 背景图与全局同尺寸同位置（上下延展 96dp），裁切对齐不跳动；
+    // 延展部分被屏边裁掉，状态栏区与底部由 fillMaxSize 底色盖满
     val extend = Modifier.fillMaxWidth()
         .requiredHeight(LocalConfiguration.current.screenHeightDp.dp + 192.dp)
+        .offset(y = (-96).dp)
     Box(modifier = Modifier.fillMaxSize().background(pageBackground())) {
         vm.backgroundImage?.let { path ->
             // 共用全局背景已解码位图：进场首帧不再主线程解码整图
