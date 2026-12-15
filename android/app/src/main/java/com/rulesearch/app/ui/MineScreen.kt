@@ -215,16 +215,11 @@ fun MineTab(vm: SearchViewModel, bottomInset: Dp = 0.dp) {
     // 许可详情页单独渲染（MineSubPage 提供返回），下层垫许可列表供预测性返回预览
     if (selectedLicense != null) {
         Box(modifier = Modifier.fillMaxSize()) {
-            // 下层像真被盖住：整层阴影暗罩 + 模糊。开预测返回时随
-            // 同步缩小消退、预览时基本清晰；关时提前消失（35% 前退完）
-            val previewT = (backProgress / if (vm.predictiveBack) 0.6f else 0.35f).coerceIn(0f, 1f)
+            // 下层像真被盖住：整层阴影暗罩 + 模糊。开/关预测返回都提前消失（35% 前退完、不残留）
+            val previewT = (backProgress / 0.35f).coerceIn(0f, 1f)
             val preview = previewT * previewT * (3f - 2f * previewT)
             Box(modifier = Modifier.fillMaxSize().blur(
-                radius = if (vm.predictiveBack) {
-                    (14f * (1f - preview) + 2f * preview).dp
-                } else {
-                    (14f * (1f - preview)).dp
-                },
+                radius = (14f * (1f - preview)).dp,
                 edgeTreatment = BlurredEdgeTreatment.Unbounded,
             )) {
                 MineSubPage(onBack = {}) { LicensePage(onEntryClick = {}) }
@@ -232,11 +227,7 @@ fun MineTab(vm: SearchViewModel, bottomInset: Dp = 0.dp) {
             Box(modifier = Modifier.fillMaxWidth()
                 .offset(y = (-96).dp)
                 .requiredHeight(LocalConfiguration.current.screenHeightDp.dp + 192.dp)
-                .background(Color.Black.copy(alpha = if (vm.predictiveBack) {
-                    0.5f * (1f - 0.85f * preview)
-                } else {
-                    0.5f * (1f - preview)
-                })))
+                .background(Color.Black.copy(alpha = 0.5f * (1f - preview))))
             BlockTouches()
             key("licenseDetail") {
                 var detailEnter by remember { mutableFloatStateOf(0f) }
@@ -293,16 +284,11 @@ fun MineTab(vm: SearchViewModel, bottomInset: Dp = 0.dp) {
         // 下层预览页：license 的上层是关于，其余二级页上层是我的菜单
         if (page != null) {
             // 下层像真被盖住：整层阴影暗罩 + 模糊，随滑入加深。
-            // 开预测返回时随同步缩小消退、预览时基本清晰；
-            // 关时提前消失（35% 前退完）。静止全盖免模糊省性能
-            val previewT = (backProgress / if (vm.predictiveBack) 0.6f else 0.35f).coerceIn(0f, 1f)
+            // 开/关预测返回都提前消失（35% 前退完、不残留）。静止全盖免模糊省性能
+            val previewT = (backProgress / 0.35f).coerceIn(0f, 1f)
             val preview = previewT * previewT * (3f - 2f * previewT)
             val underBlur = if (enter < 0.999f || backProgress > 0f) {
-                if (vm.predictiveBack) {
-                    (14f * enter * (1f - preview) + 2f * preview).dp
-                } else {
-                    (14f * enter * (1f - preview)).dp
-                }
+                (14f * enter * (1f - preview)).dp
             } else {
                 0.dp
             }
@@ -319,11 +305,7 @@ fun MineTab(vm: SearchViewModel, bottomInset: Dp = 0.dp) {
             Box(modifier = Modifier.fillMaxWidth()
                 .offset(y = (-96).dp)
                 .requiredHeight(LocalConfiguration.current.screenHeightDp.dp + 192.dp)
-                .background(Color.Black.copy(alpha = if (vm.predictiveBack) {
-                    0.5f * enter * (1f - 0.85f * preview)
-                } else {
-                    0.5f * enter * (1f - preview)
-                })))
+                .background(Color.Black.copy(alpha = 0.5f * enter * (1f - preview))))
             BlockTouches()
         }
         if (page == null) {
