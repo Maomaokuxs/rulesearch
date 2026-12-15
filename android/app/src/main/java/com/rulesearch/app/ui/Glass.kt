@@ -84,8 +84,8 @@ fun Modifier.glassSurface(
         // 栈溢出闪退，2026-12-14 实测）。真折射只留给录制层外的底栏/
         // 多选胶囊；内容层组件走开放模拟：调透压层 + 强高光描边。
         this.clip(shape)
-            .background(solid.copy(alpha = when { emphasis && dark -> 0.42f; emphasis -> 0.58f; dark -> 0.24f; else -> 0.20f }))
-            .glassEdge(shape)
+            .background(solid.copy(alpha = when { emphasis && dark -> 0.26f; emphasis -> 0.34f; dark -> 0.24f; else -> 0.20f }))
+            .glassEdge(shape, strong = emphasis)
     } else if (glass.hazeState != null) {
         val style = remember(dark, solid) {
             HazeBlurStyle {
@@ -200,7 +200,7 @@ fun glassCardColors(): CardColors = CardDefaults.defaultColors(
  * 无影响。仅液态生效，高斯/经典原样返回。
  */
 @Composable
-fun Modifier.glassEdge(shape: Shape): Modifier {
+fun Modifier.glassEdge(shape: Shape, strong: Boolean = false): Modifier {
     val glass = LocalGlass.current
     if (!glass.liquid) return this
     val dark = LocalIsDark.current
@@ -216,18 +216,18 @@ fun Modifier.glassEdge(shape: Shape): Modifier {
         drawRoundRect(
             brush = Brush.linearGradient(
                 colors = listOf(
-                    Color.White.copy(alpha = if (dark) 0.45f else 0.60f),
-                    Color.White.copy(alpha = if (dark) 0.05f else 0.10f),
-                    Color.White.copy(alpha = if (dark) 0.28f else 0.40f),
+                    Color.White.copy(alpha = if (strong) 0.85f else if (dark) 0.45f else 0.60f),
+                    Color.White.copy(alpha = if (strong) 0.18f else if (dark) 0.05f else 0.10f),
+                    Color.White.copy(alpha = if (strong) 0.55f else if (dark) 0.28f else 0.40f),
                 ),
                 start = Offset.Zero,
                 end = Offset(size.width, size.height),
             ),
             cornerRadius = corner,
-            style = Stroke(width = 1.dp.toPx()),
+            style = Stroke(width = (if (strong) 1.5.dp else 1.dp).toPx()),
         )
         // 内层倒角暗线：内缩 2dp、极淡细线，只留倒角层次感
-        val inset = 2.dp.toPx()
+        val inset = (if (strong) 3.dp else 2.dp).toPx()
         if (size.width > inset * 2 && size.height > inset * 2) {
             val innerRadius = (radius - inset).coerceAtLeast(0f)
             drawRoundRect(
