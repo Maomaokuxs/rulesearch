@@ -46,9 +46,11 @@ fun rememberScreenCornerRadius(): Dp {
 }
 
 /**
- * 预测性返回容器：手势拖动时当前页整页向右平移跟随手指，不缩放，
+ * 返回容器：[predictive] 开时手势拖动整页向右平移跟随手指，不缩放，
  * 露出下层页面预览，手指停住保持位置；松手完成继续滑出并执行 [onBack]，
  * 取消则动画弹回原位（2026-12-15 用户定：不要两边缩小，直接平移过去）。
+ * [predictive] 关时不跟手：长时间拉动页面也不滑动，触发返回后
+ * 直接播放流畅横移退出动画（2026-12-15 用户定）。
  *
  * 背景：Manifest 的 enableOnBackInvokedCallback 只打开系统开关，
  * 状态式导航 + 普通 BackHandler 不消费手势进度，系统无从画预览；
@@ -59,7 +61,7 @@ fun rememberScreenCornerRadius(): Dp {
 @Composable
 fun PredictiveBackPage(
     enabled: Boolean = true,
-    // 预测性返回开关保留：开/关都整页平移跟随手势（2026-12-15 用户定）
+    // 预测性返回开关：开才跟手平移预览，关不跟手、触发后直接横移退出
     predictive: Boolean = true,
     onBack: () -> Unit,
     // 手势进度回调：下层变暗随进度消退，进出立体感一致
@@ -75,12 +77,15 @@ fun PredictiveBackPage(
     PredictiveBackHandler(enabled = enabled) { flow ->
         try {
             flow.collect { event ->
-                progress = event.progress
-                onProgress(progress)
+                if (predictive) {
+                    progress = event.progress
+                    onProgress(progress)
+                }
+                // 关时忽略手势进度：页面纹丝不动，不跟手
             }
-            // 手势完成（或返回键）：从当前平移进度继续滑出屏外再执行返回。
-            // 全程 420ms 强调减速按剩余距离等比缩短：240ms 太快像闪走
-            // （2026-12-15 用户实测）
+            // 手势完成（或返回键）：滑出屏外再执行返回。
+            // 开时从当前跟手进度继续、全程 420ms 按剩余距离等比；
+            // 关时从 0 完整播放 420ms 横移退出，动画流畅不跳变。
             animate(
                 initialValue = progress,
                 targetValue = 1f,
@@ -93,8 +98,9 @@ fun PredictiveBackPage(
             onProgress(0f)
             onBack()
         } catch (e: CancellationException) {
-            // 手势取消：弹回原位。协程已被取消，动画须在 NonCancellable 里跑
-            withContext(NonCancellable) {
+            // 手势取消：开时弹回原位；关时页面本就没动，无需动画。
+            // 协程已被取消，动画须在 NonCancellable 里跑
+            if (progress > 0f) withContext(NonCancellable) {
                 animate(
                     initialValue = progress,
                     targetValue = 0f,
