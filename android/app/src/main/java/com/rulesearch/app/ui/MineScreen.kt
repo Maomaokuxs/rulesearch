@@ -26,6 +26,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyColumn
@@ -179,39 +180,53 @@ fun MineTab(vm: SearchViewModel) {
 
     // 预测性返回进度：下层变暗随手势消退
     var backProgress by remember { mutableFloatStateOf(0f) }
+    // 二级页 edge-to-edge：容器上延到状态栏下，整页含状态栏区背景一起滑，
+    // 系统图标不动（2026-12-15 用户要求）；内容再垫回状态栏高度。
+    val statusTop = with(LocalDensity.current) {
+        WindowInsets.statusBars.getTop(this).toDp()
+    }
 
     // 许可详情页单独渲染（MineSubPage 提供返回），下层垫许可列表供预测性返回预览
     if (selectedLicense != null) {
         Box(modifier = Modifier.fillMaxSize()) {
             MineSubPage(onBack = {}) { LicensePage(onEntryClick = {}) }
             // 下层变暗：二级页滑入时一级压暗，立体分层
-            Box(modifier = Modifier.fillMaxSize().background(
-                Color.Black.copy(alpha = 0.28f * (1f - backProgress))))
+            Box(modifier = Modifier.fillMaxSize()
+                .offset(y = -statusTop)
+                .requiredHeight(LocalConfiguration.current.screenHeightDp.dp)
+                .background(Color.Black.copy(alpha = 0.28f * (1f - backProgress))))
             BlockTouches()
             key("licenseDetail") {
                 var detailEnter by remember { mutableFloatStateOf(0f) }
                 LaunchedEffect(Unit) {
                     animate(0f, 1f, animationSpec = SecondaryEnterSpec) { value, _ -> detailEnter = value }
                 }
+                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                 Box(
-                    modifier = Modifier.fillMaxSize().graphicsLayer {
-                        translationX = (1f - detailEnter) * size.width
-                        // 左缘投影：滑入时在下层上投下影子
-                        shadowElevation = 48f * detailEnter * (1f - detailEnter * 0.85f)
-                        shape = RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp)
-                    },
+                    modifier = Modifier.fillMaxWidth()
+                        .offset(y = -statusTop)
+                        .requiredHeight(maxHeight + statusTop)
+                        .graphicsLayer {
+                            translationX = (1f - detailEnter) * size.width
+                            // 左缘投影：滑入时在下层上投下影子
+                            shadowElevation = 48f * detailEnter * (1f - detailEnter * 0.85f)
+                            shape = RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp)
+                        },
                 ) {
                     PredictiveBackPage(
                         onBack = { selectedLicense = null },
                         onProgress = { backProgress = it },
                     ) {
                         SecondaryPageBackground(vm)
-                        Box(modifier = Modifier.fillMaxSize().graphicsLayer { alpha = (detailEnter * 1.5f).coerceAtMost(1f) }) {
+                        Box(modifier = Modifier.fillMaxSize()
+                            .padding(top = statusTop)
+                            .graphicsLayer { alpha = (detailEnter * 1.5f).coerceAtMost(1f) }) {
                             MineSubPage(onBack = { selectedLicense = null }) {
                                 LicenseDetailPage(entry = selectedLicense!!)
                             }
                         }
                     }
+                }
                 }
             }
         }
@@ -235,28 +250,36 @@ fun MineTab(vm: SearchViewModel) {
                 Menu()
             }
             // 下层变暗随滑入加深、随预测性返回手势消退
-            Box(modifier = Modifier.fillMaxSize().background(
-                Color.Black.copy(alpha = 0.28f * enter * (1f - backProgress))))
+            Box(modifier = Modifier.fillMaxSize()
+                .offset(y = -statusTop)
+                .requiredHeight(LocalConfiguration.current.screenHeightDp.dp)
+                .background(Color.Black.copy(alpha = 0.28f * enter * (1f - backProgress))))
             BlockTouches()
         }
         if (page == null) {
             Menu()
         } else {
             key(page) {
+                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                 Box(
-                    modifier = Modifier.fillMaxSize().graphicsLayer {
-                        // 整页不做 alpha 淡入：透明会露出下层一级菜单；淡入只加在内容层
-                        translationX = (1f - enter) * size.width
-                        // 左缘投影：整屏滑入时影子扫过一级页，更立体
-                        shadowElevation = 48f * enter * (1f - enter * 0.85f)
-                        shape = RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp)
-                    },
+                    modifier = Modifier.fillMaxWidth()
+                        .offset(y = -statusTop)
+                        .requiredHeight(maxHeight + statusTop)
+                        .graphicsLayer {
+                            // 整页不做 alpha 淡入：透明会露出下层一级菜单；淡入只加在内容层
+                            translationX = (1f - enter) * size.width
+                            // 左缘投影：整屏滑入时影子扫过一级页，更立体
+                            shadowElevation = 48f * enter * (1f - enter * 0.85f)
+                            shape = RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp)
+                        },
                 ) {
                     PredictiveBackPage(onBack = goBack, onProgress = { backProgress = it }) {
                         SecondaryPageBackground(vm)
                         // 内容层淡入：背景已不透明盖住一级，淡入只作用内容，
                         // 滑入不顿挫、也不会透出一级菜单（2026-12-15 用户要求）
-                        Box(modifier = Modifier.fillMaxSize().graphicsLayer { alpha = (enter * 1.5f).coerceAtMost(1f) }) {
+                        Box(modifier = Modifier.fillMaxSize()
+                            .padding(top = statusTop)
+                            .graphicsLayer { alpha = (enter * 1.5f).coerceAtMost(1f) }) {
                         when (page) {
                                 "footprints" -> MineSubPage(onBack = { page = null }) { FootprintsTab(vm = vm) }
                                 "rules" -> MineSubPage(onBack = { page = null }) { ManageTab(vm = vm, onOpenStore = { page = "store" }) }
@@ -273,6 +296,7 @@ fun MineTab(vm: SearchViewModel) {
                         }
                         }
                     }
+                }
                 }
             }
         }
@@ -293,14 +317,12 @@ private val SecondaryEnterSpec =
  */
 @Composable
 private fun SecondaryPageBackground(vm: SearchViewModel) {
-    val statusTop = with(LocalDensity.current) {
-        WindowInsets.statusBars.getTop(this).toDp()
-    }
-    // 与 AppRoot 全局背景同裁切：上下各延展 96dp；本层起点在状态栏下方，
-    // 再上移状态栏高度，背景图位置与一级页完全对齐、切换不跳动。
+    // 容器已 edge-to-edge 延展到状态栏下，本层起点即屏顶；
+    // 与 AppRoot 全局背景同裁切（上下各延展 96dp），位置对齐不跳动，
+    // 状态栏区背景随整页一起滑入/手势缩放。
     val extend = Modifier.fillMaxWidth()
         .requiredHeight(LocalConfiguration.current.screenHeightDp.dp + 192.dp)
-        .offset(y = (-96).dp - statusTop)
+        .offset(y = (-96).dp)
     Box(modifier = Modifier.fillMaxSize().background(pageBackground())) {
         vm.backgroundImage?.let { path ->
             // 共用全局背景已解码位图：进场首帧不再主线程解码整图
