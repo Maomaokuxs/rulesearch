@@ -216,9 +216,9 @@ fun MineTab(vm: SearchViewModel, bottomInset: Dp = 0.dp) {
     if (selectedLicense != null) {
         Box(modifier = Modifier.fillMaxSize()) {
             // 下层像真被盖住：整层阴影暗罩 + 模糊，随预测性返回
-            // 手势平移过半后消退，整页滑出时下层完全清晰（2026-12-15 用户定案 C）
-            // 模糊晚退（定案 C）：平移过半前下层保持整层阴影模糊，过半后才消退
-            val previewT = ((backProgress - 0.5f) / 0.5f).coerceIn(0f, 1f)
+            // 手势一开始就快速消退（2026-12-15 用户改定早退）
+            // 模糊早退：进度到 35% 前下层阴影模糊已完全消退，不延迟
+            val previewT = (backProgress / 0.35f).coerceIn(0f, 1f)
             val preview = previewT * previewT * (3f - 2f * previewT)
             Box(modifier = Modifier.fillMaxSize().blur(
                 radius = (14f * (1f - preview)).dp,
@@ -286,10 +286,10 @@ fun MineTab(vm: SearchViewModel, bottomInset: Dp = 0.dp) {
         // 下层预览页：license 的上层是关于，其余二级页上层是我的菜单
         if (page != null) {
             // 下层像真被盖住：整层阴影暗罩 + 模糊，随滑入加深、
-            // 随预测性返回平移过半后消退，整页滑出时下层完全清晰
+            // 随预测性返回一开始就快速消退
             // （2026-12-15 用户定）。静止全盖时下层不可见，免模糊省性能
-            // 模糊晚退（定案 C）：平移过半前下层保持整层阴影模糊，过半后才消退
-            val previewT = ((backProgress - 0.5f) / 0.5f).coerceIn(0f, 1f)
+            // 模糊早退：进度到 35% 前下层阴影模糊已完全消退，不延迟
+            val previewT = (backProgress / 0.35f).coerceIn(0f, 1f)
             val preview = previewT * previewT * (3f - 2f * previewT)
             val underBlur = if (enter < 0.999f || backProgress > 0f) {
                 (14f * enter * (1f - preview)).dp
