@@ -1,7 +1,9 @@
 package com.rulesearch.app.ui
 
 import android.content.ContentValues
+import android.content.ComponentName
 import android.content.Context
+import android.content.pm.PackageManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -17,6 +19,11 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.foundation.background
 import androidx.compose.ui.draw.BlurredEdgeTreatment
@@ -66,7 +73,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -118,6 +128,7 @@ import top.yukonga.miuix.kmp.icon.extended.ExpandMore
 import top.yukonga.miuix.kmp.icon.extended.Refresh
 import top.yukonga.miuix.kmp.icon.extended.Favorites
 import top.yukonga.miuix.kmp.icon.extended.Hide
+import top.yukonga.miuix.kmp.icon.extended.Image
 import top.yukonga.miuix.kmp.icon.extended.Info
 import top.yukonga.miuix.kmp.icon.extended.Layers
 import top.yukonga.miuix.kmp.icon.extended.ListView
@@ -160,7 +171,11 @@ fun MineTab(
     }
 
     // 层级返回：详情 -> 许可列表 -> 关于 -> 我的菜单；商店是我的二级页，直接回菜单
+    // 返回上一级时抑制目标页进场滑入：否则当前页滑出后目标页又从右滑入，
+    // 连续两段动画（许可详情->许可列表、许可列表->关于，2026-12-15 用户实证）
+    var returning by remember { mutableStateOf(false) }
     val goBack: () -> Unit = {
+        returning = true
         when {
             selectedLicense != null -> selectedLicense = null
             page == "license" -> page = "about"
@@ -228,13 +243,37 @@ fun MineTab(
     // 滑入页左缘圆角匹配屏幕物理圆角
     val screenCorner = rememberScreenCornerRadius()
 
+    // 二级页进场轻滑淡入。enter 上提到许可详情 early-return 之前保活：
+    // 详情打开时二级分支被卸载，返回时若 enter 重建为 0，许可列表会再滑入一次。
+    // returning 时目标页直接到位不播进场，只保留当前页的退出动画一段。
+    var enter by remember { mutableFloatStateOf(1f) }
+    LaunchedEffect(page) {
+        if (page != null) {
+            if (returning) {
+                enter = 1f
+                returning = false
+            } else {
+                enter = 0f
+                animate(0f, 1f, animationSpec = SecondaryEnterSpec) { value, _ -> enter = value }
+            }
+        } else {
+            returning = false
+        }
+    }
+    // 许可详情返回后清 returning（page 未变、上面 effect 不重跑，enter 本就保活为 1）
+    LaunchedEffect(selectedLicense) {
+        if (selectedLicense == null && page == "license") returning = false
+    }
+
     // 许可详情页单独渲染（MineSubPage 提供返回），下层垫许可列表供预测性返回预览
     if (selectedLicense != null) {
         Box(modifier = Modifier.fillMaxSize()) {
             // 下层像真被盖住：整层阴影暗罩 + 模糊。开/关预测返回都提前消失（35% 前退完、不残留）
             val previewT = (backProgress / 0.35f).coerceIn(0f, 1f)
             val preview = previewT * previewT * (3f - 2f * previewT)
-            Box(modifier = Modifier.fillMaxSize().blur(
+            // 下层同样垫状态栏高度：不垫时下层返回箭头顶进通知栏，
+            // 滑入/手势预览时可见（2026-12-15 用户实证，关于->许可同理）
+            Box(modifier = Modifier.fillMaxSize().padding(top = statusTop).blur(
                 radius = (14f * (1f - preview)).dp,
                 edgeTreatment = BlurredEdgeTreatment.Unbounded,
             )) {
@@ -268,7 +307,7 @@ fun MineTab(
                 ) {
                     PredictiveBackPage(
                         predictive = vm.predictiveBack,
-                        onBack = { selectedLicense = null },
+                        onBack = { returning = true; selectedLicense = null },
                         onProgress = { backProgress = it },
                     ) {
                         SecondaryPageBackground(vm)
@@ -276,7 +315,7 @@ fun MineTab(
                         Box(modifier = Modifier.fillMaxSize()
                             .padding(top = statusTop)
                             .graphicsLayer { alpha = (detailEnter * 1.5f).coerceAtMost(1f) }) {
-                            MineSubPage(onBack = { selectedLicense = null }) {
+                            MineSubPage(onBack = { returning = true; selectedLicense = null }) {
                                 LicenseDetailPage(entry = selectedLicense!!)
                             }
                         }
@@ -286,14 +325,6 @@ fun MineTab(
             }
         }
         return
-    }
-
-    // 二级页进场轻滑淡入（替代原 AnimatedContent 整页淡入淡出）
-    var enter by remember(page) { mutableFloatStateOf(if (page == null) 1f else 0f) }
-    LaunchedEffect(page) {
-        if (page != null) {
-            animate(0f, 1f, animationSpec = SecondaryEnterSpec) { value, _ -> enter = value }
-        }
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -313,7 +344,10 @@ fun MineTab(
                 edgeTreatment = BlurredEdgeTreatment.Unbounded,
             )) {
                 if (page == "license") {
-                    MineSubPage(onBack = {}) { AboutPage(vm = vm, onLicense = {}) }
+                    // 下层关于页垫状态栏：否则其返回箭头顶进通知栏
+                    Box(modifier = Modifier.fillMaxSize().padding(top = statusTop)) {
+                        MineSubPage(onBack = {}) { AboutPage(vm = vm, onLicense = {}) }
+                    }
                 } else {
                     Menu()
                 }
@@ -362,7 +396,7 @@ fun MineTab(
                                 "sponsor" -> MineSubPage(onBack = { page = null }) { SponsorPage() }
                                 "about" -> MineSubPage(onBack = { page = null }) { AboutPage(vm = vm, onLicense = { page = "license" }) }
                                 "update" -> MineSubPage(onBack = { page = null }) { UpdatePage(vm = vm) }
-                                "license" -> MineSubPage(onBack = { page = "about" }) {
+                                "license" -> MineSubPage(onBack = goBack) {
                                     LicensePage(onEntryClick = { selectedLicense = it })
                                 }
                             else -> Menu()
@@ -575,7 +609,7 @@ private fun MineMenu(
                             )
                         } else {
                             Text(
-                                text = "版本 ${BuildConfig.VERSION_NAME}",
+                                text = BuildConfig.VERSION_NAME,
                                 fontSize = 14.sp,
                                 color = MiuixTheme.colorScheme.secondary,
                             )
@@ -1019,6 +1053,23 @@ private fun AppearancePage(vm: SearchViewModel) {
             BackgroundImageGroup(vm)
         }
         Spacer(modifier = Modifier.height(16.dp))
+        Text(
+            text = "应用图标",
+            fontWeight = FontWeight.Medium,
+            fontSize = 17.sp,
+            color = MiuixTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(start = 32.dp, bottom = 8.dp),
+        )
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                .clip(glassCardShape(16.dp))
+                .background(cardBackground())
+                .glassEdge(glassCardShape(16.dp))
+                .padding(16.dp),
+        ) {
+            AppIconGroup()
+        }
+        Spacer(modifier = Modifier.height(16.dp))
         // 返回动画组：预测性返回开关（关掉直接横移退出）
         Text(
             text = "返回动画",
@@ -1238,18 +1289,26 @@ private fun BackgroundImageGroup(vm: SearchViewModel) {
                         )
                     )
                 }
-                .padding(horizontal = 4.dp, vertical = 12.dp),
+                .padding(horizontal = 2.dp, vertical = 14.dp),
         ) {
-            Column(modifier = Modifier.weight(1f)) {
+            Icon(
+                imageVector = MiuixIcons.Image,
+                contentDescription = null,
+                tint = MiuixTheme.colorScheme.onSurface,
+                modifier = Modifier.size(24.dp),
+            )
+            Column(modifier = Modifier.weight(1f).padding(start = 16.dp, end = 8.dp)) {
                 Text(
                     text = "背景图",
-                    fontSize = 15.sp,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Medium,
                     color = MiuixTheme.colorScheme.onSurface,
                 )
                 Text(
                     text = if (vm.backgroundImage != null) "已设置，点按更换" else "从相册选择，全局生效",
-                    fontSize = 12.sp,
-                    color = MiuixTheme.colorScheme.secondary,
+                    fontSize = 13.sp,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    modifier = Modifier.padding(top = 2.dp),
                 )
             }
             if (vm.backgroundImage != null) {
@@ -1266,7 +1325,7 @@ private fun BackgroundImageGroup(vm: SearchViewModel) {
         if (vm.backgroundImage != null) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                modifier = Modifier.fillMaxWidth().padding(start = 42.dp, end = 2.dp),
             ) {
                 Text(
                     text = "遮罩",
@@ -1292,6 +1351,101 @@ private fun BackgroundImageGroup(vm: SearchViewModel) {
                     text = "${(vm.backgroundMask * 100).toInt()}%",
                     fontSize = 13.sp,
                     color = MiuixTheme.colorScheme.secondary,
+                )
+            }
+        }
+    }
+}
+
+
+/** 应用图标更换：主图标 + 8 款替代，activity-alias 启停切换，落盘当前选择。 */
+private data class AppIconOption(
+    val alias: String,
+    val label: String,
+    val foreground: Int,
+    val background: Int,
+)
+
+@Composable
+private fun AppIconGroup() {
+    val context = LocalContext.current
+    val options = remember {
+        listOf(
+            AppIconOption("IconMain", "浅蓝", R.drawable.ic_launcher_main_foreground, R.drawable.ic_launcher_main_background),
+            AppIconOption("IconBlackgold", "黑灰金", R.drawable.ic_launcher_blackgold_foreground, R.drawable.ic_launcher_blackgold_background),
+            AppIconOption("IconBluepurple", "蓝紫拼", R.drawable.ic_launcher_bluepurple_foreground, R.drawable.ic_launcher_bluepurple_background),
+            AppIconOption("IconLightred", "浅红", R.drawable.ic_launcher_lightred_foreground, R.drawable.ic_launcher_lightred_background),
+            AppIconOption("IconMint", "薄荷", R.drawable.ic_launcher_mint_foreground, R.drawable.ic_launcher_mint_background),
+            AppIconOption("IconLightyellow", "浅黄", R.drawable.ic_launcher_lightyellow_foreground, R.drawable.ic_launcher_lightyellow_background),
+            AppIconOption("IconLightblue", "浅蓝白腿", R.drawable.ic_launcher_lightblue_foreground, R.drawable.ic_launcher_lightblue_background),
+            AppIconOption("IconLightgray", "浅灰", R.drawable.ic_launcher_lightgray_foreground, R.drawable.ic_launcher_lightgray_background),
+            AppIconOption("IconLightrose", "浅玫红", R.drawable.ic_launcher_lightrose_foreground, R.drawable.ic_launcher_lightrose_background),
+        )
+    }
+    val prefs = remember { context.getSharedPreferences("rulesearch", Context.MODE_PRIVATE) }
+    var selected by remember { mutableStateOf(prefs.getString("app_icon", "IconMain") ?: "IconMain") }
+    androidx.compose.foundation.layout.FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        options.forEach { option ->
+            val isSelected = selected == option.alias
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.clip(RoundedCornerShape(14.dp))
+                    .clickable {
+                        if (!isSelected) {
+                            val pm = context.packageManager
+                            // 先启用目标再禁用其余，避免瞬间没有桌面入口
+                            (listOf(option) + options.filter { it.alias != option.alias }).forEach { o ->
+                                pm.setComponentEnabledSetting(
+                                    ComponentName(context, "com.rulesearch.app." + o.alias),
+                                    if (o.alias == option.alias) {
+                                        PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                                    } else {
+                                        PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+                                    },
+                                    PackageManager.DONT_KILL_APP,
+                                )
+                            }
+                            prefs.edit().putString("app_icon", option.alias).apply()
+                            selected = option.alias
+                            Toast.makeText(context, "桌面图标已更换", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                    .padding(4.dp),
+            ) {
+                Box(
+                    modifier = Modifier.size(54.dp)
+                        .clip(RoundedCornerShape(15.dp))
+                        .border(
+                            2.5.dp,
+                            if (isSelected) MiuixTheme.colorScheme.primary else Color.Transparent,
+                            RoundedCornerShape(15.dp),
+                        ),
+                ) {
+                    Image(
+                        painter = painterResource(option.background),
+                        contentDescription = null,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    Image(
+                        painter = painterResource(option.foreground),
+                        contentDescription = option.label,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+                Text(
+                    text = option.label,
+                    fontSize = 12.sp,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                    color = if (isSelected) {
+                        MiuixTheme.colorScheme.onSurface
+                    } else {
+                        MiuixTheme.colorScheme.secondary
+                    },
+                    modifier = Modifier.padding(top = 4.dp),
                 )
             }
         }
@@ -1407,6 +1561,15 @@ private fun AppearanceHyper(vm: SearchViewModel) {
                     )
                 }
             }
+            SmallTitle(
+                text = "应用图标",
+                insideMargin = PaddingValues(start = 4.dp, top = 16.dp, bottom = 8.dp),
+            )
+            HyperGroupCard {
+                Box(modifier = Modifier.padding(16.dp)) {
+                    AppIconGroup()
+                }
+            }
             // 返回动画：预测性返回开关（关掉直接横移退出）
             SmallTitle(
                 text = "返回动画",
@@ -1437,52 +1600,41 @@ private fun AppearanceHyper(vm: SearchViewModel) {
 @Composable
 private fun AboutPage(vm: SearchViewModel, onLicense: () -> Unit) {
     val context = LocalContext.current
-    val iconBitmap = remember {
-        context.getDrawable(R.mipmap.ic_launcher)?.toBitmap()
-    }
+    val hyper = LocalUiStyle.current == UiStyle.HYPER
     Column(modifier = Modifier.fillMaxSize()) {
-        // 居中：图标 + 应用名 + 版本 + 简介
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(top = 48.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            if (iconBitmap != null) {
+        if (hyper) {
+            // D 居中版 + 融合 A：头图与图标同渐变，图标前景无框直接融入
+            AboutGradientHeader()
+        } else {
+            // 经典样式简约居中：图标（同渐变底融入）+ 名 + 版本号在名下方
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(top = 48.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
                 Image(
-                    bitmap = iconBitmap.asImageBitmap(),
+                    painter = painterResource(R.drawable.ic_launcher_main_foreground),
                     contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.size(88.dp).clip(RoundedCornerShape(24.dp)),
+                    modifier = Modifier.size(88.dp).clip(RoundedCornerShape(24.dp))
+                        .background(
+                            Brush.linearGradient(
+                                listOf(Color(0xFFE8F0FF), Color(0xFFB3CCFF)),
+                            ),
+                        ),
                 )
-            } else {
-                Box(
-                    modifier = Modifier.size(88.dp)
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(MiuixTheme.colorScheme.primary),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(text = "R", fontSize = 36.sp, fontWeight = FontWeight.ExtraBold, color = MiuixTheme.colorScheme.onPrimary)
-                }
+                Text(
+                    text = "RuleSearch",
+                    fontSize = 26.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MiuixTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(top = 16.dp),
+                )
+                Text(
+                    text = BuildConfig.VERSION_NAME,
+                    fontSize = 14.sp,
+                    color = MiuixTheme.colorScheme.secondary,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
             }
-            Text(
-                text = "RuleSearch",
-                fontSize = 20.sp,
-                fontWeight = FontWeight.ExtraBold,
-                color = MiuixTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(top = 16.dp),
-            )
-            Text(
-                text = "版本 ${BuildConfig.VERSION_NAME}",
-                fontSize = 14.sp,
-                color = MiuixTheme.colorScheme.secondary,
-                modifier = Modifier.padding(top = 4.dp),
-            )
-            Text(
-                text = "规则引擎式网盘 / 磁力搜索，帮你快速找到想要的资源。",
-                fontSize = 14.sp,
-                color = MiuixTheme.colorScheme.secondary,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(start = 48.dp, end = 48.dp, top = 12.dp),
-            )
         }
         Spacer(modifier = Modifier.height(32.dp))
         // 功能卡片：开源许可 / 问题反馈
@@ -1501,25 +1653,102 @@ private fun AboutPage(vm: SearchViewModel, onLicense: () -> Unit) {
                     .height(0.5.dp).background(MiuixTheme.colorScheme.outline),
             )
             MineMenuRow(
-                title = "问题反馈",
+                title = "GitHub 仓库",
+                trailing = {
+                    Text(
+                        text = "Maomaokuxs/rulesearch",
+                        fontSize = 14.sp,
+                        color = MiuixTheme.colorScheme.secondary,
+                    )
+                },
                 onClick = {
                     context.startActivity(
                         Intent(
                             Intent.ACTION_VIEW,
-                            "https://github.com/Maomaokuxs/rulesearch/issues".toUri(),
+                            "https://github.com/Maomaokuxs/rulesearch".toUri(),
                         ),
                     )
                 },
             )
+            Box(
+                modifier = Modifier.fillMaxWidth().padding(start = 16.dp)
+                    .height(0.5.dp).background(MiuixTheme.colorScheme.outline),
+            )
+            MineMenuRow(
+                title = "问题反馈",
+                trailing = {
+                    Text(
+                        text = "biyuanh@qq.com",
+                        fontSize = 14.sp,
+                        color = MiuixTheme.colorScheme.secondary,
+                    )
+                },
+                onClick = {
+                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE)
+                        as android.content.ClipboardManager
+                    clipboard.setPrimaryClip(
+                        android.content.ClipData.newPlainText("email", "biyuanh@qq.com"),
+                    )
+                    Toast.makeText(context, "已复制", Toast.LENGTH_SHORT).show()
+                },
+            )
         }
         Spacer(modifier = Modifier.weight(1f))
-        // 底部小字
+        // 标语放页面底部居中（2026-12-15 用户定 D 版）
         Text(
-            text = "RuleSearch · 让搜索更简单\n本应用使用了 MiSans 字体",
-            fontSize = 12.sp,
+            text = "让搜索更简单",
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Medium,
             color = MiuixTheme.colorScheme.secondary,
             textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp + LocalFloatingBarInset.current),
+            modifier = Modifier.fillMaxWidth().padding(bottom = 28.dp),
+        )
+    }
+}
+
+/**
+ * 关于页头图（D 居中版 + 融合 A，仅 Miuix）：图标居中、RuleSearch、
+ * 版本号在名下方；头图底色与图标同渐变（浅 #E8F0FF->#B3CCFF，
+ * 与 ic_launcher_main_background 一致），只画图标前景向量、无框无白边，
+ * 图标与头图融为一体。深色换深蓝渐变降亮度，前景 R 仍可读。
+ */
+@Composable
+private fun AboutGradientHeader() {
+    val dark = LocalIsDark.current
+    val brush = Brush.linearGradient(
+        colors = if (dark) {
+            listOf(Color(0xFF1D2F57), Color(0xFF2B4C9B))
+        } else {
+            listOf(Color(0xFFE8F0FF), Color(0xFFB3CCFF))
+        },
+        start = Offset.Zero,
+        end = Offset(900f, 900f),
+    )
+    val titleColor = if (dark) Color.White else Color(0xFF1D2F57)
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
+            .clip(RoundedCornerShape(30.dp))
+            .background(brush)
+            .padding(horizontal = 24.dp, vertical = 28.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Image(
+            painter = painterResource(R.drawable.ic_launcher_main_foreground),
+            contentDescription = null,
+            modifier = Modifier.size(96.dp),
+        )
+        Text(
+            text = "RuleSearch",
+            fontSize = 28.sp,
+            fontWeight = FontWeight.ExtraBold,
+            color = titleColor,
+            modifier = Modifier.padding(top = 8.dp),
+        )
+        Text(
+            text = BuildConfig.VERSION_NAME,
+            fontSize = 14.sp,
+            color = titleColor.copy(alpha = 0.65f),
+            modifier = Modifier.padding(top = 4.dp),
         )
     }
 }
@@ -2324,6 +2553,16 @@ Commercial use requires a Chaquopy license.
 See https://chaquo.com/chaquopy/ for the full license terms
 and pricing."""
 
+private const val MISANS_TEXT = """MiSans 字体知识产权许可协议
+
+本应用使用了 MiSans 字体（小米科技有限责任公司）。
+许可方授予不可转让、非独占、免版税、可撤销的全球性版权许可，
+前提是：在软件中明确注明使用了 MiSans 字体；不得改编或二次开发
+MiSans 字体及其组件；不得单独租赁、再许可、赠予、出借或进一步
+分发字体软件或其副本。使用 MiSans 创作的应用有权分发或出售。
+
+完整协议见 https://hyperos.mi.com/font/"""
+
 /** 开源许可列表（按实际依赖，见 app/build.gradle.kts）。 */
 private fun licenseEntries(): List<LicenseEntry> = listOf(
     LicenseEntry("Miuix", "YuKongA", "Apache-2.0", APACHE_2_0_TEXT),
@@ -2335,10 +2574,19 @@ private fun licenseEntries(): List<LicenseEntry> = listOf(
     LicenseEntry("Material 3", "Google", "Apache-2.0", APACHE_2_0_TEXT),
     LicenseEntry("Material Icons Core", "Google", "Apache-2.0", APACHE_2_0_TEXT),
     LicenseEntry("Compose Animation", "Google", "Apache-2.0", APACHE_2_0_TEXT),
+    LicenseEntry("Haze", "Chris Banes", "Apache-2.0", APACHE_2_0_TEXT),
+    LicenseEntry("Backdrop（液态玻璃）", "Kyant", "Apache-2.0", APACHE_2_0_TEXT),
     LicenseEntry("requests", "Kenneth Reitz", "Apache-2.0", APACHE_2_0_TEXT),
     LicenseEntry("BeautifulSoup4", "Leonard Richardson", "MIT", MIT_TEXT),
+    LicenseEntry("soupsieve", "Isaac Muse", "MIT", MIT_TEXT),
     LicenseEntry("PyYAML", "Kirill Simonov", "MIT", MIT_TEXT),
+    LicenseEntry("urllib3", "Andrey Petrov", "MIT", MIT_TEXT),
+    LicenseEntry("charset-normalizer", "Ahmed R. TAHRI", "MIT", MIT_TEXT),
+    LicenseEntry("certifi", "Kenneth Reitz", "MPL-2.0", "Mozilla Public License Version 2.0\nSee https://www.mozilla.org/MPL/2.0/ for the full license text."),
+    LicenseEntry("idna", "Kim Davies", "BSD-3-Clause", "BSD 3-Clause License\nSee https://github.com/kjd/idna/blob/develop/LICENSE.rst for the full license text."),
+    LicenseEntry("Python", "Python Software Foundation", "PSF-2.0", "Python Software Foundation License Version 2\nSee https://docs.python.org/3/license.html for the full license text."),
     LicenseEntry("Chaquopy", "Chaquopy Ltd", "Chaquopy License", CHAQUOPY_TEXT),
+    LicenseEntry("MiSans 字体", "小米科技有限责任公司", "MiSans 字体许可", MISANS_TEXT),
 )
 
 /**
@@ -2347,7 +2595,7 @@ private fun licenseEntries(): List<LicenseEntry> = listOf(
 @Composable
 private fun LicensePage(onEntryClick: (LicenseEntry) -> Unit) {
     val groups = licenseEntries().groupBy { it.license }
-    val order = listOf("Apache-2.0", "MIT", "Chaquopy License")
+    val order = listOf("Apache-2.0", "MIT", "MPL-2.0", "BSD-3-Clause", "PSF-2.0", "Chaquopy License", "MiSans 字体许可")
     Column(modifier = Modifier.fillMaxSize()) {
         Text(
             text = "开源许可",
