@@ -189,7 +189,7 @@ fun MineTab(vm: SearchViewModel) {
                 }
                 Box(
                     modifier = Modifier.fillMaxSize().graphicsLayer {
-                        translationX = (1f - detailEnter) * size.width * 0.10f
+                        translationX = (1f - detailEnter) * size.width
                     },
                 ) {
                     PredictiveBackPage(onBack = { selectedLicense = null }) {
@@ -231,7 +231,7 @@ fun MineTab(vm: SearchViewModel) {
                 Box(
                     modifier = Modifier.fillMaxSize().graphicsLayer {
                         // 整页不做 alpha 淡入：透明会露出下层一级菜单；淡入只加在内容层
-                        translationX = (1f - enter) * size.width * 0.10f
+                        translationX = (1f - enter) * size.width
                     },
                 ) {
                     PredictiveBackPage(onBack = goBack) {
@@ -262,10 +262,10 @@ fun MineTab(vm: SearchViewModel) {
 }
 
 
-// 二级页进场：340ms 强调减速曲线。原 220ms + 屏宽 6% 位移太快太短，
+// 二级页进场：380ms 强调减速曲线、整屏宽滑入。原 220ms + 屏宽 6% 位移太快太短、
 // 像顿一下就到位（2026-12-15 用户对比 mock 滑入后要求放宽）。
 private val SecondaryEnterSpec =
-    tween<Float>(durationMillis = 340, easing = CubicBezierEasing(0.2f, 0f, 0f, 1f))
+    tween<Float>(durationMillis = 380, easing = CubicBezierEasing(0.2f, 0f, 0f, 1f))
 
 /**
  * 二级页不透明背景：预测性返回把一级菜单垫在下层预览，
