@@ -10,16 +10,14 @@ import android.provider.MediaStore
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.Image
@@ -187,16 +185,16 @@ fun MineTab(vm: SearchViewModel) {
             key("licenseDetail") {
                 var detailEnter by remember { mutableFloatStateOf(0f) }
                 LaunchedEffect(Unit) {
-                    animate(0f, 1f, animationSpec = tween(220)) { value, _ -> detailEnter = value }
+                    animate(0f, 1f, animationSpec = SecondaryEnterSpec) { value, _ -> detailEnter = value }
                 }
                 Box(
                     modifier = Modifier.fillMaxSize().graphicsLayer {
-                        translationX = (1f - detailEnter) * size.width * 0.06f
+                        translationX = (1f - detailEnter) * size.width * 0.10f
                     },
                 ) {
                     PredictiveBackPage(onBack = { selectedLicense = null }) {
                         SecondaryPageBackground(vm)
-                        Box(modifier = Modifier.fillMaxSize().graphicsLayer { alpha = detailEnter }) {
+                        Box(modifier = Modifier.fillMaxSize().graphicsLayer { alpha = (detailEnter * 1.5f).coerceAtMost(1f) }) {
                             MineSubPage(onBack = { selectedLicense = null }) {
                                 LicenseDetailPage(entry = selectedLicense!!)
                             }
@@ -212,7 +210,7 @@ fun MineTab(vm: SearchViewModel) {
     var enter by remember(page) { mutableFloatStateOf(if (page == null) 1f else 0f) }
     LaunchedEffect(page) {
         if (page != null) {
-            animate(0f, 1f, animationSpec = tween(220)) { value, _ -> enter = value }
+            animate(0f, 1f, animationSpec = SecondaryEnterSpec) { value, _ -> enter = value }
         }
     }
 
@@ -233,20 +231,15 @@ fun MineTab(vm: SearchViewModel) {
                 Box(
                     modifier = Modifier.fillMaxSize().graphicsLayer {
                         // 整页不做 alpha 淡入：透明会露出下层一级菜单；淡入只加在内容层
-                        translationX = (1f - enter) * size.width * 0.06f
+                        translationX = (1f - enter) * size.width * 0.10f
                     },
                 ) {
                     PredictiveBackPage(onBack = goBack) {
                         SecondaryPageBackground(vm)
                         // 内容层淡入：背景已不透明盖住一级，淡入只作用内容，
                         // 滑入不顿挫、也不会透出一级菜单（2026-12-15 用户要求）
-                        Box(modifier = Modifier.fillMaxSize().graphicsLayer { alpha = enter }) {
-                        AnimatedContent(
-                            targetState = page,
-                            transitionSpec = { fadeIn(tween(220)).togetherWith(fadeOut(tween(180))) },
-                            label = "mine_nav",
-                        ) { p ->
-                            when (p) {
+                        Box(modifier = Modifier.fillMaxSize().graphicsLayer { alpha = (enter * 1.5f).coerceAtMost(1f) }) {
+                        when (page) {
                                 "footprints" -> MineSubPage(onBack = { page = null }) { FootprintsTab(vm = vm) }
                                 "rules" -> MineSubPage(onBack = { page = null }) { ManageTab(vm = vm, onOpenStore = { page = "store" }) }
                                 "store" -> MineSubPage(onBack = { page = null }) { RuleStoreScreen(vm = vm) }
@@ -258,8 +251,7 @@ fun MineTab(vm: SearchViewModel) {
                                 "license" -> MineSubPage(onBack = { page = "about" }) {
                                     LicensePage(onEntryClick = { selectedLicense = it })
                                 }
-                                else -> Menu()
-                            }
+                            else -> Menu()
                         }
                         }
                     }
@@ -269,6 +261,11 @@ fun MineTab(vm: SearchViewModel) {
     }
 }
 
+
+// 二级页进场：340ms 强调减速曲线。原 220ms + 屏宽 6% 位移太快太短，
+// 像顿一下就到位（2026-12-15 用户对比 mock 滑入后要求放宽）。
+private val SecondaryEnterSpec =
+    tween<Float>(durationMillis = 340, easing = CubicBezierEasing(0.2f, 0f, 0f, 1f))
 
 /**
  * 二级页不透明背景：预测性返回把一级菜单垫在下层预览，
@@ -288,8 +285,9 @@ private fun SecondaryPageBackground(vm: SearchViewModel) {
         .offset(y = (-96).dp - statusTop)
     Box(modifier = Modifier.fillMaxSize().background(pageBackground())) {
         vm.backgroundImage?.let { path ->
+            // 共用全局背景已解码位图：进场首帧不再主线程解码整图
             val bmp = remember(path, vm.backgroundVersion) {
-                android.graphics.BitmapFactory.decodeFile(path)?.asImageBitmap()
+                BackgroundBitmapCache.get(path, vm.backgroundVersion)
             }
             if (bmp != null) {
                 Image(

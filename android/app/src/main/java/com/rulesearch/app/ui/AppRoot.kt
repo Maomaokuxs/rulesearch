@@ -277,8 +277,7 @@ fun AppRoot(
                 )
                 vm.backgroundImage?.let { path ->
                     val bmp = androidx.compose.runtime.remember(path, vm.backgroundVersion) {
-                        android.graphics.BitmapFactory.decodeFile(path)
-                            ?.asImageBitmap()
+                        BackgroundBitmapCache.get(path, vm.backgroundVersion)
                     }
                     if (bmp != null) {
                         androidx.compose.foundation.Image(
