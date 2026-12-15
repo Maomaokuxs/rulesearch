@@ -452,7 +452,7 @@ def _check_updates_legacy():
 # 即可启用，留空表示未配置、跳过。地址一律英文路径。
 _RAW_BASE = "https://raw.githubusercontent.com/Maomaokuxs/rulesearch/main/"
 _JSDELIVR_BASE = "https://cdn.jsdelivr.net/gh/Maomaokuxs/rulesearch@main/"
-_DOMESTIC_BASE = ""  # TODO: 国内镜像 raw 基础地址，如 https://gitee.com/<user>/rulesearch/raw/main/
+_DOMESTIC_BASE = "https://gitee.com/Maomaokuxs/rulesearch/raw/main/"
 _SOURCES = [
     ("GitHub", _RAW_BASE),
     ("jsdelivr 镜像", _JSDELIVR_BASE),
