@@ -1,6 +1,5 @@
 package com.rulesearch.app.ui
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContentScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
@@ -47,6 +46,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rulesearch.app.SearchViewModel
+import com.rulesearch.app.ui.components.PredictiveBackPage
 import kotlinx.coroutines.delay
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
@@ -75,7 +75,6 @@ internal fun SearchPage(
         onClose()
     }
 
-    BackHandler { close() }
 
     // 在线建议：输入防抖 400ms，失败就只显示历史
     LaunchedEffect(text) {
@@ -100,6 +99,7 @@ internal fun SearchPage(
         close()
     }
 
+    PredictiveBackPage(onBack = { close() }) {
     Column(
         modifier = Modifier.fillMaxSize()
             .imePadding()
@@ -226,6 +226,7 @@ internal fun SearchPage(
                 }
             }
         }
+    }
     }
 }
 

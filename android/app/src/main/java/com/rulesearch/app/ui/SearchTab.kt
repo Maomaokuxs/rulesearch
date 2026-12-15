@@ -1,6 +1,5 @@
 package com.rulesearch.app.ui
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
@@ -17,6 +16,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.rulesearch.app.SearchResultUi
 import com.rulesearch.app.SearchViewModel
+import com.rulesearch.app.ui.components.PredictiveBackPage
 
 private enum class SearchTabScreen { HOME, SEARCH, RESULTS }
 
@@ -50,9 +50,6 @@ fun SearchTab(
     // 结果页按返回：回到首页（清空结果），而不是直接退出应用
     //（弹层打开时返回键由 bottom sheet 自己消费；搜索中按返回会取消搜索；
     // 搜索页打开时返回键由搜索页自己消费，先关搜索页）
-    BackHandler(enabled = vm.searched && !searchPageOpen) {
-        vm.clearResults()
-    }
 
     // 首页 ↔ 搜索页 ↔ 结果页切换：淡入淡出；
     // 搜索框三页共用同一共享元素（key "searchBox"）：首页 56dp -> 搜索页 48dp -> 结果页 48dp，
@@ -63,6 +60,11 @@ fun SearchTab(
         vm.searched -> SearchTabScreen.RESULTS
         else -> SearchTabScreen.HOME
     }
+    // 结果页预测性返回：拖动时整页缩放平移预览，松手回首页
+    PredictiveBackPage(
+        enabled = vm.searched && !searchPageOpen,
+        onBack = { vm.clearResults() },
+    ) {
     SharedTransitionLayout {
         val sharedTransitionScope = this
         AnimatedContent(
@@ -104,6 +106,7 @@ fun SearchTab(
                 )
             }
         }
+    }
     }
 
     // 点结果行后的底部详情弹层
