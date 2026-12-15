@@ -102,7 +102,7 @@ internal fun SearchInput(
             Row(
                 modifier = Modifier.fillMaxWidth().height(boxH)
                     // 全局玻璃适配：真采样毛玻璃/液态，压层保文字清晰；关时原实心
-                    .glassSurface(boxShape, MiuixTheme.colorScheme.secondaryContainer)
+                    .glassSurface(boxShape, MiuixTheme.colorScheme.secondaryContainer, emphasis = true)
                     .border(
                         width = 2.dp,
                         color = MiuixTheme.colorScheme.onSurface,
@@ -119,7 +119,7 @@ internal fun SearchInput(
                 Icon(
                     imageVector = Icons.Filled.Search,
                     contentDescription = null,
-                    tint = if (text.isBlank()) MiuixTheme.colorScheme.onSecondaryContainer
+                    tint = if (text.isBlank()) MiuixTheme.colorScheme.onSurface.copy(alpha = 0.62f)
                     else MiuixTheme.colorScheme.onSurface,
                     modifier = Modifier.size(20.dp),
                 )
@@ -143,7 +143,7 @@ internal fun SearchInput(
                                 Text(
                                     text = "搜网盘 / 磁力",
                                     fontSize = 14.sp,
-                                    color = MiuixTheme.colorScheme.onSecondaryContainer,
+                                    color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.62f),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -265,7 +265,7 @@ internal fun SearchBoxStatic(
                 } else Modifier
             )
             // 全局玻璃适配（仅 Miuix 生效，经典 LocalGlass 不激活回原实心）
-            .glassSurface(boxShape, MiuixTheme.colorScheme.secondaryContainer)
+            .glassSurface(boxShape, MiuixTheme.colorScheme.secondaryContainer, emphasis = true)
             .border(
                 // Miuix：2dp 文字色描边加厚（深色反白）；经典 1dp 25% alpha
                 width = if (hyper) 2.dp else 1.dp,
@@ -287,7 +287,7 @@ internal fun SearchBoxStatic(
                 Icon(
                     imageVector = Icons.Filled.Search,
                     contentDescription = null,
-                    tint = if (displayText.isBlank()) MiuixTheme.colorScheme.onSecondaryContainer
+                    tint = if (displayText.isBlank()) MiuixTheme.colorScheme.onSurface.copy(alpha = 0.62f)
                     else MiuixTheme.colorScheme.onSurface,
                     modifier = Modifier.size(if (boxH >= 56.dp) 24.dp else 20.dp),
                 )
@@ -296,7 +296,7 @@ internal fun SearchBoxStatic(
             Text(
                 text = displayText.ifBlank { if (hyper) "搜网盘 / 磁力" else "搜索资源" },
                 fontSize = fontSize,
-                color = if (displayText.isBlank()) MiuixTheme.colorScheme.onSecondaryContainer
+                color = if (displayText.isBlank()) MiuixTheme.colorScheme.onSurface.copy(alpha = 0.62f)
                 else MiuixTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
