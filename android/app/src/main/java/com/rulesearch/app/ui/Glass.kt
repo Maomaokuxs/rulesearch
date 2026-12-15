@@ -67,7 +67,14 @@ val LocalGlass = staticCompositionLocalOf { GlassState() }
  * 调用方负责 clip 之前的阴影等；本修饰符含 clip + 表面 + 高光描边。
  */
 @Composable
-fun Modifier.glassSurface(shape: Shape, solid: Color): Modifier {
+fun Modifier.glassSurface(
+    shape: Shape,
+    solid: Color,
+    // 输入类表面（搜索框）重点压层：液态浅色普通卡片 20% 压层下
+    // 占位灰字压在背景图上看不清（2026-12-15 用户截图），
+    // emphasis 时液态仍通透带边缘折射、高斯仍毛玻璃，只是压层更实。
+    emphasis: Boolean = false,
+): Modifier {
     val glass = LocalGlass.current
     if (!glass.active) return this.clip(shape).background(solid)
     val dark = LocalIsDark.current
@@ -77,7 +84,7 @@ fun Modifier.glassSurface(shape: Shape, solid: Color): Modifier {
         // 栈溢出闪退，2026-12-14 实测）。真折射只留给录制层外的底栏/
         // 多选胶囊；内容层组件走开放模拟：调透压层 + 强高光描边。
         this.clip(shape)
-            .background(solid.copy(alpha = if (dark) 0.24f else 0.20f))
+            .background(solid.copy(alpha = when { emphasis && dark -> 0.42f; emphasis -> 0.58f; dark -> 0.24f; else -> 0.20f }))
             .glassEdge(shape)
     } else if (glass.hazeState != null) {
         val style = remember(dark, solid) {
@@ -88,7 +95,7 @@ fun Modifier.glassSurface(shape: Shape, solid: Color): Modifier {
                 colorEffects(
                     listOf(
                         HazeColorEffect.tint(
-                            solid.copy(alpha = if (dark) 0.80f else 0.85f),
+                            solid.copy(alpha = if (emphasis) 0.90f else if (dark) 0.80f else 0.85f),
                         ),
                     ),
                 )
