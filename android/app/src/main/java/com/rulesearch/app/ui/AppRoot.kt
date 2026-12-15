@@ -303,8 +303,11 @@ fun AppRoot(
                     state = pagerState,
                     // 三页全保活：切页不重组整页，玻璃采样不重建，切页跟手
                     beyondViewportPageCount = 2,
-                    // 多选借用胶囊期间锁横滑，免得滑走后胶囊还停在多选功能
-                    userScrollEnabled = capsuleState.selection == null,
+                    // 多选借用胶囊期间锁横滑，免得滑走后胶囊还停在多选功能；
+                    // 结果页网盘子页时锁外层，左滑先切磁力子页，到磁力再
+                    // 左滑才切标签（去掉搜索页动画容器后外层抢走横滑）
+                    userScrollEnabled = capsuleState.selection == null &&
+                        !(vm.searched && vm.selectedTab == 0),
                     modifier = Modifier.fillMaxSize()
                         .graphicsLayer { alpha = pageAlpha; translationX = pageOffsetX },
                 ) { page ->
