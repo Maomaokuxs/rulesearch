@@ -453,7 +453,7 @@ private fun FloatingCapsuleBar(
     }
     val density = LocalDensity.current
     // 液态玻璃 tint：比毛玻璃透得多，让折射内容透出来；文字可读性靠轻模糊兜底
-    val liquidTint = cardBg.copy(alpha = if (dark) 0.14f else 0.11f)
+    val liquidTint = cardBg.copy(alpha = if (dark) 0.17f else 0.14f)
     // 胶囊尺寸显式动画：父布局 BottomCenter 居中锚定，宽度在三标签窄宽与
     // 多选近全宽（左右各留 16dp）之间弹簧过渡，中心不动、两端对称伸长收缩。
     // 不用 animateContentSize 让内容撑宽度（锚点不对、宽度跳变）。
@@ -504,10 +504,10 @@ private fun FloatingCapsuleBar(
                         effects = {
                             vibrancy()
                             // 液态轻模糊（非高斯重磨砂）：尽量透+一点玻璃感
-                            blur(with(density) { 3.5f.dp.toPx() })
+                            blur(with(density) { 5.dp.toPx() })
                             lens(
-                                refractionHeight = with(density) { 44.dp.toPx() },
-                                refractionAmount = with(density) { 92.dp.toPx() },
+                                refractionHeight = with(density) { 20.dp.toPx() },
+                                refractionAmount = with(density) { 42.dp.toPx() },
                                 depthEffect = true,
                                 chromaticAberration = true,
                             )
