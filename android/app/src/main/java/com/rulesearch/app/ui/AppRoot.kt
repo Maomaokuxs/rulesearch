@@ -506,8 +506,8 @@ private fun FloatingCapsuleBar(
                             // 液态轻模糊（非高斯重磨砂）：尽量透+一点玻璃感
                             blur(with(density) { 6.dp.toPx() })
                             lens(
-                                refractionHeight = with(density) { 28.dp.toPx() },
-                                refractionAmount = with(density) { 52.dp.toPx() },
+                                refractionHeight = with(density) { 34.dp.toPx() },
+                                refractionAmount = with(density) { 68.dp.toPx() },
                                 depthEffect = true,
                                 chromaticAberration = true,
                             )

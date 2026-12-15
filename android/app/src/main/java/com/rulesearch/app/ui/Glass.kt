@@ -76,7 +76,7 @@ fun Modifier.glassSurface(shape: Shape, solid: Color): Modifier {
         // 栈溢出闪退，2026-12-14 实测）。真折射只留给录制层外的底栏/
         // 多选胶囊；内容层组件走开放模拟：调透压层 + 强高光描边。
         this.clip(shape)
-            .background(solid.copy(alpha = if (dark) 0.42f else 0.38f))
+            .background(solid.copy(alpha = if (dark) 0.34f else 0.30f))
             .glassEdge(shape)
     } else if (glass.hazeState != null) {
         val style = remember(dark, solid) {
@@ -187,8 +187,8 @@ fun glassCardColors(): CardColors = CardDefaults.defaultColors(
 
 /**
  * 液态玻璃边缘折射模拟：内容层组件不能真采样（递归闪退），用绘制
- * 模拟玻璃边缘——外圈对角高光描边（左上亮、右下次亮）+ 内侧一圈
- * 亮线 + 青/品红双色微偏移描边模拟色散。纯绘制不采样，滚动性能
+ * 模拟玻璃边缘——双层倒角弱化：外层细高光 + 内层极淡暗线，
+ * 边缘更透不强调双层。纯绘制不采样，滚动性能
  * 无影响。仅液态生效，高斯/经典原样返回。
  */
 @Composable
@@ -198,51 +198,38 @@ fun Modifier.glassEdge(shape: Shape): Modifier {
     val dark = LocalIsDark.current
     return this.drawWithContent {
         drawContent()
-        // 形状都是圆角矩形/胶囊，取左上圆角半径画描边
+        // 双层倒角保留但弱化（2026-12-15 用户定）：外层高光更细更淡，
+        // 内层暗线更淡更细，不再叠青/品红色散描边，避免太强调双层。
+        // 折射弯折靠真采样组件的 lens；模拟组件靠边缘高光渐变暗示弯折。
         val radius = (shape as? RoundedCornerShape)
             ?.topStart?.toPx(size, this) ?: 0f
         val corner = androidx.compose.ui.geometry.CornerRadius(radius, radius)
-        // 色散：青/品红描边左右微偏移 1px，模拟边缘折射分光
-        translate(left = 1f) {
-            drawRoundRect(
-                color = Color(0xFF7FE7FF).copy(alpha = if (dark) 0.20f else 0.28f),
-                cornerRadius = corner,
-                style = Stroke(width = 1.dp.toPx()),
-            )
-        }
-        translate(left = -1f) {
-            drawRoundRect(
-                color = Color(0xFFFF9DE2).copy(alpha = if (dark) 0.16f else 0.22f),
-                cornerRadius = corner,
-                style = Stroke(width = 1.dp.toPx()),
-            )
-        }
-        // 外圈高光：左上最亮、中间淡、右下回亮，模拟光线在玻璃边缘弯折
+        // 外层倒角高光：左上亮、中间近乎透明、右下微亮，细线
         drawRoundRect(
             brush = Brush.linearGradient(
                 colors = listOf(
-                    Color.White.copy(alpha = if (dark) 0.80f else 0.98f),
-                    Color.White.copy(alpha = if (dark) 0.14f else 0.30f),
-                    Color.White.copy(alpha = if (dark) 0.50f else 0.75f),
+                    Color.White.copy(alpha = if (dark) 0.45f else 0.60f),
+                    Color.White.copy(alpha = if (dark) 0.05f else 0.10f),
+                    Color.White.copy(alpha = if (dark) 0.28f else 0.40f),
                 ),
                 start = Offset.Zero,
                 end = Offset(size.width, size.height),
             ),
             cornerRadius = corner,
-            style = Stroke(width = 1.5.dp.toPx()),
+            style = Stroke(width = 1.dp.toPx()),
         )
-        // 内侧亮线：内缩 2.5dp 一圈淡白，模拟玻璃厚度内壁反光
-        val inset = 2.5.dp.toPx()
+        // 内层倒角暗线：内缩 2dp、极淡细线，只留倒角层次感
+        val inset = 2.dp.toPx()
         if (size.width > inset * 2 && size.height > inset * 2) {
             val innerRadius = (radius - inset).coerceAtLeast(0f)
             drawRoundRect(
-                color = Color.White.copy(alpha = if (dark) 0.18f else 0.45f),
+                color = Color.Black.copy(alpha = if (dark) 0.10f else 0.06f),
                 topLeft = Offset(inset, inset),
                 size = Size(size.width - inset * 2, size.height - inset * 2),
                 cornerRadius = androidx.compose.ui.geometry.CornerRadius(
                     innerRadius, innerRadius,
                 ),
-                style = Stroke(width = 1.dp.toPx()),
+                style = Stroke(width = 0.75.dp.toPx()),
             )
         }
     }
