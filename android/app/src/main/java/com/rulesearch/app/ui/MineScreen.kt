@@ -32,6 +32,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.requiredHeight
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -64,7 +68,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -180,6 +186,7 @@ fun MineTab(vm: SearchViewModel) {
             BlockTouches()
             key("licenseDetail") {
                 PredictiveBackPage(onBack = { selectedLicense = null }) {
+                    SecondaryPageBackground(vm)
                     MineSubPage(onBack = { selectedLicense = null }) {
                         LicenseDetailPage(entry = selectedLicense!!)
                     }
@@ -213,11 +220,12 @@ fun MineTab(vm: SearchViewModel) {
             key(page) {
                 Box(
                     modifier = Modifier.fillMaxSize().graphicsLayer {
-                        alpha = enter
+                        // 不做 alpha 淡入：透明会露出下层一级菜单（2026-12-15 实证）
                         translationX = (1f - enter) * size.width * 0.06f
                     },
                 ) {
                     PredictiveBackPage(onBack = goBack) {
+                        SecondaryPageBackground(vm)
                         AnimatedContent(
                             targetState = page,
                             transitionSpec = { fadeIn(tween(220)).togetherWith(fadeOut(tween(180))) },
@@ -240,6 +248,45 @@ fun MineTab(vm: SearchViewModel) {
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+
+/**
+ * 二级页不透明背景：预测性返回把一级菜单垫在下层预览，
+ * 二级页本身透明会与下层叠显（2026-12-15 用户实证）。
+ * 复刻全局背景（主题底色 + 背景图 + 遮罩，裁切位置与 AppRoot 一致），
+ * 平时完全盖住一级，手势缩放时才从边缘露出下层。
+ */
+@Composable
+private fun SecondaryPageBackground(vm: SearchViewModel) {
+    val statusTop = with(LocalDensity.current) {
+        WindowInsets.statusBars.getTop(this).toDp()
+    }
+    // 与 AppRoot 全局背景同裁切：上下各延展 96dp；本层起点在状态栏下方，
+    // 再上移状态栏高度，背景图位置与一级页完全对齐、切换不跳动。
+    val extend = Modifier.fillMaxWidth()
+        .requiredHeight(LocalConfiguration.current.screenHeightDp.dp + 192.dp)
+        .offset(y = (-96).dp - statusTop)
+    Box(modifier = Modifier.fillMaxSize().background(pageBackground())) {
+        vm.backgroundImage?.let { path ->
+            val bmp = remember(path, vm.backgroundVersion) {
+                android.graphics.BitmapFactory.decodeFile(path)?.asImageBitmap()
+            }
+            if (bmp != null) {
+                Image(
+                    bitmap = bmp,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = extend,
+                )
+                Box(
+                    modifier = extend.background(
+                        pageBackground().copy(alpha = vm.backgroundMask)
+                    )
+                )
             }
         }
     }
