@@ -76,7 +76,7 @@ fun Modifier.glassSurface(shape: Shape, solid: Color): Modifier {
         // 栈溢出闪退，2026-12-14 实测）。真折射只留给录制层外的底栏/
         // 多选胶囊；内容层组件走开放模拟：调透压层 + 强高光描边。
         this.clip(shape)
-            .background(solid.copy(alpha = if (dark) 0.34f else 0.30f))
+            .background(solid.copy(alpha = if (dark) 0.24f else 0.20f))
             .glassEdge(shape)
     } else if (glass.hazeState != null) {
         val style = remember(dark, solid) {
