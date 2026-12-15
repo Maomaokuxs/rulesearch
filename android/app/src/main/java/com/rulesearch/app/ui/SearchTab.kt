@@ -16,7 +16,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.rulesearch.app.SearchResultUi
 import com.rulesearch.app.SearchViewModel
-import com.rulesearch.app.ui.components.PredictiveBackPage
+import androidx.activity.compose.BackHandler
 
 private enum class SearchTabScreen { HOME, SEARCH, RESULTS }
 
@@ -60,12 +60,9 @@ fun SearchTab(
         vm.searched -> SearchTabScreen.RESULTS
         else -> SearchTabScreen.HOME
     }
-    // 结果页预测性返回：拖动时整页缩放平移预览，松手回首页
-    PredictiveBackPage(
-        enabled = vm.searched && !searchPageOpen,
-        predictive = vm.predictiveBack,
-        onBack = { vm.clearResults() },
-    ) {
+    // 结果页不是二级页：不套二级页横移/缩放动画，返回只清结果回首页，
+    // 切换走淡入淡出 + 搜索框共享元素（2026-12-15 用户指出覆盖错位）
+    BackHandler(enabled = vm.searched && !searchPageOpen) { vm.clearResults() }
     SharedTransitionLayout {
         val sharedTransitionScope = this
         AnimatedContent(
@@ -107,7 +104,6 @@ fun SearchTab(
                 )
             }
         }
-    }
     }
 
     // 点结果行后的底部详情弹层

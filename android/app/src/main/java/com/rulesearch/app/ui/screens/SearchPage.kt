@@ -46,7 +46,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rulesearch.app.SearchViewModel
-import com.rulesearch.app.ui.components.PredictiveBackPage
+import androidx.activity.compose.BackHandler
 import kotlinx.coroutines.delay
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
@@ -99,7 +99,8 @@ internal fun SearchPage(
         close()
     }
 
-    PredictiveBackPage(onBack = { close() }, predictive = vm.predictiveBack) {
+    // 搜索页不是二级页：不套横移/缩放动画，返回只关搜索页
+    BackHandler { close() }
     Column(
         modifier = Modifier.fillMaxSize()
             .imePadding()
@@ -226,7 +227,6 @@ internal fun SearchPage(
                 }
             }
         }
-    }
     }
 }
 

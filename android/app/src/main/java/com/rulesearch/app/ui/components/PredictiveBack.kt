@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
@@ -46,11 +47,12 @@ fun rememberScreenCornerRadius(): Dp {
 }
 
 /**
- * 返回容器：[predictive] 开时手势拖动整页向右平移跟随手指，不缩放，
- * 露出下层页面预览，手指停住保持位置；松手完成继续滑出并执行 [onBack]，
- * 取消则动画弹回原位（2026-12-15 用户定：不要两边缩小，直接平移过去）。
- * [predictive] 关时不跟手：长时间拉动页面也不滑动，触发返回后
- * 直接播放流畅横移退出动画（2026-12-15 用户定）。
+ * 返回容器两态（2026-12-15 用户定）：
+ * [predictive] 开时用没有开关时设计的同步缩小加模糊：手势拖动当前页
+ * 右缘锚定缩放成 0.94 小窗口预览，下层阴影模糊随进度同步消退，
+ * 手指停住保持预览；松手完成整窗滑出，取消弹回。
+ * [predictive] 关时保持横移样子：不跟手，长时间拉动页面也不滑动，
+ * 触发返回后直接播放流畅横移退出，下层模糊提前消失。
  *
  * 背景：Manifest 的 enableOnBackInvokedCallback 只打开系统开关，
  * 状态式导航 + 普通 BackHandler 不消费手势进度，系统无从画预览；
@@ -61,7 +63,7 @@ fun rememberScreenCornerRadius(): Dp {
 @Composable
 fun PredictiveBackPage(
     enabled: Boolean = true,
-    // 预测性返回开关：开才跟手平移预览，关不跟手、触发后直接横移退出
+    // 预测性返回开关：开=右缘锚定缩放预览，关=不跟手直接横移退出
     predictive: Boolean = true,
     onBack: () -> Unit,
     // 手势进度回调：下层变暗随进度消退，进出立体感一致
@@ -70,9 +72,10 @@ fun PredictiveBackPage(
     content: @Composable () -> Unit,
 ) {
     val screenCorner = rememberScreenCornerRadius()
-    // 单一平移进度：手势阶段跟随手指，完成阶段从当前进度继续滑到屏外，
-    // 下层阴影模糊按同进度早退（进度 35% 前消退完），不跳变
+    // 手势进度：开时驱动缩放预览；关时完成阶段驱动横移退出
     var progress by remember { mutableFloatStateOf(0f) }
+    // 开时松手完成后的滑出进度：预览阶段保持小窗口，完成才整窗滑出
+    var exit by remember { mutableFloatStateOf(0f) }
 
     PredictiveBackHandler(enabled = enabled) { flow ->
         try {
@@ -83,22 +86,28 @@ fun PredictiveBackPage(
                 }
                 // 关时忽略手势进度：页面纹丝不动，不跟手
             }
-            // 手势完成（或返回键）：滑出屏外再执行返回。
-            // 开时从当前跟手进度继续、全程 420ms 按剩余距离等比；
-            // 关时从 0 完整播放 420ms 横移退出，动画流畅不跳变。
-            animate(
-                initialValue = progress,
-                targetValue = 1f,
-                animationSpec = tween(
-                    (420 * (1f - progress)).toInt().coerceAtLeast(160),
-                    easing = CubicBezierEasing(0.2f, 0f, 0f, 1f),
-                ),
-            ) { value, _ -> progress = value; onProgress(value) }
+            if (predictive) {
+                // 手势完成（或返回键）：小窗口整窗向右滑出屏外再执行返回，
+                // 420ms 强调减速；下层模糊进度取手势与滑出较大者，不跳变
+                animate(
+                    initialValue = 0f,
+                    targetValue = 1f,
+                    animationSpec = tween(420, easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)),
+                ) { value, _ -> exit = value; onProgress(maxOf(progress, value)) }
+            } else {
+                // 关时从 0 完整播放 420ms 横移退出，动画流畅不跳变
+                animate(
+                    initialValue = 0f,
+                    targetValue = 1f,
+                    animationSpec = tween(420, easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)),
+                ) { value, _ -> progress = value; onProgress(value) }
+            }
             progress = 0f
+            exit = 0f
             onProgress(0f)
             onBack()
         } catch (e: CancellationException) {
-            // 手势取消：开时弹回原位；关时页面本就没动，无需动画。
+            // 手势取消：开时小窗口弹回原位；关时页面本就没动，无需动画。
             // 协程已被取消，动画须在 NonCancellable 里跑
             if (progress > 0f) withContext(NonCancellable) {
                 animate(
@@ -116,8 +125,26 @@ fun PredictiveBackPage(
             .fillMaxSize()
             .graphicsLayer {
                 val p = progress
-                if (p > 0f) {
-                    // 整页平移跟随手势：不缩放、不淡出，左缘圆角匹配屏幕
+                val e = exit
+                if (predictive) {
+                    if (p > 0f || e > 0f) {
+                        // 没有开关时的设计：进度到约六成右缘锚定缩放成
+                        // 0.94 小窗口并保持，右缘贴住、左边收进来；
+                        // 松手完成才向右滑出，下层阴影模糊同步消退
+                        val t = (p / 0.6f).coerceIn(0f, 1f)
+                        val preview = t * t * (3f - 2f * t)
+                        val scale = 1f - 0.06f * preview
+                        transformOrigin = TransformOrigin(1f, 0.5f)
+                        scaleX = scale
+                        scaleY = scale
+                        translationX = size.width * e
+                        alpha = 1f - 0.25f * e
+                        shape = RoundedCornerShape(screenCorner + 10.dp * preview)
+                        clip = true
+                        shadowElevation = 36f * preview * (1f - e)
+                    }
+                } else if (p > 0f) {
+                    // 关时横移退出：不缩放、不淡出，左缘圆角匹配屏幕
                     translationX = size.width * p
                     shadowElevation = 48f * p * (1f - p * 0.85f)
                     shape = RoundedCornerShape(topStart = screenCorner, bottomStart = screenCorner)
