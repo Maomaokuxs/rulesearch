@@ -34,6 +34,8 @@ import kotlinx.coroutines.withContext
 fun PredictiveBackPage(
     enabled: Boolean = true,
     onBack: () -> Unit,
+    // 手势进度回调：下层变暗随进度消退，进出立体感一致
+    onProgress: (Float) -> Unit = {},
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
@@ -45,9 +47,11 @@ fun PredictiveBackPage(
             flow.collect { event ->
                 progress = event.progress
                 edge = event.swipeEdge
+                onProgress(progress)
             }
             // 手势完成（或返回键）：执行返回，进度清零避免下一页带着缩放
             progress = 0f
+            onProgress(0f)
             onBack()
         } catch (e: CancellationException) {
             // 手势取消：弹回原位。协程已被取消，动画须在 NonCancellable 里跑
@@ -56,7 +60,7 @@ fun PredictiveBackPage(
                     initialValue = progress,
                     targetValue = 0f,
                     animationSpec = tween(220),
-                ) { value, _ -> progress = value }
+                ) { value, _ -> progress = value; onProgress(value) }
             }
             throw e
         }
@@ -74,7 +78,7 @@ fun PredictiveBackPage(
                     translationX = dir * size.width * 0.16f * p
                     shape = RoundedCornerShape((28f * p).dp)
                     clip = true
-                    shadowElevation = 24f * p
+                    shadowElevation = 36f * p
                 }
             },
     ) {
