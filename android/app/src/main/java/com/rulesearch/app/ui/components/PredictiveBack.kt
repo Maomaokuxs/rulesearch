@@ -45,8 +45,9 @@ fun rememberScreenCornerRadius(): Dp {
 }
 
 /**
- * 预测性返回容器：手势拖动时当前页跟随进度缩放、向滑动方向平移、圆角收起，
- * 露出下层页面预览；松手完成执行 [onBack]，取消则动画弹回原位。
+ * 预测性返回容器：手势拖动时当前页先缩放成小窗口（约 0.88）+ 圆角，
+ * 露出下层页面预览，手指停住保持预览；松手完成才滑出并执行 [onBack]，
+ * 取消则动画弹回原位（2026-12-15 用户定：先缩放成小窗口，不是整页推走）。
  *
  * 背景：Manifest 的 enableOnBackInvokedCallback 只打开系统开关，
  * 状态式导航 + 普通 BackHandler 不消费手势进度，系统无从画预览；
@@ -65,6 +66,8 @@ fun PredictiveBackPage(
 ) {
     val screenCorner = rememberScreenCornerRadius()
     var progress by remember { mutableFloatStateOf(0f) }
+    // 松手完成后的滑出进度：预览阶段保持小窗口，完成后才整窗滑出屏外
+    var exit by remember { mutableFloatStateOf(0f) }
 
     PredictiveBackHandler(enabled = enabled) { flow ->
         try {
@@ -72,14 +75,14 @@ fun PredictiveBackPage(
                 progress = event.progress
                 onProgress(progress)
             }
-            // 手势完成（或返回键）：先整页滑出屏外再执行返回，恢复原版
-            // 滑入/滑出对称手感（2026-12-15 用户定，缩放预览与原版不同）
+            // 手势完成（或返回键）：小窗口整窗向右滑出屏外再执行返回
             animate(
-                initialValue = progress,
+                initialValue = 0f,
                 targetValue = 1f,
                 animationSpec = tween(240),
-            ) { value, _ -> progress = value; onProgress(value) }
+            ) { value, _ -> exit = value; onProgress(value) }
             progress = 0f
+            exit = 0f
             onProgress(0f)
             onBack()
         } catch (e: CancellationException) {
@@ -100,18 +103,22 @@ fun PredictiveBackPage(
             .fillMaxSize()
             .graphicsLayer {
                 val p = progress
-                if (p > 0f) {
-                    // 预测性返回跟随：进度映射压缓（手势中只移约三成宽 +
-                    // 轻微缩放），松手完成再动画滑出屏外，取消弹回；
-                    // 全宽 * progress 实测拉一下就跳到最右（2026-12-15 用户实测）。
-                    // 方向统一向右：无论从哪边手势都从右边走。
-                    val mapped = 0.3f * p + 0.7f * p * p * p
-                    translationX = size.width * mapped
-                    scaleX = 1f - 0.06f * p
-                    scaleY = 1f - 0.06f * p
-                    shape = RoundedCornerShape(screenCorner)
+                val e = exit
+                if (p > 0f || e > 0f) {
+                    // 预览映射：进度到约六成即缩放成 0.88 小窗口并保持，
+                    // 手指停住预览不动；只轻微右移，不整页推走
+                    // （旧映射平移全宽、缩放仅 0.94，拉一下页面就没了，
+                    // 2026-12-15 用户实测）。方向统一向右走。
+                    val t = (p / 0.6f).coerceIn(0f, 1f)
+                    val preview = t * t * (3f - 2f * t)
+                    val scale = 1f - 0.12f * preview
+                    scaleX = scale
+                    scaleY = scale
+                    translationX = size.width * (0.05f * preview + e)
+                    alpha = 1f - 0.25f * e
+                    shape = RoundedCornerShape(screenCorner + 10.dp * preview)
                     clip = true
-                    shadowElevation = 36f * (1f - p)
+                    shadowElevation = 36f * preview * (1f - e)
                 }
             },
     ) {
