@@ -933,6 +933,7 @@ private fun AccentColorRow(vm: SearchViewModel) {
 }
 
 /** 全局背景图入口：选图/清除/遮罩强度，两套样式共用。 */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun BackgroundImageGroup(vm: SearchViewModel) {
     val picker = androidx.activity.compose.rememberLauncherForActivityResult(
@@ -991,6 +992,15 @@ private fun BackgroundImageGroup(vm: SearchViewModel) {
                     onValueChange = { vm.updateBackgroundMask(it) },
                     valueRange = 0.2f..0.9f,
                     modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
+                    // 保持当前设计，只把拇指竖线缩短（默认约 44dp 高）
+                    thumb = {
+                        Box(
+                            modifier = Modifier
+                                .size(width = 4.dp, height = 24.dp)
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(MiuixTheme.colorScheme.primary),
+                        )
+                    },
                 )
                 Text(
                     text = "${(vm.backgroundMask * 100).toInt()}%",
