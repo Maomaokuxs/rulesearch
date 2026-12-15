@@ -340,10 +340,10 @@ fun AppRoot(
                 Column(
                     modifier = Modifier.align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .background(
-                            if (vm.backgroundImage != null) Color.Transparent
-                            else pageBackground(),
-                        )
+                        // 贴底栏恒画底色背景（有背景图也不透明，
+                        // 否则栏与背景图融成一片看不到栏，2026-12-15 用户反馈）；
+                        // 悬浮胶囊模式不画条带，背景图透满底部。
+                        .background(pageBackground())
                         .onSizeChanged { solidBarHeightPx = it.height },
                 ) {
                     if (!hyper) {
@@ -353,8 +353,7 @@ fun AppRoot(
                         )
                     }
                     NavigationBar(
-                        color = if (vm.backgroundImage != null) Color.Transparent
-                        else pageBackground(),
+                        color = pageBackground(),
                         showDivider = !hyper,
                     ) {
                         val navColors = top.yukonga.miuix.kmp.basic.NavigationBarDefaults.navigationBarItemColors(
