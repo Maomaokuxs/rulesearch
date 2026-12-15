@@ -88,7 +88,15 @@ class MainActivity : ComponentActivity() {
             // 深色下用原色，只有选黑时深色反白（否则看不见）
             val accent = vm.accentColor
             // 莫奈取色：Android 12+ 系统动态色（壁纸取色），低版本回退默认
-            val monetScheme = if (accent == AccentColor.MONET &&
+            // 莫奈源自动切换：有背景图从背景图取色，无图用系统壁纸动态色
+            val bgMonet = if (accent == AccentColor.MONET) {
+                com.rulesearch.app.ui.rememberBackgroundMonet(
+                    vm.backgroundImage, vm.backgroundVersion, dark,
+                )
+            } else {
+                null
+            }
+            val monetScheme = if (accent == AccentColor.MONET && bgMonet == null &&
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
             ) {
                 val ctx = LocalContext.current
@@ -97,6 +105,7 @@ class MainActivity : ComponentActivity() {
                 null
             }
             val primary = when {
+                bgMonet != null -> bgMonet.primary
                 monetScheme != null -> monetScheme.primary
                 accent == AccentColor.DEFAULT || accent == AccentColor.MONET ->
                     androidx.compose.ui.graphics.Color(
@@ -108,7 +117,9 @@ class MainActivity : ComponentActivity() {
                     androidx.compose.ui.graphics.Color(accent.darkColorArgb)
                 else -> androidx.compose.ui.graphics.Color(accent.colorArgb!!)
             }
-            val onPrimary = if (monetScheme != null) {
+            val onPrimary = if (bgMonet != null) {
+                bgMonet.onPrimary
+            } else if (monetScheme != null) {
                 monetScheme.onPrimary
             } else if (dark && (accent == AccentColor.BLACK ||
                     (accent == AccentColor.DEFAULT && hyper))
@@ -124,6 +135,7 @@ class MainActivity : ComponentActivity() {
                 primary
             }
             val primaryContainer = when {
+                bgMonet != null -> bgMonet.primaryContainer
                 accent == AccentColor.DEFAULT && !hyper ->
                     androidx.compose.ui.graphics.Color(if (dark) 0xFF338FE4 else 0xFF5D9BFF)
                 accent == AccentColor.BLACK || (accent == AccentColor.DEFAULT && hyper) ->

@@ -808,6 +808,10 @@ private fun AccentColorRow(vm: SearchViewModel) {
             } else {
                 androidx.compose.material3.dynamicLightColorScheme(context)
             }
+            // 有背景图时莫奈源切到背景图，预览色点随之更新
+            val bgMonet = rememberBackgroundMonet(
+                vm.backgroundImage, vm.backgroundVersion, dark,
+            )
             val selected = vm.accentColor == AccentColor.MONET
             Text(
                 text = "莫奈取色",
@@ -838,10 +842,17 @@ private fun AccentColorRow(vm: SearchViewModel) {
                     .clickable { vm.setAccent(AccentColor.MONET) }
                     .padding(horizontal = 14.dp, vertical = 12.dp),
             ) {
-                listOf(
-                    scheme.primary, scheme.secondary,
-                    scheme.tertiary, scheme.primaryContainer,
-                ).forEach { c ->
+                if (bgMonet != null) {
+                    listOf(
+                        bgMonet.primary, bgMonet.secondary,
+                        bgMonet.tertiary, bgMonet.primaryContainer,
+                    )
+                } else {
+                    listOf(
+                        scheme.primary, scheme.secondary,
+                        scheme.tertiary, scheme.primaryContainer,
+                    )
+                }.forEach { c ->
                     Box(
                         modifier = Modifier.size(26.dp).clip(CircleShape)
                             .background(c)
@@ -857,7 +868,7 @@ private fun AccentColorRow(vm: SearchViewModel) {
                         color = MiuixTheme.colorScheme.onSurface,
                     )
                     Text(
-                        text = "跟随壁纸，整套配色",
+                        text = if (bgMonet != null) "跟随背景图，整套配色" else "跟随壁纸，整套配色",
                         fontSize = 12.sp,
                         color = MiuixTheme.colorScheme.secondary,
                     )
