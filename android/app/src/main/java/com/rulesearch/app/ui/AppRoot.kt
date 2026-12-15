@@ -265,8 +265,11 @@ fun AppRoot(
                 // 背景图画进采样层：液态胶囊折射/高斯模糊采到的才是图本身，
                 // 画在层外时透明区采样为黑、胶囊全黑。fillMaxSize 真全屏，
                 // 状态栏与底部导航区都盖满，上下无白边（2026-12-15 修）。
+                val bgExtend = Modifier.fillMaxWidth()
+                    .height(LocalConfiguration.current.screenHeightDp.dp + 192.dp)
+                    .offset(y = (-96).dp)
                 Box(
-                    modifier = Modifier.fillMaxSize()
+                    modifier = bgExtend
                         .background(pageBackground())
                 )
                 vm.backgroundImage?.let { path ->
@@ -279,10 +282,10 @@ fun AppRoot(
                             bitmap = bmp,
                             contentDescription = null,
                             contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = bgExtend,
                         )
                         Box(
-                            modifier = Modifier.fillMaxSize()
+                            modifier = bgExtend
                                 .background(
                                     pageBackground().copy(alpha = vm.backgroundMask)
                                 )
