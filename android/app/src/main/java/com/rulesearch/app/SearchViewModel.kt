@@ -565,6 +565,38 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun fetchChangelog(): List<ReleaseInfo>? {
+        return try {
+            fetchChangelogGithub() ?: fetchChangelogGitee()
+        } catch (e: Exception) {
+            fetchChangelogGitee()
+        }
+    }
+
+    private fun fetchChangelogGitee(): List<ReleaseInfo>? {
+        return try {
+            val conn = URL(
+                "https://gitee.com/Maomaokuxs/rulesearch/raw/main/update.json",
+            ).openConnection() as HttpURLConnection
+            conn.requestMethod = "GET"
+            conn.connectTimeout = 10000
+            conn.readTimeout = 10000
+            conn.setRequestProperty("User-Agent", "RuleSearch")
+            if (conn.responseCode != 200) {
+                conn.disconnect()
+                return null
+            }
+            val body = conn.inputStream.bufferedReader().readText()
+            conn.disconnect()
+            val json = JSONObject(body)
+            val tag = json.optString("tag_name", "")
+            if (tag.isBlank()) null
+            else listOf(ReleaseInfo(tag, json.optString("date", ""), json.optString("body", "")))
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    private fun fetchChangelogGithub(): List<ReleaseInfo>? {
         val conn = URL(
             "https://api.github.com/repos/Maomaokuxs/rulesearch/releases?per_page=20",
         ).openConnection() as HttpURLConnection
@@ -724,10 +756,43 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
             val code = conn.responseCode
             val location = conn.getHeaderField("Location") ?: ""
             conn.disconnect()
-            if (code !in 300..399 || location.isBlank()) return UpdateState.Error
+            if (code !in 300..399 || location.isBlank()) return fetchGiteeRelease(current)
             val tagName = location.substringAfterLast("/tag/", "").trim()
-            if (tagName.isBlank()) return UpdateState.Error
+            if (tagName.isBlank()) return fetchGiteeRelease(current)
             compareWithCurrent(current, tagName, location, "")
+        } catch (e: Exception) {
+            fetchGiteeRelease(current)
+        }
+    }
+
+    /** Gitee mirror fallback: update.json + APK in the mirror repo. */
+    private fun fetchGiteeRelease(current: String): UpdateState {
+        return try {
+            val conn = URL(
+                "https://gitee.com/Maomaokuxs/rulesearch/raw/main/update.json",
+            ).openConnection() as HttpURLConnection
+            conn.requestMethod = "GET"
+            conn.connectTimeout = 10000
+            conn.readTimeout = 10000
+            conn.setRequestProperty("User-Agent", "RuleSearch")
+            if (conn.responseCode != 200) {
+                conn.disconnect()
+                return UpdateState.Error
+            }
+            val body = conn.inputStream.bufferedReader().readText()
+            conn.disconnect()
+            val json = JSONObject(body)
+            val tagName = json.optString("tag_name", "")
+            if (tagName.isBlank()) return UpdateState.Error
+            compareWithCurrent(
+                current,
+                tagName,
+                json.optString("html_url", "https://gitee.com/Maomaokuxs/rulesearch"),
+                json.optString("body", ""),
+                json.optString("apk_url", ""),
+                json.optLong("apk_size", 0L),
+                json.optString("apk_name", ""),
+            )
         } catch (e: Exception) {
             UpdateState.Error
         }
@@ -781,8 +846,12 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         downloadFile = target
         downloadState = DownloadState.Downloading(0L, apkSize)
         downloadJob = viewModelScope.launch(Dispatchers.IO) {
+            val giteeUrl = "https://gitee.com/Maomaokuxs/rulesearch/raw/main/releases/" + fileName
+            val urls = if (apkUrl == giteeUrl) listOf(apkUrl) else listOf(apkUrl, giteeUrl)
+            var lastError: Exception? = null
+            for (url in urls) {
             try {
-                val conn = URL(apkUrl).openConnection() as HttpURLConnection
+                val conn = URL(url).openConnection() as HttpURLConnection
                 conn.instanceFollowRedirects = true
                 conn.connectTimeout = 15000
                 conn.readTimeout = 30000
@@ -822,13 +891,16 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
                         target.delete()
                     }
                 }
+                return@launch
             } catch (e: Exception) {
+                lastError = e
                 target.delete()
-                withContext(Dispatchers.Main) {
-                    // 取消时状态已由 cancelDownload 复位，不要覆盖成失败
-                    if (downloadState is DownloadState.Downloading) {
-                        downloadState = DownloadState.Error
-                    }
+                if (downloadState !is DownloadState.Downloading) return@launch
+            }
+            }
+            withContext(Dispatchers.Main) {
+                if (downloadState is DownloadState.Downloading) {
+                    downloadState = DownloadState.Error
                 }
             }
         }
