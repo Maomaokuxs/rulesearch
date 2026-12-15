@@ -273,7 +273,7 @@ fun AppRoot(
                         .background(pageBackground())
                 )
                 vm.backgroundImage?.let { path ->
-                    val bmp = androidx.compose.runtime.remember(path) {
+                    val bmp = androidx.compose.runtime.remember(path, vm.backgroundVersion) {
                         android.graphics.BitmapFactory.decodeFile(path)
                             ?.asImageBitmap()
                     }

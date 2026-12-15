@@ -469,6 +469,9 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         java.io.File(getApplication<android.app.Application>().filesDir, "background/background.jpg")
             .takeIf { it.isFile }?.absolutePath
     )
+    /** 背景图版本号：换图时路径不变，靠它触发重组与重新解码。 */
+    var backgroundVersion by mutableStateOf(0)
+        private set
     /** 背景遮罩强度 0..1（默认 0.55），保证文字可读。 */
     var backgroundMask by mutableStateOf(prefs.getFloat(KEY_BACKGROUND_MASK, 0.55f))
         private set
@@ -2003,7 +2006,10 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
                 app.contentResolver.openInputStream(uri)?.use { input ->
                     dest.outputStream().use { input.copyTo(it) }
                 } ?: error("无法读取所选图片")
-                withContext(Dispatchers.Main) { backgroundImage = dest.absolutePath }
+                withContext(Dispatchers.Main) {
+                    backgroundImage = dest.absolutePath
+                    backgroundVersion++
+                }
             }.onFailure {
                 android.widget.Toast.makeText(app, "背景图设置失败", android.widget.Toast.LENGTH_SHORT).show()
             }
