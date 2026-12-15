@@ -1,5 +1,7 @@
 package com.rulesearch.app.ui.components
 
+import android.os.Build
+import android.view.RoundedCorner
 import androidx.activity.BackEventCompat
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.animate
@@ -12,13 +14,37 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
+
+/**
+ * 屏幕物理圆角半径（Android 12+ WindowInsets.getRoundedCorner）。
+ * 全屏页滑动/缩放时页面圆角与屏幕一致，不露方角（2026-12-15 用户要求）；
+ * 低版本或系统未上报时回退 28dp。目标设备 实测 104px@480dpi ≈ 34.7dp。
+ */
+@Composable
+fun rememberScreenCornerRadius(): Dp {
+    val view = LocalView.current
+    val density = LocalDensity.current
+    var radiusPx by remember(view) { mutableStateOf(0) }
+    LaunchedEffect(view) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            radiusPx = view.rootWindowInsets
+                ?.getRoundedCorner(RoundedCorner.POSITION_TOP_LEFT)?.radius ?: 0
+        }
+    }
+    return if (radiusPx > 0) with(density) { radiusPx.toDp() } else 28.dp
+}
 
 /**
  * 预测性返回容器：手势拖动时当前页跟随进度缩放、向滑动方向平移、圆角收起，
@@ -39,6 +65,7 @@ fun PredictiveBackPage(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
+    val screenCorner = rememberScreenCornerRadius()
     var progress by remember { mutableFloatStateOf(0f) }
     var edge by remember { mutableIntStateOf(BackEventCompat.EDGE_LEFT) }
 
@@ -76,7 +103,8 @@ fun PredictiveBackPage(
                     scaleX = 1f - 0.08f * p
                     scaleY = 1f - 0.08f * p
                     translationX = dir * size.width * 0.16f * p
-                    shape = RoundedCornerShape((28f * p).dp)
+                    // 四角圆角匹配屏幕物理圆角，缩放时不露方角
+                    shape = RoundedCornerShape(screenCorner)
                     clip = true
                     shadowElevation = 36f * p
                 }

@@ -90,6 +90,7 @@ import androidx.compose.ui.text.style.TextAlign
 import com.rulesearch.app.BuildConfig
 import com.rulesearch.app.R
 import com.rulesearch.app.ui.components.PredictiveBackPage
+import com.rulesearch.app.ui.components.rememberScreenCornerRadius
 import java.io.File
 import java.io.FileOutputStream
 import java.text.SimpleDateFormat
@@ -185,6 +186,8 @@ fun MineTab(vm: SearchViewModel) {
     val statusTop = with(LocalDensity.current) {
         WindowInsets.statusBars.getTop(this).toDp()
     }
+    // 滑入页左缘圆角匹配屏幕物理圆角
+    val screenCorner = rememberScreenCornerRadius()
 
     // 许可详情页单独渲染（MineSubPage 提供返回），下层垫许可列表供预测性返回预览
     if (selectedLicense != null) {
@@ -210,7 +213,8 @@ fun MineTab(vm: SearchViewModel) {
                             translationX = (1f - detailEnter) * size.width
                             // 左缘投影：滑入时在下层上投下影子
                             shadowElevation = 48f * detailEnter * (1f - detailEnter * 0.85f)
-                            shape = RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp)
+                            shape = RoundedCornerShape(topStart = screenCorner, bottomStart = screenCorner)
+                            clip = true
                         },
                 ) {
                     PredictiveBackPage(
@@ -270,7 +274,8 @@ fun MineTab(vm: SearchViewModel) {
                             translationX = (1f - enter) * size.width
                             // 左缘投影：整屏滑入时影子扫过一级页，更立体
                             shadowElevation = 48f * enter * (1f - enter * 0.85f)
-                            shape = RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp)
+                            shape = RoundedCornerShape(topStart = screenCorner, bottomStart = screenCorner)
+                            clip = true
                         },
                 ) {
                     PredictiveBackPage(onBack = goBack, onProgress = { backProgress = it }) {
