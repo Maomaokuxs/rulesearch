@@ -1648,10 +1648,20 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         val out = ByteArrayOutputStream()
         ZipOutputStream(out).use { zip ->
             val manifest = JSONArray()
+            val usedNames = mutableSetOf<String>()
             for (rule in rules) {
                 val yaml = getRuleYaml(rule.name)
                 if (yaml.isBlank()) continue
-                val fileName = rule.name.replace(Regex("[^A-Za-z0-9_.-]"), "_") + ".yaml"
+                // 中文名净化后全变下划线会重名（____.yaml 重复条目致导出失败），
+                // 加名字哈希后缀保证唯一，导入按 yaml 内 name 认规则不受影响
+                val base = rule.name.replace(Regex("[^A-Za-z0-9_.-]"), "_")
+                    .trim('_').ifBlank { "rule" }
+                var fileName = base + "-" +
+                    rule.name.hashCode().toUInt().toString(16) + ".yaml"
+                var n = 2
+                while (!usedNames.add(fileName)) {
+                    fileName = base + "-" + (n++) + ".yaml"
+                }
                 zip.putNextEntry(ZipEntry("rules/$fileName"))
                 zip.write(yaml.toByteArray(Charsets.UTF_8))
                 zip.closeEntry()
