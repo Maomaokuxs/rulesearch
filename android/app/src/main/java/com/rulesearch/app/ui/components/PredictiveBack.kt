@@ -101,11 +101,14 @@ fun PredictiveBackPage(
             .graphicsLayer {
                 val p = progress
                 if (p > 0f) {
-                    // 原版手感：整页跟手横向滑出，不缩放；下层整层暗罩
-                    // 随进度消退（onProgress），左缘圆角匹配屏幕物理圆角
-                    // 方向统一：无论从哪边手势，二级页都从右边来、从右边走
-                    // （2026-12-15 用户定案，不跟随手势边翻转）
-                    translationX = size.width * p
+                    // 预测性返回跟随：进度映射压缓（手势中只移约三成宽 +
+                    // 轻微缩放），松手完成再动画滑出屏外，取消弹回；
+                    // 全宽 * progress 实测拉一下就跳到最右（2026-12-15 用户实测）。
+                    // 方向统一向右：无论从哪边手势都从右边走。
+                    val mapped = 0.3f * p + 0.7f * p * p * p
+                    translationX = size.width * mapped
+                    scaleX = 1f - 0.06f * p
+                    scaleY = 1f - 0.06f * p
                     shape = RoundedCornerShape(screenCorner)
                     clip = true
                     shadowElevation = 36f * (1f - p)
