@@ -16,10 +16,6 @@
             android:name=".MainActivity"
             android:exported="true"
             android:windowSoftInputMode="adjustResize">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
             <!-- Deep link：rulesearch://search?keyword=xxx，直接跳进搜索结果 -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -28,6 +24,126 @@
                 <data android:scheme="rulesearch" android:host="search" />
             </intent-filter>
         </activity>
+
+
+        <!-- 主图标别名（默认启用）：外观页切换图标时启停各 alias -->
+        <activity-alias
+            android:name=".IconMain"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_main"
+            android:label="RuleSearch"
+            android:roundIcon="@mipmap/ic_launcher_main_round"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".IconBlackgold"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_blackgold"
+            android:label="RuleSearch"
+            android:roundIcon="@mipmap/ic_launcher_blackgold_round"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".IconBluepurple"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_bluepurple"
+            android:label="RuleSearch"
+            android:roundIcon="@mipmap/ic_launcher_bluepurple_round"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".IconLightred"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_lightred"
+            android:label="RuleSearch"
+            android:roundIcon="@mipmap/ic_launcher_lightred_round"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".IconMint"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_mint"
+            android:label="RuleSearch"
+            android:roundIcon="@mipmap/ic_launcher_mint_round"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".IconLightyellow"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_lightyellow"
+            android:label="RuleSearch"
+            android:roundIcon="@mipmap/ic_launcher_lightyellow_round"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".IconLightblue"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_lightblue"
+            android:label="RuleSearch"
+            android:roundIcon="@mipmap/ic_launcher_lightblue_round"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".IconLightgray"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_lightgray"
+            android:label="RuleSearch"
+            android:roundIcon="@mipmap/ic_launcher_lightgray_round"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".IconLightrose"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_lightrose"
+            android:label="RuleSearch"
+            android:roundIcon="@mipmap/ic_launcher_lightrose_round"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
 
         <!-- 应用内下载更新包后安装 -->
         <provider
