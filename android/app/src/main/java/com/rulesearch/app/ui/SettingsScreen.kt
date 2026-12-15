@@ -1,6 +1,10 @@
 package com.rulesearch.app.ui
 
+import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -13,6 +17,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -24,11 +32,16 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Delete
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,6 +54,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.rulesearch.app.SearchViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Text
@@ -48,10 +64,55 @@ import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/** 内容过滤页（"我的"里的二级页面）：新增 + 列表 + 删除。 */
+/** 内容过滤页（"我的"里的二级页面）：矩形统计块 + 列表，添加走底部 sheet。 */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BlocklistPage(vm: SearchViewModel) {
     var input by remember { mutableStateOf("") }
+    var showAddSheet by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    fun toast(msg: String) = Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+    val importPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent(),
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val text = withContext(Dispatchers.IO) {
+                try {
+                    context.contentResolver.openInputStream(uri)
+                        ?.bufferedReader()?.readText()
+                } catch (e: Exception) {
+                    null
+                }
+            }
+            if (text == null) {
+                toast("文件读取失败")
+            } else {
+                val (added, skipped) = vm.addBlockedWords(text.lines())
+                toast("导入完成：新增 $added 条，跳过 $skipped 条")
+            }
+        }
+    }
+    val exportPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/plain"),
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                try {
+                    context.contentResolver.openOutputStream(uri, "wt")?.use {
+                        it.write(vm.blockedWords.joinToString("\n")
+                            .toByteArray(Charsets.UTF_8))
+                    }
+                    true
+                } catch (e: Exception) {
+                    false
+                }
+            }
+            toast(if (ok) "已导出过滤词" else "导出失败")
+        }
+    }
     var showClearConfirm by remember { mutableStateOf(false) }
     // 多选删除模式：长按列表项进入
     var selectionMode by remember { mutableStateOf(false) }
@@ -99,6 +160,21 @@ fun BlocklistPage(vm: SearchViewModel) {
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                if (!selectionMode) {
+                    Box(
+                        modifier = Modifier.clip(CircleShape)
+                            .background(MiuixTheme.colorScheme.primary)
+                            .clickable { showAddSheet = true }
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                    ) {
+                        Text(
+                            text = "+ 添加",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MiuixTheme.colorScheme.onPrimary,
+                        )
+                    }
+                }
                 if (selectionMode && !floating) {
                     TextButton(
                         text = "删除",
@@ -114,88 +190,27 @@ fun BlocklistPage(vm: SearchViewModel) {
                 }
             }
         }
-        Text(
-            text = "标题含有以下词语的结果会被过滤，不区分大小写。",
-            fontSize = 14.sp,
-            color = MiuixTheme.colorScheme.secondary,
-            modifier = Modifier.padding(horizontal = 16.dp),
-        )
-        // 统计卡片：漏斗图标 + 大数字 + 说明
-        Box(
-            modifier = Modifier.fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, top = 12.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(cardBackground())
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier.size(32.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.12f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    val funnelColor = MiuixTheme.colorScheme.primary
-                    Canvas(modifier = Modifier.size(18.dp)) {
-                        val c = funnelColor
-                        val w = size.width
-                        val h = size.height
-                        val path = Path().apply {
-                            moveTo(w * 0.1f, h * 0.15f)
-                            lineTo(w * 0.9f, h * 0.15f)
-                            lineTo(w * 0.62f, h * 0.52f)
-                            lineTo(w * 0.62f, h * 0.88f)
-                            lineTo(w * 0.38f, h * 0.88f)
-                            lineTo(w * 0.38f, h * 0.52f)
-                            close()
-                        }
-                        drawPath(path, c)
-                    }
-                }
-                Column(modifier = Modifier.padding(start = 12.dp)) {
-                    Text(
-                        text = "${vm.totalFiltered}条",
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                    )
-                    Text(
-                        text = "累计已过滤结果",
-                        fontSize = 12.sp,
-                        color = MiuixTheme.colorScheme.secondary,
-                    )
-                }
-            }
-        }
+        // 白色矩形统计块：左小字、右大数字，无图标
         Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, top = 2.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(cardBackground())
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp),
         ) {
-            TextField(
-                value = input,
-                onValueChange = { input = it },
-                label = "新增过滤词",
-                useLabelAsPlaceholder = true,
-                modifier = Modifier.weight(1f),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            Text(
+                text = "累计已过滤",
+                fontSize = 13.sp,
+                color = MiuixTheme.colorScheme.secondary,
             )
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(MiuixTheme.colorScheme.primary)
-                    .padding(horizontal = 20.dp, vertical = 12.dp)
-                    .clickable {
-                        vm.addBlockedWord(input)
-                        input = ""
-                    },
-            ) {
-                Text(
-                    text = "添加",
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MiuixTheme.colorScheme.onPrimary,
-                )
-            }
+            Text(
+                text = "${vm.totalFiltered}",
+                fontSize = 24.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = MiuixTheme.colorScheme.onSurface,
+            )
         }
         LazyColumn(
             modifier = Modifier.fillMaxSize().weight(1f),
@@ -214,7 +229,16 @@ fun BlocklistPage(vm: SearchViewModel) {
                         fontSize = 13.sp,
                         color = MiuixTheme.colorScheme.secondary,
                     )
+                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     if (userWords.isNotEmpty()) {
+                        Text(
+                            text = "导出",
+                            fontSize = 13.sp,
+                            color = MiuixTheme.colorScheme.primary,
+                            modifier = Modifier.clickable {
+                                exportPicker.launch("blocked_words.txt")
+                            },
+                        )
                         Text(
                             text = "清空",
                             fontSize = 13.sp,
@@ -223,14 +247,16 @@ fun BlocklistPage(vm: SearchViewModel) {
                                 .clickable { showClearConfirm = true },
                         )
                     }
+                    }
                 }
             }
             if (userWords.isEmpty()) {
                 item {
                     Box(
                         modifier = Modifier.fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
+                            .clip(glassCardShape(16.dp))
                             .background(cardBackground())
+                            .glassEdge(glassCardShape(16.dp))
                             .padding(16.dp),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -245,8 +271,9 @@ fun BlocklistPage(vm: SearchViewModel) {
                 item {
                     Box(
                         modifier = Modifier.fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
+                            .clip(glassCardShape(16.dp))
                             .background(cardBackground())
+                            .glassEdge(glassCardShape(16.dp))
                             .padding(vertical = 4.dp),
                     ) {
                         Column {
@@ -331,6 +358,107 @@ fun BlocklistPage(vm: SearchViewModel) {
                                 }
                             }
                         }
+                    }
+                }
+            }
+        }
+    }
+
+if (showAddSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showAddSheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = glassContainerColor(cardBackground()),
+        ) {
+            SheetWindowBlur()
+            Column(
+                modifier = Modifier.fillMaxWidth()
+                    .imePadding()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 20.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "添加过滤词",
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MiuixTheme.colorScheme.onSurface,
+                    )
+                    Box(
+                        modifier = Modifier.clip(CircleShape)
+                            .background(MiuixTheme.colorScheme.secondaryContainer)
+                            .clickable {
+                                showAddSheet = false
+                                importPicker.launch("text/plain")
+                            }
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                    ) {
+                        Text(
+                            text = "导入文件",
+                            fontSize = 13.sp,
+                            color = MiuixTheme.colorScheme.onSecondaryContainer,
+                        )
+                    }
+                }
+                TextField(
+                    value = input,
+                    onValueChange = { input = it },
+                    label = "输入或粘贴，一行一个",
+                    useLabelAsPlaceholder = true,
+                    modifier = Modifier.fillMaxWidth()
+                        .padding(top = 16.dp)
+                        .heightIn(min = 120.dp, max = 240.dp),
+                )
+                Text(
+                    text = "重复的词会自动跳过 · 导入文件为一行一词的 txt",
+                    fontSize = 12.sp,
+                    color = MiuixTheme.colorScheme.secondary,
+                    modifier = Modifier.padding(top = 10.dp),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 18.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Box(
+                        modifier = Modifier.weight(1f)
+                            .clip(CircleShape)
+                            .background(MiuixTheme.colorScheme.secondaryContainer)
+                            .clickable { showAddSheet = false }
+                            .padding(vertical = 13.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "取消",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MiuixTheme.colorScheme.onSecondaryContainer,
+                        )
+                    }
+                    Box(
+                        modifier = Modifier.weight(1f)
+                            .clip(CircleShape)
+                            .background(MiuixTheme.colorScheme.primary)
+                            .clickable {
+                                val (added, skipped) =
+                                    vm.addBlockedWords(input.lines())
+                                toast("新增 $added 条，跳过 $skipped 条")
+                                input = ""
+                                showAddSheet = false
+                            }
+                            .padding(vertical = 13.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "添加",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MiuixTheme.colorScheme.onPrimary,
+                        )
                     }
                 }
             }

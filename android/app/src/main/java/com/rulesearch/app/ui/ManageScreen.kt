@@ -142,19 +142,47 @@ fun ManageTab(vm: SearchViewModel, onOpenStore: () -> Unit = {}) {
     ) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
-            val text = withContext(Dispatchers.IO) {
+            val displayName = queryDisplayName(context, uri)
+            val bytes = withContext(Dispatchers.IO) {
                 try {
-                    context.contentResolver.openInputStream(uri)?.bufferedReader()?.readText()
+                    context.contentResolver.openInputStream(uri)?.readBytes()
                 } catch (e: Exception) {
                     null
                 }
             }
-            if (text.isNullOrBlank()) {
+            if (bytes == null || bytes.isEmpty()) {
                 toast("文件读取失败")
                 return@launch
             }
-            val res: ImportResult = vm.importRule(queryDisplayName(context, uri), text)
-            toast(if (res.ok) "已导入规则：${res.name}" else "导入失败：${res.error}")
+            val isZip = displayName.endsWith(".zip", ignoreCase = true) ||
+                (bytes.size > 2 && bytes[0] == 'P'.code.toByte() &&
+                    bytes[1] == 'K'.code.toByte())
+            if (isZip) {
+                toast(vm.importRuleZip(bytes).message)
+            } else {
+                val res: ImportResult =
+                    vm.importRule(displayName, bytes.toString(Charsets.UTF_8))
+                toast(if (res.ok) "已导入规则：${res.name}" else "导入失败：${res.error}")
+            }
+        }
+    }
+
+    val exportPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/zip"),
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                try {
+                    val stream = context.contentResolver.openOutputStream(uri, "wt")
+                        ?: return@withContext false
+                    stream.use { it.write(vm.exportRulesZip()) }
+                    true
+                } catch (e: Exception) {
+                    false
+                }
+            }
+            toast(if (ok) "已导出全部规则" else "导出失败")
         }
     }
 
@@ -236,12 +264,19 @@ fun ManageTab(vm: SearchViewModel, onOpenStore: () -> Unit = {}) {
             Column(
                 modifier = Modifier.fillMaxWidth()
                     .padding(horizontal = 16.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(cardBackground()),
+                    .clip(glassCardShape(16.dp))
+                    .background(cardBackground())
+                    .glassEdge(glassCardShape(16.dp)),
             ) {
                 ManageMenuRow(
                     title = "添加规则",
+                    trailingText = "YAML / zip 规则包",
                     onClick = { picker.launch("*/*") },
+                )
+                ManageMenuRow(
+                    title = "导出全部规则",
+                    trailingText = "zip 打包",
+                    onClick = { exportPicker.launch("rulesearch-rules.zip") },
                 )
                 val rp = vm.ruleTestProgress
                 ManageMenuRow(
@@ -299,8 +334,9 @@ fun ManageTab(vm: SearchViewModel, onOpenStore: () -> Unit = {}) {
                     Column(
                         modifier = Modifier.fillMaxWidth()
                             .padding(horizontal = 16.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(cardBackground()),
+                            .clip(glassCardShape(16.dp))
+                            .background(cardBackground())
+                            .glassEdge(glassCardShape(16.dp)),
                     ) {
                         groupRules.forEach { rule ->
                             RuleListRow(
@@ -350,8 +386,8 @@ fun ManageTab(vm: SearchViewModel, onOpenStore: () -> Unit = {}) {
                 modifier = Modifier.align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .padding(start = 8.dp, end = 8.dp, top = 12.dp, bottom = 12.dp + LocalFloatingBarInset.current)
-                    .shadow(elevation = 10.dp, shape = RoundedCornerShape(16.dp))
-                    .glassSurface(RoundedCornerShape(16.dp), cardBackground())
+                    .then(if (LocalGlass.current.active) Modifier else Modifier.shadow(elevation = 10.dp, shape = glassCardShape(16.dp)))
+                    .glassSurface(glassCardShape(16.dp), cardBackground())
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
@@ -939,7 +975,7 @@ private fun UpdateDialog(
     Dialog(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
-                .glassSimulated(RoundedCornerShape(16.dp), cardBackground())
+                .glassSimulated(glassCardShape(16.dp), cardBackground())
                 .padding(20.dp),
         ) {
             Text(

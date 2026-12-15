@@ -186,8 +186,9 @@ fun FootprintsTab(vm: SearchViewModel) {
                             )
                             Column(
                                 modifier = Modifier.fillMaxWidth()
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(cardBackground()),
+                                    .clip(glassCardShape(16.dp))
+                                    .background(cardBackground())
+                                    .glassEdge(glassCardShape(16.dp)),
                             ) {
                             items.forEachIndexed { index, f ->
                                 if (index > 0) {
@@ -285,8 +286,9 @@ fun FootprintsTab(vm: SearchViewModel) {
                 item(key = "clear_all") {
                     Box(
                         modifier = Modifier.fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
+                            .clip(glassCardShape(16.dp))
                             .background(cardBackground())
+                            .glassEdge(glassCardShape(16.dp))
                             .clickable { showClearConfirm = true }
                             .padding(vertical = 14.dp),
                         contentAlignment = Alignment.Center,
@@ -306,7 +308,7 @@ fun FootprintsTab(vm: SearchViewModel) {
     if (showClearConfirm) {
         Dialog(onDismissRequest = { showClearConfirm = false }) {
             Column(
-                modifier = Modifier.glassSimulated(RoundedCornerShape(16.dp), cardBackground())
+                modifier = Modifier.glassSimulated(glassCardShape(16.dp), cardBackground())
                     .padding(20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {

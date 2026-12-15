@@ -1,4 +1,12 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.util.Properties
+import java.io.FileInputStream
+
+// 正式签名配置：android/keystore.properties（不进 git），缺失时回退 debug 签名
+val keystoreProps = Properties().apply {
+    val f = rootProject.file("keystore.properties")
+    if (f.exists()) FileInputStream(f).use { load(it) }
+}
 
 plugins {
     id("com.android.application")
@@ -20,8 +28,8 @@ android {
         applicationId = "com.rulesearch.app"
         minSdk = 26 // Chaquopy 17 要求 minSdk >= 24；26 起可用自适应图标
         targetSdk = 37
-        versionCode = 5
-        versionName = "0.2.0"
+        versionCode = 6
+        versionName = "0.2.1"
 
         ndk {
             // Python 3.13 只支持 arm64-v8a / x86_64；真机只留 arm64 构建最快
@@ -29,11 +37,23 @@ android {
         }
     }
 
+    signingConfigs {
+        if (keystoreProps.getProperty("storeFile") != null) {
+            create("release") {
+                storeFile = file(keystoreProps.getProperty("storeFile"))
+                storePassword = keystoreProps.getProperty("storePassword")
+                keyAlias = keystoreProps.getProperty("keyAlias")
+                keyPassword = keystoreProps.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
-            // 个人自用：release 沿用 debug 签名，可直接覆盖安装
-            signingConfig = signingConfigs.getByName("debug")
+            // 正式签名（keystore.properties 存在时）；缺失回退 debug 以便他人构建
+            signingConfig = signingConfigs.findByName("release")
+                ?: signingConfigs.getByName("debug")
         }
     }
     compileOptions {
@@ -86,6 +106,7 @@ dependencies {
     // Miuix：版本号由 composite build 的 dependencySubstitution 提供
     implementation("top.yukonga.miuix.kmp:miuix-ui")
     implementation("top.yukonga.miuix.kmp:miuix-icons")
+    implementation("top.yukonga.miuix.kmp:miuix-preference")
 
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")

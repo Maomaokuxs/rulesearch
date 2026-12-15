@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
@@ -62,6 +63,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -174,17 +176,17 @@ fun AppRoot(
         // 方向约定：目标索引更大 → 新页从右侧滑入（旧页向左滑出）；目标索引更小 → 新页从左侧滑入（旧页向右滑出）
         val dir = if (i > pagerState.currentPage) -1f else 1f
         fadeJob = scope.launch {
-            // 出场：160ms 淡出 + 向目标方向滑出
+            // 出场：80ms 淡出 + 向目标方向滑出
             coroutineScope {
-                launch { Animatable(pageAlpha).animateTo(0f, tween(160, easing = FastOutSlowInEasing)) { pageAlpha = value } }
-                launch { Animatable(pageOffsetX).animateTo(slidePx * dir, tween(160, easing = FastOutSlowInEasing)) { pageOffsetX = value } }
+                launch { Animatable(pageAlpha).animateTo(0f, tween(80, easing = FastOutSlowInEasing)) { pageAlpha = value } }
+                launch { Animatable(pageOffsetX).animateTo(slidePx * dir, tween(80, easing = FastOutSlowInEasing)) { pageOffsetX = value } }
             }
             pagerState.scrollToPage(i)
             pageOffsetX = -slidePx * dir
-            // 入场：240ms 从反方向滑入 + 淡入
+            // 入场：140ms 从反方向滑入 + 淡入
             coroutineScope {
-                launch { Animatable(0f).animateTo(1f, tween(240, easing = FastOutSlowInEasing)) { pageAlpha = value } }
-                launch { Animatable(-slidePx * dir).animateTo(0f, tween(240, easing = FastOutSlowInEasing)) { pageOffsetX = value } }
+                launch { Animatable(0f).animateTo(1f, tween(140, easing = FastOutSlowInEasing)) { pageAlpha = value } }
+                launch { Animatable(-slidePx * dir).animateTo(0f, tween(140, easing = FastOutSlowInEasing)) { pageOffsetX = value } }
             }
         }
     }
@@ -242,40 +244,99 @@ fun AppRoot(
         } else {
             GlassState()
         },
+        LocalHasBackground provides (vm.backgroundImage != null),
         LocalContentColor provides MiuixTheme.colorScheme.onBackground,
         androidx.compose.material3.LocalContentColor provides MiuixTheme.colorScheme.onBackground,
     ) {
         Box(modifier = Modifier.fillMaxSize().background(pageBackground())) {
             Box(
                 modifier = Modifier.fillMaxSize()
-                    // 顶部留状态栏高度（原 Scaffold 的 top padding），返回箭头/标题不进通知栏
-                    .statusBarsPadding()
-                    .padding(bottom = if (floatingBar) 0.dp else solidBarHeight)
                     // 页面内容作为玻璃的采样源：毛玻璃走 Haze，液态走 Backdrop 录制层
                     .then(
                         when {
+                            // 切页动画期间冻结玻璃采样（实证采样是切页慢主因，
+                            // 液态>高斯>无悬浮），动画结束恢复，胶囊同期走实心
+                            pageAlpha < 0.99f -> Modifier
                             liquidGlass -> Modifier.layerBackdrop(liquidBackdrop)
                             floatingBar -> Modifier.hazeSource(hazeState)
                             else -> Modifier
                         },
                     ),
             ) {
+                // 背景图画进采样层：液态胶囊折射/高斯模糊采到的才是图本身，
+                // 画在层外时透明区采样为黑、胶囊全黑。fillMaxSize 真全屏，
+                // 状态栏与底部导航区都盖满，上下无白边（2026-12-15 修）。
+                // 必须 requiredHeight：height 会被父约束钳到屏高，再 offset 上移
+                // 96dp 就在底部露 96dp 根层底色条带（染色实证，悬浮胶囊下白条）。
+                val bgExtend = Modifier.fillMaxWidth()
+                    .requiredHeight(LocalConfiguration.current.screenHeightDp.dp + 192.dp)
+                    .offset(y = (-96).dp)
+                Box(
+                    modifier = bgExtend
+                        .background(pageBackground())
+                )
+                vm.backgroundImage?.let { path ->
+                    val bmp = androidx.compose.runtime.remember(path, vm.backgroundVersion) {
+                        BackgroundBitmapCache.get(path, vm.backgroundVersion)
+                    }
+                    if (bmp != null) {
+                        androidx.compose.foundation.Image(
+                            bitmap = bmp,
+                            contentDescription = null,
+                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                            modifier = bgExtend,
+                        )
+                        Box(
+                            modifier = bgExtend
+                                .background(
+                                    pageBackground().copy(alpha = vm.backgroundMask)
+                                )
+                        )
+                    }
+                }
+                // Pager 必须真全屏：statusBarsPadding 放在这里会把页 bounds
+                // 压到状态栏下，二级页 offset 延展到状态栏区仍被页裁切，
+                // 状态栏区只剩全局背景层（2026-12-15 染色实证：通知栏红色）。
+                // insets padding 下放到各标签页内部，一级页位置不变。
+                Box(modifier = Modifier.fillMaxSize()) {
                 HorizontalPager(
                     state = pagerState,
-                    // 多选借用胶囊期间锁横滑，免得滑走后胶囊还停在多选功能
-                    userScrollEnabled = capsuleState.selection == null,
+                    // 三页全保活：切页不重组整页，玻璃采样不重建，切页跟手
+                    beyondViewportPageCount = 2,
+                    // 多选借用胶囊期间锁横滑，免得滑走后胶囊还停在多选功能；
+                    // 结果页网盘子页时锁外层，左滑先切磁力子页，到磁力再
+                    // 左滑才切标签（去掉搜索页动画容器后外层抢走横滑）
+                    userScrollEnabled = capsuleState.selection == null &&
+                        !(vm.searched && vm.selectedTab == 0),
                     modifier = Modifier.fillMaxSize()
                         .graphicsLayer { alpha = pageAlpha; translationX = pageOffsetX },
                 ) { page ->
                     when (page) {
-                        0 -> SearchTab(
+                        0 -> Box(
+                            modifier = Modifier.fillMaxSize()
+                                .statusBarsPadding()
+                                .padding(bottom = if (floatingBar) 0.dp else solidBarHeight),
+                        ) {
+                            SearchTab(
+                                vm = vm,
+                                initialKeyword = initialKeyword,
+                                autoOpenDialog = autoOpenDialog,
+                            )
+                        }
+                        1 -> Box(
+                            modifier = Modifier.fillMaxSize()
+                                .statusBarsPadding()
+                                .padding(bottom = if (floatingBar) 0.dp else solidBarHeight),
+                        ) {
+                            FavoritesTab(vm = vm)
+                        }
+                        // 我的：菜单在内部垫 insets，二级页整页盖满含状态栏区
+                        else -> MineTab(
                             vm = vm,
-                            initialKeyword = initialKeyword,
-                            autoOpenDialog = autoOpenDialog,
+                            bottomInset = if (floatingBar) 0.dp else solidBarHeight,
                         )
-                        1 -> FavoritesTab(vm = vm)
-                        else -> MineTab(vm = vm)
                     }
+                }
                 }
             }
             if (floatingBar) {
@@ -283,6 +344,7 @@ fun AppRoot(
                     hazeState = hazeState,
                     liquidBackdrop = liquidBackdrop,
                     liquid = liquidGlass,
+                    glassFrozen = pageAlpha < 0.99f,
                     selected = pagerState.currentPage,
                     selection = capsuleState.selection,
                     onSelect = { i ->
@@ -296,6 +358,9 @@ fun AppRoot(
                 Column(
                     modifier = Modifier.align(Alignment.BottomCenter)
                         .fillMaxWidth()
+                        // 贴底栏恒画底色背景（有背景图也不透明，
+                        // 否则栏与背景图融成一片看不到栏，2026-12-15 用户反馈）；
+                        // 悬浮胶囊模式不画条带，背景图透满底部。
                         .background(pageBackground())
                         .onSizeChanged { solidBarHeightPx = it.height },
                 ) {
@@ -364,6 +429,7 @@ private fun FloatingCapsuleBar(
     hazeState: dev.chrisbanes.haze.HazeState,
     liquidBackdrop: Backdrop,
     liquid: Boolean,
+    glassFrozen: Boolean = false,
     selected: Int,
     selection: CapsuleSelection?,
     onSelect: (Int) -> Unit,
@@ -403,7 +469,7 @@ private fun FloatingCapsuleBar(
     }
     val density = LocalDensity.current
     // 液态玻璃 tint：比毛玻璃透得多，让折射内容透出来；文字可读性靠轻模糊兜底
-    val liquidTint = cardBg.copy(alpha = if (dark) 0.42f else 0.38f)
+    val liquidTint = cardBg.copy(alpha = if (dark) 0.17f else 0.14f)
     // 胶囊尺寸显式动画：父布局 BottomCenter 居中锚定，宽度在三标签窄宽与
     // 多选近全宽（左右各留 16dp）之间弹簧过渡，中心不动、两端对称伸长收缩。
     // 不用 animateContentSize 让内容撑宽度（锚点不对、宽度跳变）。
@@ -429,16 +495,35 @@ private fun FloatingCapsuleBar(
             .width(capsuleWidth)
             .height(capsuleHeight)
             .then(
-                if (liquid) {
+                if (glassFrozen) {
+                    // 切页动画期间冻结采样：实心压层顶替，动画结束恢复玻璃
+                    Modifier
+                        .clip(CircleShape)
+                        .background(
+                            cardBg.copy(
+                                alpha = if (liquid) {
+                                    if (dark) 0.24f else 0.20f
+                                } else {
+                                    if (dark) 0.72f else 0.82f
+                                }
+                            )
+                        )
+                        .border(
+                            width = 1.dp,
+                            color = Color.White.copy(alpha = if (dark) 0.16f else 0.65f),
+                            shape = CircleShape,
+                        )
+                } else if (liquid) {
                     Modifier.drawBackdrop(
                         backdrop = liquidBackdrop,
                         shape = { CircleShape },
                         effects = {
                             vibrancy()
-                            blur(with(density) { 4.dp.toPx() })
+                            // 液态轻模糊（非高斯重磨砂）：尽量透+一点玻璃感
+                            blur(with(density) { 5.dp.toPx() })
                             lens(
                                 refractionHeight = with(density) { 20.dp.toPx() },
-                                refractionAmount = with(density) { 32.dp.toPx() },
+                                refractionAmount = with(density) { 42.dp.toPx() },
                                 depthEffect = true,
                                 chromaticAberration = true,
                             )

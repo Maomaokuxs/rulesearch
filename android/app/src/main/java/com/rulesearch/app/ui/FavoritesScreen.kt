@@ -134,7 +134,7 @@ fun FavoritesTab(vm: SearchViewModel) {
 
     Box(modifier = Modifier.fillMaxSize()) {
     Column(
-        modifier = Modifier.fillMaxSize().background(pageBackground()),
+        modifier = Modifier.fillMaxSize(),
     ) {
         // 标题行：多选且非悬浮时显示已选数量 + ✕（悬浮时胶囊已显示，不重复）
         Row(
@@ -197,8 +197,9 @@ fun FavoritesTab(vm: SearchViewModel) {
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
+                            .clip(glassCardShape(16.dp))
                             .background(cardBackground())
+                            .glassEdge(glassCardShape(16.dp))
                             .combinedClickable(
                                 onClick = {
                                     if (multiSelect) {
@@ -269,8 +270,8 @@ fun FavoritesTab(vm: SearchViewModel) {
                 modifier = Modifier.align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .padding(start = 8.dp, end = 8.dp, top = 12.dp, bottom = 12.dp + LocalFloatingBarInset.current)
-                    .shadow(elevation = 10.dp, shape = RoundedCornerShape(16.dp))
-                    .glassSurface(RoundedCornerShape(16.dp), cardBackground())
+                    .then(if (LocalGlass.current.active) Modifier else Modifier.shadow(elevation = 10.dp, shape = glassCardShape(16.dp)))
+                    .glassSurface(glassCardShape(16.dp), cardBackground())
                     .padding(horizontal = 12.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
