@@ -177,10 +177,16 @@ fun MineTab(vm: SearchViewModel) {
         )
     }
 
+    // 预测性返回进度：下层变暗随手势消退
+    var backProgress by remember { mutableFloatStateOf(0f) }
+
     // 许可详情页单独渲染（MineSubPage 提供返回），下层垫许可列表供预测性返回预览
     if (selectedLicense != null) {
         Box(modifier = Modifier.fillMaxSize()) {
             MineSubPage(onBack = {}) { LicensePage(onEntryClick = {}) }
+            // 下层变暗：二级页滑入时一级压暗，立体分层
+            Box(modifier = Modifier.fillMaxSize().background(
+                Color.Black.copy(alpha = 0.28f * (1f - backProgress))))
             BlockTouches()
             key("licenseDetail") {
                 var detailEnter by remember { mutableFloatStateOf(0f) }
@@ -190,9 +196,15 @@ fun MineTab(vm: SearchViewModel) {
                 Box(
                     modifier = Modifier.fillMaxSize().graphicsLayer {
                         translationX = (1f - detailEnter) * size.width
+                        // 左缘投影：滑入时在下层上投下影子
+                        shadowElevation = 48f * detailEnter * (1f - detailEnter * 0.85f)
+                        shape = RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp)
                     },
                 ) {
-                    PredictiveBackPage(onBack = { selectedLicense = null }) {
+                    PredictiveBackPage(
+                        onBack = { selectedLicense = null },
+                        onProgress = { backProgress = it },
+                    ) {
                         SecondaryPageBackground(vm)
                         Box(modifier = Modifier.fillMaxSize().graphicsLayer { alpha = (detailEnter * 1.5f).coerceAtMost(1f) }) {
                             MineSubPage(onBack = { selectedLicense = null }) {
@@ -222,6 +234,9 @@ fun MineTab(vm: SearchViewModel) {
             } else {
                 Menu()
             }
+            // 下层变暗随滑入加深、随预测性返回手势消退
+            Box(modifier = Modifier.fillMaxSize().background(
+                Color.Black.copy(alpha = 0.28f * enter * (1f - backProgress))))
             BlockTouches()
         }
         if (page == null) {
@@ -232,9 +247,12 @@ fun MineTab(vm: SearchViewModel) {
                     modifier = Modifier.fillMaxSize().graphicsLayer {
                         // 整页不做 alpha 淡入：透明会露出下层一级菜单；淡入只加在内容层
                         translationX = (1f - enter) * size.width
+                        // 左缘投影：整屏滑入时影子扫过一级页，更立体
+                        shadowElevation = 48f * enter * (1f - enter * 0.85f)
+                        shape = RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp)
                     },
                 ) {
-                    PredictiveBackPage(onBack = goBack) {
+                    PredictiveBackPage(onBack = goBack, onProgress = { backProgress = it }) {
                         SecondaryPageBackground(vm)
                         // 内容层淡入：背景已不透明盖住一级，淡入只作用内容，
                         // 滑入不顿挫、也不会透出一级菜单（2026-12-15 用户要求）
