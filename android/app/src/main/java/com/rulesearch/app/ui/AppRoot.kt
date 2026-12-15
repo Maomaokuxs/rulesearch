@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
@@ -265,8 +266,10 @@ fun AppRoot(
                 // 背景图画进采样层：液态胶囊折射/高斯模糊采到的才是图本身，
                 // 画在层外时透明区采样为黑、胶囊全黑。fillMaxSize 真全屏，
                 // 状态栏与底部导航区都盖满，上下无白边（2026-12-15 修）。
+                // 必须 requiredHeight：height 会被父约束钳到屏高，再 offset 上移
+                // 96dp 就在底部露 96dp 根层底色条带（染色实证，悬浮胶囊下白条）。
                 val bgExtend = Modifier.fillMaxWidth()
-                    .height(LocalConfiguration.current.screenHeightDp.dp + 192.dp)
+                    .requiredHeight(LocalConfiguration.current.screenHeightDp.dp + 192.dp)
                     .offset(y = (-96).dp)
                 Box(
                     modifier = bgExtend
