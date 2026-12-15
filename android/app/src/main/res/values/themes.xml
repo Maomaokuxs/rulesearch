@@ -6,10 +6,11 @@
         <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
-        <!-- 关掉系统绘制系统栏背景：true 时 HyperOS 按浅色主题强制画状态栏底
-             并锁深色图标，应用深色下图标不反色（2026-12-15 实测）；
-             edge-to-edge 下背景由应用自己画，图标明暗走 insets controller -->
-        <item name="android:windowDrawsSystemBarBackgrounds">false</item>
+        <!-- 必须 true：false 时 HyperOS 在状态栏区强制画黑底盖住页面背景
+             （2026-12-15 染色实证：通知栏全黑）；true + 透明色时系统画
+             透明底，页面背景透出。图标明暗由 enableEdgeToEdge 的
+             detectDarkMode 跟随应用深浅，不跟系统 night 配置。 -->
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
         <item name="android:enforceStatusBarContrast">false</item>
         <item name="android:enforceNavigationBarContrast">false</item>
     </style>

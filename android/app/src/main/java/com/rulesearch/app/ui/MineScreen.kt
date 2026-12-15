@@ -193,10 +193,19 @@ fun MineTab(vm: SearchViewModel, bottomInset: Dp = 0.dp) {
     var backProgress by remember { mutableFloatStateOf(0f) }
     // 二级页 edge-to-edge：容器上延到状态栏下，整页含状态栏区背景一起滑，
     // 系统图标不动（2026-12-15 用户要求）；内容再垫回状态栏高度。
-    // 真实状态栏高度：祖先不再消费 insets，Compose insets 即真实值且会随
-    // insets 变化重组；内容 padding 以此为准，返回键不进通知栏。
+    // 真实状态栏高度：Compose insets 与 rootWindowInsets 取大者。
+    // 实测只读 Compose insets 时内容层 padding 不足、标题顶进通知栏
+    // （2026-12-15 染色截图），rootWindowInsets 是系统上报的真实高度。
+    val rootView = androidx.compose.ui.platform.LocalView.current
     val statusTop = with(LocalDensity.current) {
-        WindowInsets.statusBars.getTop(this).toDp()
+        val composeTop = WindowInsets.statusBars.getTop(this)
+        val rootTop = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+            rootView.rootWindowInsets
+                ?.getInsets(android.view.WindowInsets.Type.statusBars())?.top ?: 0
+        } else {
+            @Suppress("DEPRECATION") rootView.rootWindowInsets?.systemWindowInsetTop ?: 0
+        }
+        maxOf(composeTop, rootTop).toDp()
     }
     // 滑入页左缘圆角匹配屏幕物理圆角
     val screenCorner = rememberScreenCornerRadius()
@@ -238,10 +247,11 @@ fun MineTab(vm: SearchViewModel, bottomInset: Dp = 0.dp) {
                         onProgress = { backProgress = it },
                     ) {
                         SecondaryPageBackground(vm)
-                        Box(modifier = Modifier.fillMaxWidth()
-                            .offset(y = 96.dp)
-                            .requiredHeight(LocalConfiguration.current.screenHeightDp.dp)
-                            .padding(top = statusTop)
+                        // 内容层一步 padding 到位：容器上下过冲 96dp，
+                        // 顶部垫 96+状态栏、底部垫 96，内容正好落在屏内
+                        // 状态栏之下（offset 抵消实测不生效，标题顶进通知栏）
+                        Box(modifier = Modifier.fillMaxSize()
+                            .padding(top = 96.dp + statusTop, bottom = 96.dp)
                             .graphicsLayer { alpha = (detailEnter * 1.5f).coerceAtMost(1f) }) {
                             MineSubPage(onBack = { selectedLicense = null }) {
                                 LicenseDetailPage(entry = selectedLicense!!)
@@ -304,10 +314,8 @@ fun MineTab(vm: SearchViewModel, bottomInset: Dp = 0.dp) {
                         SecondaryPageBackground(vm)
                         // 内容层淡入：背景已不透明盖住一级，淡入只作用内容，
                         // 滑入不顿挫、也不会透出一级菜单（2026-12-15 用户要求）
-                        Box(modifier = Modifier.fillMaxWidth()
-                            .offset(y = 96.dp)
-                            .requiredHeight(LocalConfiguration.current.screenHeightDp.dp)
-                            .padding(top = statusTop)
+                        Box(modifier = Modifier.fillMaxSize()
+                            .padding(top = 96.dp + statusTop, bottom = 96.dp)
                             .graphicsLayer { alpha = (enter * 1.5f).coerceAtMost(1f) }) {
                         when (page) {
                                 "footprints" -> MineSubPage(onBack = { page = null }) { FootprintsTab(vm = vm) }
