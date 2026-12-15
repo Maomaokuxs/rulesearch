@@ -846,7 +846,10 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         downloadFile = target
         downloadState = DownloadState.Downloading(0L, apkSize)
         downloadJob = viewModelScope.launch(Dispatchers.IO) {
-            val giteeUrl = "https://gitee.com/Maomaokuxs/rulesearch/raw/main/releases/" + fileName
+            val ver = Regex("RuleSearch-(.+)-arm64\\.apk").find(fileName)?.groupValues?.get(1)
+            val giteeUrl = if (ver != null)
+                "https://gitee.com/Maomaokuxs/rulesearch/releases/download/v" + ver + "/" + fileName
+            else "https://gitee.com/Maomaokuxs/rulesearch/releases/download/" + fileName
             val urls = if (apkUrl == giteeUrl) listOf(apkUrl) else listOf(apkUrl, giteeUrl)
             var lastError: Exception? = null
             for (url in urls) {
