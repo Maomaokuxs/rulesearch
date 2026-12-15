@@ -250,9 +250,6 @@ fun AppRoot(
         Box(modifier = Modifier.fillMaxSize().background(pageBackground())) {
             Box(
                 modifier = Modifier.fillMaxSize()
-                    // 顶部留状态栏高度（原 Scaffold 的 top padding），返回箭头/标题不进通知栏
-                    .statusBarsPadding()
-                    .padding(bottom = if (floatingBar) 0.dp else solidBarHeight)
                     // 页面内容作为玻璃的采样源：毛玻璃走 Haze，液态走 Backdrop 录制层
                     .then(
                         when {
@@ -266,11 +263,10 @@ fun AppRoot(
                     ),
             ) {
                 // 背景图画进采样层：液态胶囊折射/高斯模糊采到的才是图本身，
-                // 画在层外时透明区采样为黑、胶囊全黑。向上偏移补状态栏留白。
-                val bgHeight = LocalConfiguration.current.screenHeightDp.dp + 96.dp
+                // 画在层外时透明区采样为黑、胶囊全黑。fillMaxSize 真全屏，
+                // 状态栏与底部导航区都盖满，上下无白边（2026-12-15 修）。
                 Box(
-                    modifier = Modifier.fillMaxWidth().height(bgHeight)
-                        .offset(y = (-48).dp)
+                    modifier = Modifier.fillMaxSize()
                         .background(pageBackground())
                 )
                 vm.backgroundImage?.let { path ->
@@ -283,16 +279,22 @@ fun AppRoot(
                             bitmap = bmp,
                             contentDescription = null,
                             contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                            modifier = Modifier.fillMaxWidth().height(bgHeight).offset(y = (-48).dp),
+                            modifier = Modifier.fillMaxSize(),
                         )
                         Box(
-                            modifier = Modifier.fillMaxWidth().height(bgHeight).offset(y = (-48).dp)
+                            modifier = Modifier.fillMaxSize()
                                 .background(
                                     pageBackground().copy(alpha = vm.backgroundMask)
                                 )
                         )
                     }
                 }
+                Box(
+                    modifier = Modifier.fillMaxSize()
+                        // 顶部留状态栏高度，返回箭头/标题不进通知栏
+                        .statusBarsPadding()
+                        .padding(bottom = if (floatingBar) 0.dp else solidBarHeight),
+                ) {
                 HorizontalPager(
                     state = pagerState,
                     // 三页全保活：切页不重组整页，玻璃采样不重建，切页跟手
@@ -311,6 +313,7 @@ fun AppRoot(
                         1 -> FavoritesTab(vm = vm)
                         else -> MineTab(vm = vm)
                     }
+                }
                 }
             }
             if (floatingBar) {
@@ -332,7 +335,10 @@ fun AppRoot(
                 Column(
                     modifier = Modifier.align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .background(pageBackground())
+                        .background(
+                            if (vm.backgroundImage != null) Color.Transparent
+                            else pageBackground(),
+                        )
                         .onSizeChanged { solidBarHeightPx = it.height },
                 ) {
                     if (!hyper) {
@@ -342,7 +348,8 @@ fun AppRoot(
                         )
                     }
                     NavigationBar(
-                        color = pageBackground(),
+                        color = if (vm.backgroundImage != null) Color.Transparent
+                        else pageBackground(),
                         showDivider = !hyper,
                     ) {
                         val navColors = top.yukonga.miuix.kmp.basic.NavigationBarDefaults.navigationBarItemColors(
