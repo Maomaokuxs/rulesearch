@@ -19,6 +19,8 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.draw.blur
 import androidx.compose.foundation.border
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
@@ -213,12 +215,20 @@ fun MineTab(vm: SearchViewModel, bottomInset: Dp = 0.dp) {
     // 许可详情页单独渲染（MineSubPage 提供返回），下层垫许可列表供预测性返回预览
     if (selectedLicense != null) {
         Box(modifier = Modifier.fillMaxSize()) {
-            MineSubPage(onBack = {}) { LicensePage(onEntryClick = {}) }
-            // 下层整层暗色：全屏暗罩盖住一级，二级页滑入时整层压暗
+            // 下层像真被盖住：整层阴影暗罩 + 模糊，随预测性返回
+            // 手势进度消退，预览小窗口时下层基本清晰（2026-12-15 用户定）
+            val previewT = (backProgress / 0.6f).coerceIn(0f, 1f)
+            val preview = previewT * previewT * (3f - 2f * previewT)
+            Box(modifier = Modifier.fillMaxSize().blur(
+                radius = (14f * (1f - preview) + 2f * preview).dp,
+                edgeTreatment = BlurredEdgeTreatment.Unbounded,
+            )) {
+                MineSubPage(onBack = {}) { LicensePage(onEntryClick = {}) }
+            }
             Box(modifier = Modifier.fillMaxWidth()
                 .offset(y = (-96).dp)
                 .requiredHeight(LocalConfiguration.current.screenHeightDp.dp + 192.dp)
-                .background(Color.Black.copy(alpha = 0.45f * (1f - backProgress))))
+                .background(Color.Black.copy(alpha = 0.5f * (1f - 0.85f * preview))))
             BlockTouches()
             key("licenseDetail") {
                 var detailEnter by remember { mutableFloatStateOf(0f) }
@@ -273,16 +283,30 @@ fun MineTab(vm: SearchViewModel, bottomInset: Dp = 0.dp) {
     Box(modifier = Modifier.fillMaxSize()) {
         // 下层预览页：license 的上层是关于，其余二级页上层是我的菜单
         if (page != null) {
-            if (page == "license") {
-                MineSubPage(onBack = {}) { AboutPage(vm = vm, onLicense = {}) }
+            // 下层像真被盖住：整层阴影暗罩 + 模糊，随滑入加深、
+            // 随预测性返回手势消退，预览小窗口时下层基本清晰
+            // （2026-12-15 用户定）。静止全盖时下层不可见，免模糊省性能
+            val previewT = (backProgress / 0.6f).coerceIn(0f, 1f)
+            val preview = previewT * previewT * (3f - 2f * previewT)
+            val underBlur = if (enter < 0.999f || backProgress > 0f) {
+                (14f * enter * (1f - preview) + 2f * preview).dp
             } else {
-                Menu()
+                0.dp
             }
-            // 下层变暗随滑入加深、随预测性返回手势消退
+            Box(modifier = Modifier.fillMaxSize().blur(
+                radius = underBlur,
+                edgeTreatment = BlurredEdgeTreatment.Unbounded,
+            )) {
+                if (page == "license") {
+                    MineSubPage(onBack = {}) { AboutPage(vm = vm, onLicense = {}) }
+                } else {
+                    Menu()
+                }
+            }
             Box(modifier = Modifier.fillMaxWidth()
                 .offset(y = (-96).dp)
                 .requiredHeight(LocalConfiguration.current.screenHeightDp.dp + 192.dp)
-                .background(Color.Black.copy(alpha = 0.45f * enter * (1f - backProgress))))
+                .background(Color.Black.copy(alpha = 0.5f * enter * (1f - 0.85f * preview))))
             BlockTouches()
         }
         if (page == null) {
