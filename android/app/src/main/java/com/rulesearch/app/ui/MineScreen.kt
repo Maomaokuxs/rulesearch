@@ -170,6 +170,7 @@ fun MineTab(vm: SearchViewModel, bottomInset: Dp = 0.dp) {
             onStore = { page = "store" },
             onBlocklist = { page = "blocklist" },
             onAppearance = { page = "appearance" },
+            onBackup = { page = "backup" },
             onSponsor = { page = "sponsor" },
             onAbout = { page = "about" },
             onUpdate = { page = "update" },
@@ -342,6 +343,7 @@ fun MineTab(vm: SearchViewModel, bottomInset: Dp = 0.dp) {
                                 "store" -> MineSubPage(onBack = { page = null }) { RuleStoreScreen(vm = vm) }
                                 "blocklist" -> MineSubPage(onBack = { page = null }) { BlocklistPage(vm = vm) }
                                 "appearance" -> MineSubPage(onBack = { page = null }) { AppearancePage(vm = vm) }
+                                "backup" -> MineSubPage(onBack = { page = null }) { BackupPage(vm = vm) }
                                 "sponsor" -> MineSubPage(onBack = { page = null }) { SponsorPage() }
                                 "about" -> MineSubPage(onBack = { page = null }) { AboutPage(vm = vm, onLicense = { page = "license" }) }
                                 "update" -> MineSubPage(onBack = { page = null }) { UpdatePage(vm = vm) }
@@ -413,12 +415,13 @@ private fun MineMenu(
     onStore: () -> Unit,
     onBlocklist: () -> Unit,
     onAppearance: () -> Unit,
+    onBackup: () -> Unit,
     onSponsor: () -> Unit,
     onAbout: () -> Unit,
     onUpdate: () -> Unit,
 ) {
     if (LocalUiStyle.current == UiStyle.HYPER) {
-        MineMenuHyper(vm, onFootprints, onRules, onStore, onBlocklist, onAppearance, onSponsor, onAbout, onUpdate)
+        MineMenuHyper(vm, onFootprints, onRules, onStore, onBlocklist, onAppearance, onBackup, onSponsor, onAbout, onUpdate)
         return
     }
     val health = vm.ruleHealth
@@ -517,7 +520,18 @@ private fun MineMenu(
                     },
                 )
             }
-            BackupSection(vm, hyper = false)
+            MineCard(onClick = onBackup) {
+                MineMenuRow(
+                    title = "备份",
+                    trailing = {
+                        Text(
+                            text = "导出 / 导入恢复",
+                            fontSize = 14.sp,
+                            color = MiuixTheme.colorScheme.secondary,
+                        )
+                    },
+                )
+            }
             // 4. 赞助支持
             MineCard(onClick = onSponsor) {
                 MineMenuRow(
@@ -704,6 +718,7 @@ private fun MineMenuHyper(
     onStore: () -> Unit,
     onBlocklist: () -> Unit,
     onAppearance: () -> Unit,
+    onBackup: () -> Unit,
     onSponsor: () -> Unit,
     onAbout: () -> Unit,
     onUpdate: () -> Unit,
@@ -791,15 +806,9 @@ private fun MineMenuHyper(
                 )
                 HyperMenuRow(
                     icon = MiuixIcons.Layers,
-                    title = "导出备份",
-                    summary = "规则/收藏/设置等用户数据",
-                    onClick = { backupExport?.invoke() },
-                )
-                HyperMenuRow(
-                    icon = MiuixIcons.Refresh,
-                    title = "导入恢复",
-                    summary = "从备份 zip 恢复数据",
-                    onClick = { backupImport?.invoke() },
+                    title = "备份",
+                    summary = "导出备份 / 导入恢复",
+                    onClick = onBackup,
                 )
                 HyperMenuRow(
                     icon = MiuixIcons.Update,
@@ -825,7 +834,6 @@ private fun MineMenuHyper(
                     onClick = onAbout,
                 )
             }
-            BackupSection(vm, hyper = true)
             Spacer(modifier = Modifier.height(24.dp + LocalFloatingBarInset.current))
         }
     }
@@ -2616,6 +2624,25 @@ private fun installApk(context: Context, filePath: String) {
 private var backupExport: (() -> Unit)? = null
 private var backupImport: (() -> Unit)? = null
 
+/** 备份二级页：导出备份 + 导入恢复集合一页（2026-12-15 用户定）。 */
+@Composable
+private fun BackupPage(vm: SearchViewModel) {
+    val hyper = LocalUiStyle.current == UiStyle.HYPER
+    Column(
+        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Text(
+            text = "备份",
+            fontWeight = FontWeight.ExtraBold,
+            fontSize = 32.sp,
+            color = MiuixTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(start = 8.dp, top = 8.dp),
+        )
+        BackupSection(vm, hyper = hyper)
+    }
+}
+
 @Composable
 private fun BackupSection(vm: SearchViewModel, hyper: Boolean) {
     val context = LocalContext.current
@@ -2672,7 +2699,20 @@ private fun BackupSection(vm: SearchViewModel, hyper: Boolean) {
     backupExport = onExport
     backupImport = onImport
     if (hyper) {
-        // 行已在「其他」分组里，借回调触发本组件的 launcher/弹窗
+        HyperGroupCard {
+            HyperMenuRow(
+                icon = MiuixIcons.Layers,
+                title = "导出备份",
+                summary = "规则/收藏/设置等用户数据",
+                onClick = onExport,
+            )
+            HyperMenuRow(
+                icon = MiuixIcons.Refresh,
+                title = "导入恢复",
+                summary = "从备份 zip 恢复数据",
+                onClick = onImport,
+            )
+        }
     } else {
         MineCard(onClick = null) {
             MineMenuRow(
