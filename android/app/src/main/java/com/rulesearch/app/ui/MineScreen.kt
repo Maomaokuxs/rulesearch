@@ -185,10 +185,22 @@ fun MineTab(vm: SearchViewModel) {
             MineSubPage(onBack = {}) { LicensePage(onEntryClick = {}) }
             BlockTouches()
             key("licenseDetail") {
-                PredictiveBackPage(onBack = { selectedLicense = null }) {
-                    SecondaryPageBackground(vm)
-                    MineSubPage(onBack = { selectedLicense = null }) {
-                        LicenseDetailPage(entry = selectedLicense!!)
+                var detailEnter by remember { mutableFloatStateOf(0f) }
+                LaunchedEffect(Unit) {
+                    animate(0f, 1f, animationSpec = tween(220)) { value, _ -> detailEnter = value }
+                }
+                Box(
+                    modifier = Modifier.fillMaxSize().graphicsLayer {
+                        translationX = (1f - detailEnter) * size.width * 0.06f
+                    },
+                ) {
+                    PredictiveBackPage(onBack = { selectedLicense = null }) {
+                        SecondaryPageBackground(vm)
+                        Box(modifier = Modifier.fillMaxSize().graphicsLayer { alpha = detailEnter }) {
+                            MineSubPage(onBack = { selectedLicense = null }) {
+                                LicenseDetailPage(entry = selectedLicense!!)
+                            }
+                        }
                     }
                 }
             }
@@ -220,12 +232,15 @@ fun MineTab(vm: SearchViewModel) {
             key(page) {
                 Box(
                     modifier = Modifier.fillMaxSize().graphicsLayer {
-                        // 不做 alpha 淡入：透明会露出下层一级菜单（2026-12-15 实证）
+                        // 整页不做 alpha 淡入：透明会露出下层一级菜单；淡入只加在内容层
                         translationX = (1f - enter) * size.width * 0.06f
                     },
                 ) {
                     PredictiveBackPage(onBack = goBack) {
                         SecondaryPageBackground(vm)
+                        // 内容层淡入：背景已不透明盖住一级，淡入只作用内容，
+                        // 滑入不顿挫、也不会透出一级菜单（2026-12-15 用户要求）
+                        Box(modifier = Modifier.fillMaxSize().graphicsLayer { alpha = enter }) {
                         AnimatedContent(
                             targetState = page,
                             transitionSpec = { fadeIn(tween(220)).togetherWith(fadeOut(tween(180))) },
@@ -245,6 +260,7 @@ fun MineTab(vm: SearchViewModel) {
                                 }
                                 else -> Menu()
                             }
+                        }
                         }
                     }
                 }
