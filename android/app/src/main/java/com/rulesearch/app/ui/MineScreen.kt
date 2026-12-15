@@ -47,6 +47,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
@@ -132,9 +133,22 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** "我的"页（底部 dock 的"我的"标签）：足迹 / 搜索源 / 内容过滤 / 关于，二级页面结构。 */
 @Composable
-fun MineTab(vm: SearchViewModel, bottomInset: Dp = 0.dp) {
+fun MineTab(
+    vm: SearchViewModel,
+    bottomInset: Dp = 0.dp,
+    onSecondaryChange: (Boolean) -> Unit = {},
+) {
     var page by remember { mutableStateOf<String?>(null) } // null=菜单
     var selectedLicense by remember { mutableStateOf<LicenseEntry?>(null) }
+    // Menu scroll hoisted: secondary page moves Menu to underlayer slot,
+    // disposing its own rememberScrollState and losing position on return.
+    val menuScrollState = rememberScrollState()
+    LaunchedEffect(page, selectedLicense) {
+        onSecondaryChange(page != null || selectedLicense != null)
+    }
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose { onSecondaryChange(false) }
+    }
 
     // 首页零规则提示请求打开规则商店：直接进商店子页
     LaunchedEffect(vm.openStoreRequest) {
@@ -165,6 +179,7 @@ fun MineTab(vm: SearchViewModel, bottomInset: Dp = 0.dp) {
         ) {
         MineMenu(
             vm = vm,
+            scrollState = menuScrollState,
             onFootprints = { page = "footprints" },
             onRules = { page = "rules" },
             onStore = { page = "store" },
@@ -410,6 +425,7 @@ private fun SecondaryPageBackground(vm: SearchViewModel) {
 @Composable
 private fun MineMenu(
     vm: SearchViewModel,
+    scrollState: ScrollState,
     onFootprints: () -> Unit,
     onRules: () -> Unit,
     onStore: () -> Unit,
@@ -421,7 +437,7 @@ private fun MineMenu(
     onUpdate: () -> Unit,
 ) {
     if (LocalUiStyle.current == UiStyle.HYPER) {
-        MineMenuHyper(vm, onFootprints, onRules, onStore, onBlocklist, onAppearance, onBackup, onSponsor, onAbout, onUpdate)
+        MineMenuHyper(vm, scrollState, onFootprints, onRules, onStore, onBlocklist, onAppearance, onBackup, onSponsor, onAbout, onUpdate)
         return
     }
     val health = vm.ruleHealth
@@ -431,7 +447,7 @@ private fun MineMenu(
         ""
     }
     Column(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().verticalScroll(scrollState),
     ) {
         Text(
             text = "我的",
@@ -713,6 +729,7 @@ private fun HyperRadio(selected: Boolean) {
 @Composable
 private fun MineMenuHyper(
     vm: SearchViewModel,
+    scrollState: ScrollState,
     onFootprints: () -> Unit,
     onRules: () -> Unit,
     onStore: () -> Unit,
@@ -739,7 +756,7 @@ private fun MineMenuHyper(
             )
         Column(
             modifier = Modifier.weight(1f).fillMaxWidth()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scrollState)
                 .padding(horizontal = 16.dp),
         ) {
             SmallTitle(
