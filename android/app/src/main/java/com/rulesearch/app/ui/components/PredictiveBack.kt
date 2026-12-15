@@ -20,7 +20,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
@@ -47,9 +46,9 @@ fun rememberScreenCornerRadius(): Dp {
 }
 
 /**
- * 预测性返回容器：手势拖动时当前页右缘锚定缩放成小窗口（约 0.94）+ 圆角，
- * 露出下层页面预览，手指停住保持预览；松手完成才滑出并执行 [onBack]，
- * 取消则动画弹回原位（2026-12-15 用户定：先缩放成小窗口，不是整页推走）。
+ * 预测性返回容器：手势拖动时当前页整页向右平移跟随手指，不缩放，
+ * 露出下层页面预览，手指停住保持位置；松手完成继续滑出并执行 [onBack]，
+ * 取消则动画弹回原位（2026-12-15 用户定：不要两边缩小，直接平移过去）。
  *
  * 背景：Manifest 的 enableOnBackInvokedCallback 只打开系统开关，
  * 状态式导航 + 普通 BackHandler 不消费手势进度，系统无从画预览；
@@ -60,7 +59,7 @@ fun rememberScreenCornerRadius(): Dp {
 @Composable
 fun PredictiveBackPage(
     enabled: Boolean = true,
-    // 预测性返回开关：开=缩放小窗口预览，关=直接横移退出（2026-12-15 用户要求）
+    // 预测性返回开关保留：开/关都整页平移跟随手势（2026-12-15 用户定）
     predictive: Boolean = true,
     onBack: () -> Unit,
     // 手势进度回调：下层变暗随进度消退，进出立体感一致
@@ -69,9 +68,9 @@ fun PredictiveBackPage(
     content: @Composable () -> Unit,
 ) {
     val screenCorner = rememberScreenCornerRadius()
+    // 单一平移进度：手势阶段跟随手指，完成阶段从当前进度继续滑到屏外，
+    // 下层阴影模糊按同进度晚退（过半后消退），不跳变
     var progress by remember { mutableFloatStateOf(0f) }
-    // 松手完成后的滑出进度：预览阶段保持小窗口，完成后才整窗滑出屏外
-    var exit by remember { mutableFloatStateOf(0f) }
 
     PredictiveBackHandler(enabled = enabled) { flow ->
         try {
@@ -79,15 +78,18 @@ fun PredictiveBackPage(
                 progress = event.progress
                 onProgress(progress)
             }
-            // 手势完成（或返回键）：小窗口整窗向右滑出屏外再执行返回。
-            // 420ms 强调减速：240ms 太快像闪走（2026-12-15 用户实测）
+            // 手势完成（或返回键）：从当前平移进度继续滑出屏外再执行返回。
+            // 全程 420ms 强调减速按剩余距离等比缩短：240ms 太快像闪走
+            // （2026-12-15 用户实测）
             animate(
-                initialValue = 0f,
+                initialValue = progress,
                 targetValue = 1f,
-                animationSpec = tween(if (predictive) 420 else 320, easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)),
-            ) { value, _ -> exit = value; onProgress(value) }
+                animationSpec = tween(
+                    (420 * (1f - progress)).toInt().coerceAtLeast(160),
+                    easing = CubicBezierEasing(0.2f, 0f, 0f, 1f),
+                ),
+            ) { value, _ -> progress = value; onProgress(value) }
             progress = 0f
-            exit = 0f
             onProgress(0f)
             onBack()
         } catch (e: CancellationException) {
@@ -108,29 +110,12 @@ fun PredictiveBackPage(
             .fillMaxSize()
             .graphicsLayer {
                 val p = progress
-                val e = exit
-                if (!predictive && (p > 0f || e > 0f)) {
-                    // 关预测性返回：不缩放预览，整页跟随手势直接横移退出
-                    translationX = size.width * maxOf(p, e)
-                    shadowElevation = 36f * maxOf(p, e)
+                if (p > 0f) {
+                    // 整页平移跟随手势：不缩放、不淡出，左缘圆角匹配屏幕
+                    translationX = size.width * p
+                    shadowElevation = 48f * p * (1f - p * 0.85f)
                     shape = RoundedCornerShape(topStart = screenCorner, bottomStart = screenCorner)
                     clip = true
-                } else if (p > 0f || e > 0f) {
-                    // 预览映射：进度到约六成即右缘锚定缩放成 0.94 小窗口
-                    // 并保持，手指停住预览不动；右缘贴住、左边收进来，
-                    // 配右进右出方向感最顺（2026-12-15 用户选右缘锚定，
-                    // 且 0.88 幅度太大收至 0.94）。松手完成才向右滑出。
-                    val t = (p / 0.6f).coerceIn(0f, 1f)
-                    val preview = t * t * (3f - 2f * t)
-                    val scale = 1f - 0.06f * preview
-                    transformOrigin = TransformOrigin(1f, 0.5f)
-                    scaleX = scale
-                    scaleY = scale
-                    translationX = size.width * e
-                    alpha = 1f - 0.25f * e
-                    shape = RoundedCornerShape(screenCorner + 10.dp * preview)
-                    clip = true
-                    shadowElevation = 36f * preview * (1f - e)
                 }
             },
     ) {
