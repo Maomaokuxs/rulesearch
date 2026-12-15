@@ -294,12 +294,11 @@ fun AppRoot(
                         )
                     }
                 }
-                Box(
-                    modifier = Modifier.fillMaxSize()
-                        // 顶部留状态栏高度，返回箭头/标题不进通知栏
-                        .statusBarsPadding()
-                        .padding(bottom = if (floatingBar) 0.dp else solidBarHeight),
-                ) {
+                // Pager 必须真全屏：statusBarsPadding 放在这里会把页 bounds
+                // 压到状态栏下，二级页 offset 延展到状态栏区仍被页裁切，
+                // 状态栏区只剩全局背景层（2026-12-15 染色实证：通知栏红色）。
+                // insets padding 下放到各标签页内部，一级页位置不变。
+                Box(modifier = Modifier.fillMaxSize()) {
                 HorizontalPager(
                     state = pagerState,
                     // 三页全保活：切页不重组整页，玻璃采样不重建，切页跟手
@@ -310,13 +309,29 @@ fun AppRoot(
                         .graphicsLayer { alpha = pageAlpha; translationX = pageOffsetX },
                 ) { page ->
                     when (page) {
-                        0 -> SearchTab(
+                        0 -> Box(
+                            modifier = Modifier.fillMaxSize()
+                                .statusBarsPadding()
+                                .padding(bottom = if (floatingBar) 0.dp else solidBarHeight),
+                        ) {
+                            SearchTab(
+                                vm = vm,
+                                initialKeyword = initialKeyword,
+                                autoOpenDialog = autoOpenDialog,
+                            )
+                        }
+                        1 -> Box(
+                            modifier = Modifier.fillMaxSize()
+                                .statusBarsPadding()
+                                .padding(bottom = if (floatingBar) 0.dp else solidBarHeight),
+                        ) {
+                            FavoritesTab(vm = vm)
+                        }
+                        // 我的：菜单在内部垫 insets，二级页整页盖满含状态栏区
+                        else -> MineTab(
                             vm = vm,
-                            initialKeyword = initialKeyword,
-                            autoOpenDialog = autoOpenDialog,
+                            bottomInset = if (floatingBar) 0.dp else solidBarHeight,
                         )
-                        1 -> FavoritesTab(vm = vm)
-                        else -> MineTab(vm = vm)
                     }
                 }
                 }

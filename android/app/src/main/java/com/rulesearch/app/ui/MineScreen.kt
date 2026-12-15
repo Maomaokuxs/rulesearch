@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -73,6 +74,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -128,7 +130,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** "我的"页（底部 dock 的"我的"标签）：足迹 / 搜索源 / 内容过滤 / 关于，二级页面结构。 */
 @Composable
-fun MineTab(vm: SearchViewModel) {
+fun MineTab(vm: SearchViewModel, bottomInset: Dp = 0.dp) {
     var page by remember { mutableStateOf<String?>(null) } // null=菜单
     var selectedLicense by remember { mutableStateOf<LicenseEntry?>(null) }
 
@@ -152,6 +154,13 @@ fun MineTab(vm: SearchViewModel) {
 
     @Composable
     fun Menu() {
+        // 一级菜单垫状态栏 + 贴底栏高度（原 AppRoot 的 insets padding 下放至此），
+        // 二级页不走这里、整页盖满含状态栏区
+        Box(
+            modifier = Modifier.fillMaxSize()
+                .statusBarsPadding()
+                .padding(bottom = bottomInset),
+        ) {
         MineMenu(
             vm = vm,
             onFootprints = { page = "footprints" },
@@ -163,6 +172,7 @@ fun MineTab(vm: SearchViewModel) {
             onAbout = { page = "about" },
             onUpdate = { page = "update" },
         )
+        }
     }
 
     // 预测性返回预览时下层页面只作背景：吞掉触摸，防手势中误触下层按钮
@@ -183,17 +193,10 @@ fun MineTab(vm: SearchViewModel) {
     var backProgress by remember { mutableFloatStateOf(0f) }
     // 二级页 edge-to-edge：容器上延到状态栏下，整页含状态栏区背景一起滑，
     // 系统图标不动（2026-12-15 用户要求）；内容再垫回状态栏高度。
-    val rootView = androidx.compose.ui.platform.LocalView.current
+    // 真实状态栏高度：祖先不再消费 insets，Compose insets 即真实值且会随
+    // insets 变化重组；内容 padding 以此为准，返回键不进通知栏。
     val statusTop = with(LocalDensity.current) {
-        val topPx = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
-            rootView.rootWindowInsets
-                ?.getInsets(android.view.WindowInsets.Type.statusBars())?.top ?: 0
-        } else {
-            @Suppress("DEPRECATION") rootView.rootWindowInsets?.systemWindowInsetTop ?: 0
-        }
-        // 祖先 statusBarsPadding 已消费 insets，WindowInsets.statusBars 在此为 0，
-        // 必须读 rootWindowInsets 才是真实状态栏高度（否则延展量为 0、上下露边）
-        topPx.toDp()
+        WindowInsets.statusBars.getTop(this).toDp()
     }
     // 滑入页左缘圆角匹配屏幕物理圆角
     val screenCorner = rememberScreenCornerRadius()
@@ -203,9 +206,9 @@ fun MineTab(vm: SearchViewModel) {
         Box(modifier = Modifier.fillMaxSize()) {
             MineSubPage(onBack = {}) { LicensePage(onEntryClick = {}) }
             // 下层整层暗色：全屏暗罩盖住一级，二级页滑入时整层压暗
-            Box(modifier = Modifier.fillMaxSize()
-                .offset(y = -statusTop)
-                .requiredHeight(LocalConfiguration.current.screenHeightDp.dp + 96.dp)
+            Box(modifier = Modifier.fillMaxWidth()
+                .offset(y = (-96).dp)
+                .requiredHeight(LocalConfiguration.current.screenHeightDp.dp + 192.dp)
                 .background(Color.Black.copy(alpha = 0.45f * (1f - backProgress))))
             BlockTouches()
             key("licenseDetail") {
@@ -215,9 +218,11 @@ fun MineTab(vm: SearchViewModel) {
                 }
                 BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                 Box(
+                    // 上下各过冲 96dp：静止与滑动全程盖满状态栏区与底部，
+                    // 不露全局背景层（染色实证通知栏红色、底部红条盖绿）
                     modifier = Modifier.fillMaxWidth()
-                        .offset(y = -statusTop)
-                        .requiredHeight(LocalConfiguration.current.screenHeightDp.dp + 96.dp)
+                        .offset(y = (-96).dp)
+                        .requiredHeight(LocalConfiguration.current.screenHeightDp.dp + 192.dp)
                         .graphicsLayer {
                             translationX = (1f - detailEnter) * size.width
                             // 左缘投影：滑入时在下层上投下影子
@@ -234,6 +239,7 @@ fun MineTab(vm: SearchViewModel) {
                     ) {
                         SecondaryPageBackground(vm)
                         Box(modifier = Modifier.fillMaxWidth()
+                            .offset(y = 96.dp)
                             .requiredHeight(LocalConfiguration.current.screenHeightDp.dp)
                             .padding(top = statusTop)
                             .graphicsLayer { alpha = (detailEnter * 1.5f).coerceAtMost(1f) }) {
@@ -266,9 +272,9 @@ fun MineTab(vm: SearchViewModel) {
                 Menu()
             }
             // 下层变暗随滑入加深、随预测性返回手势消退
-            Box(modifier = Modifier.fillMaxSize()
-                .offset(y = -statusTop)
-                .requiredHeight(LocalConfiguration.current.screenHeightDp.dp + 96.dp)
+            Box(modifier = Modifier.fillMaxWidth()
+                .offset(y = (-96).dp)
+                .requiredHeight(LocalConfiguration.current.screenHeightDp.dp + 192.dp)
                 .background(Color.Black.copy(alpha = 0.45f * enter * (1f - backProgress))))
             BlockTouches()
         }
@@ -278,9 +284,11 @@ fun MineTab(vm: SearchViewModel) {
             key(page) {
                 BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                 Box(
+                    // 上下各过冲 96dp：静止与滑动全程盖满状态栏区与底部，
+                    // 不露全局背景层（染色实证通知栏红色、底部红条盖绿）
                     modifier = Modifier.fillMaxWidth()
-                        .offset(y = -statusTop)
-                        .requiredHeight(LocalConfiguration.current.screenHeightDp.dp + 96.dp)
+                        .offset(y = (-96).dp)
+                        .requiredHeight(LocalConfiguration.current.screenHeightDp.dp + 192.dp)
                         .graphicsLayer {
                             // 整页不做 alpha 淡入：透明会露出下层一级菜单；淡入只加在内容层
                             translationX = (1f - enter) * size.width
@@ -297,6 +305,7 @@ fun MineTab(vm: SearchViewModel) {
                         // 内容层淡入：背景已不透明盖住一级，淡入只作用内容，
                         // 滑入不顿挫、也不会透出一级菜单（2026-12-15 用户要求）
                         Box(modifier = Modifier.fillMaxWidth()
+                            .offset(y = 96.dp)
                             .requiredHeight(LocalConfiguration.current.screenHeightDp.dp)
                             .padding(top = statusTop)
                             .graphicsLayer { alpha = (enter * 1.5f).coerceAtMost(1f) }) {
@@ -340,9 +349,9 @@ private fun SecondaryPageBackground(vm: SearchViewModel) {
     // 容器已 edge-to-edge 延展到状态栏下，本层起点即屏顶；
     // 与 AppRoot 全局背景同裁切（上下各延展 96dp），位置对齐不跳动，
     // 状态栏区背景随整页一起滑入/手势缩放。
+    // 容器已上下过冲 96dp，本层与全局背景同尺寸同位置（顶 -96dp），裁切对齐
     val extend = Modifier.fillMaxWidth()
         .requiredHeight(LocalConfiguration.current.screenHeightDp.dp + 192.dp)
-        .offset(y = (-96).dp)
     Box(modifier = Modifier.fillMaxSize().background(pageBackground())) {
         vm.backgroundImage?.let { path ->
             // 共用全局背景已解码位图：进场首帧不再主线程解码整图
