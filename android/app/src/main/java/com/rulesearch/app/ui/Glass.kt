@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.Backdrop
 import com.rulesearch.app.GlassEffect
+import com.rulesearch.app.UiStyle
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.blur.HazeBlurStyle
@@ -235,8 +236,8 @@ fun Modifier.glassEdge(shape: Shape): Modifier {
     }
 }
 
-/** 卡片形状：液态模式圆角加大到 30dp 接近胶囊感，其余保持原圆角。 */
+/** 卡片形状（2026-12-15 用户定案）：除经典外全部统一液态圆角 30dp，Miuix 关闭玻璃/高斯/液态同形状只换材质，经典保持原圆角。 */
 @Composable
 fun glassCardShape(default: Dp): Shape =
-    if (LocalGlass.current.liquid) RoundedCornerShape(30.dp)
+    if (LocalUiStyle.current == UiStyle.HYPER) RoundedCornerShape(30.dp)
     else RoundedCornerShape(default)

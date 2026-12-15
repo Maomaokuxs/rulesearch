@@ -332,8 +332,8 @@ fun RuleStoreScreen(vm: SearchViewModel) {
                             translationY = barOffsetY
                         }
                         .padding(start = 8.dp, end = 8.dp, top = 12.dp, bottom = 12.dp + LocalFloatingBarInset.current)
-                        .then(if (LocalGlass.current.active) Modifier else Modifier.shadow(elevation = 10.dp, shape = RoundedCornerShape(16.dp)))
-                        .glassSurface(RoundedCornerShape(16.dp), cardBackground())
+                        .then(if (LocalGlass.current.active) Modifier else Modifier.shadow(elevation = 10.dp, shape = glassCardShape(16.dp)))
+                        .glassSurface(glassCardShape(16.dp), cardBackground())
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
