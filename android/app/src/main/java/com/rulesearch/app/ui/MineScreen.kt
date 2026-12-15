@@ -9,10 +9,10 @@ import android.os.Environment
 import android.provider.MediaStore
 import android.provider.Settings
 import android.widget.Toast
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
@@ -48,6 +48,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -58,6 +60,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
@@ -80,6 +84,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextAlign
 import com.rulesearch.app.BuildConfig
 import com.rulesearch.app.R
+import com.rulesearch.app.ui.components.PredictiveBackPage
 import java.io.File
 import java.io.FileOutputStream
 import java.text.SimpleDateFormat
@@ -131,51 +136,111 @@ fun MineTab(vm: SearchViewModel) {
     }
 
     // 层级返回：详情 -> 许可列表 -> 关于 -> 我的菜单；商店是我的二级页，直接回菜单
-    BackHandler(enabled = page != null || selectedLicense != null) {
+    val goBack: () -> Unit = {
         when {
             selectedLicense != null -> selectedLicense = null
             page == "license" -> page = "about"
-            page == "store" -> page = null
             else -> page = null
         }
     }
 
-    // 许可详情页单独渲染（MineSubPage 提供返回）
+    @Composable
+    fun Menu() {
+        MineMenu(
+            vm = vm,
+            onFootprints = { page = "footprints" },
+            onRules = { page = "rules" },
+            onStore = { page = "store" },
+            onBlocklist = { page = "blocklist" },
+            onAppearance = { page = "appearance" },
+            onSponsor = { page = "sponsor" },
+            onAbout = { page = "about" },
+            onUpdate = { page = "update" },
+        )
+    }
+
+    // 预测性返回预览时下层页面只作背景：吞掉触摸，防手势中误触下层按钮
+    @Composable
+    fun BlockTouches() {
+        Box(
+            modifier = Modifier.fillMaxSize().pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        awaitPointerEvent().changes.forEach { it.consume() }
+                    }
+                }
+            },
+        )
+    }
+
+    // 许可详情页单独渲染（MineSubPage 提供返回），下层垫许可列表供预测性返回预览
     if (selectedLicense != null) {
-        MineSubPage(onBack = { selectedLicense = null }) {
-            LicenseDetailPage(entry = selectedLicense!!)
+        Box(modifier = Modifier.fillMaxSize()) {
+            MineSubPage(onBack = {}) { LicensePage(onEntryClick = {}) }
+            BlockTouches()
+            key("licenseDetail") {
+                PredictiveBackPage(onBack = { selectedLicense = null }) {
+                    MineSubPage(onBack = { selectedLicense = null }) {
+                        LicenseDetailPage(entry = selectedLicense!!)
+                    }
+                }
+            }
         }
         return
     }
 
-    AnimatedContent(
-        targetState = page,
-        transitionSpec = { fadeIn(tween(220)).togetherWith(fadeOut(tween(180))) },
-        label = "mine_nav",
-    ) { p ->
-        when (p) {
-            "footprints" -> MineSubPage(onBack = { page = null }) { FootprintsTab(vm = vm) }
-            "rules" -> MineSubPage(onBack = { page = null }) { ManageTab(vm = vm, onOpenStore = { page = "store" }) }
-            "store" -> MineSubPage(onBack = { page = null }) { RuleStoreScreen(vm = vm) }
-            "blocklist" -> MineSubPage(onBack = { page = null }) { BlocklistPage(vm = vm) }
-            "appearance" -> MineSubPage(onBack = { page = null }) { AppearancePage(vm = vm) }
-            "sponsor" -> MineSubPage(onBack = { page = null }) { SponsorPage() }
-            "about" -> MineSubPage(onBack = { page = null }) { AboutPage(vm = vm, onLicense = { page = "license" }) }
-            "update" -> MineSubPage(onBack = { page = null }) { UpdatePage(vm = vm) }
-            "license" -> MineSubPage(onBack = { page = "about" }) {
-                LicensePage(onEntryClick = { selectedLicense = it })
+    // 二级页进场轻滑淡入（替代原 AnimatedContent 整页淡入淡出）
+    var enter by remember(page) { mutableFloatStateOf(if (page == null) 1f else 0f) }
+    LaunchedEffect(page) {
+        if (page != null) {
+            animate(0f, 1f, animationSpec = tween(220)) { value, _ -> enter = value }
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        // 下层预览页：license 的上层是关于，其余二级页上层是我的菜单
+        if (page != null) {
+            if (page == "license") {
+                MineSubPage(onBack = {}) { AboutPage(vm = vm, onLicense = {}) }
+            } else {
+                Menu()
             }
-            else -> MineMenu(
-                vm = vm,
-                onFootprints = { page = "footprints" },
-                onRules = { page = "rules" },
-                onStore = { page = "store" },
-                onBlocklist = { page = "blocklist" },
-                onAppearance = { page = "appearance" },
-                onSponsor = { page = "sponsor" },
-                onAbout = { page = "about" },
-                onUpdate = { page = "update" },
-            )
+            BlockTouches()
+        }
+        if (page == null) {
+            Menu()
+        } else {
+            key(page) {
+                Box(
+                    modifier = Modifier.fillMaxSize().graphicsLayer {
+                        alpha = enter
+                        translationX = (1f - enter) * size.width * 0.06f
+                    },
+                ) {
+                    PredictiveBackPage(onBack = goBack) {
+                        AnimatedContent(
+                            targetState = page,
+                            transitionSpec = { fadeIn(tween(220)).togetherWith(fadeOut(tween(180))) },
+                            label = "mine_nav",
+                        ) { p ->
+                            when (p) {
+                                "footprints" -> MineSubPage(onBack = { page = null }) { FootprintsTab(vm = vm) }
+                                "rules" -> MineSubPage(onBack = { page = null }) { ManageTab(vm = vm, onOpenStore = { page = "store" }) }
+                                "store" -> MineSubPage(onBack = { page = null }) { RuleStoreScreen(vm = vm) }
+                                "blocklist" -> MineSubPage(onBack = { page = null }) { BlocklistPage(vm = vm) }
+                                "appearance" -> MineSubPage(onBack = { page = null }) { AppearancePage(vm = vm) }
+                                "sponsor" -> MineSubPage(onBack = { page = null }) { SponsorPage() }
+                                "about" -> MineSubPage(onBack = { page = null }) { AboutPage(vm = vm, onLicense = { page = "license" }) }
+                                "update" -> MineSubPage(onBack = { page = null }) { UpdatePage(vm = vm) }
+                                "license" -> MineSubPage(onBack = { page = "about" }) {
+                                    LicensePage(onEntryClick = { selectedLicense = it })
+                                }
+                                else -> Menu()
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
