@@ -3,6 +3,9 @@ package com.rulesearch.app.ui
 import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -211,6 +214,9 @@ fun AppRoot(
     val hazeState = rememberHazeState()
     // 多选借用胶囊：页面注册动作到这里，胶囊内容切换为多选功能栏
     val capsuleState = remember { CapsuleBarState() }
+    // Mine secondary/tertiary page open: bottom bar only on primary pages.
+    // Multi-select capsule actions still show (selection != null).
+    var mineSecondaryOpen by remember { mutableStateOf(false) }
     // 液态玻璃：折射着色器要 Android 13+（AGSL），以下自动回退毛玻璃
     val liquidGlass = floatingBar && vm.glassEffect == GlassEffect.LIQUID &&
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
@@ -334,11 +340,18 @@ fun AppRoot(
                         else -> MineTab(
                             vm = vm,
                             bottomInset = if (floatingBar) 0.dp else solidBarHeight,
+                            onSecondaryChange = { mineSecondaryOpen = it },
                         )
                     }
                 }
                 }
             }
+            AnimatedVisibility(
+                visible = !mineSecondaryOpen || capsuleState.selection != null,
+                enter = slideInVertically { it } + fadeIn(),
+                exit = slideOutVertically { it } + fadeOut(),
+                modifier = Modifier.align(Alignment.BottomCenter),
+            ) {
             if (floatingBar) {
                 FloatingCapsuleBar(
                     hazeState = hazeState,
@@ -351,13 +364,11 @@ fun AppRoot(
                         if (i == 0) vm.clearResults()
                         goTab(i)
                     },
-                    modifier = Modifier.align(Alignment.BottomCenter),
                 )
             } else {
                 // 经典（简约样式）与 Miuix 玻璃关闭：贴底实心底栏，形态保持原样
                 Column(
-                    modifier = Modifier.align(Alignment.BottomCenter)
-                        .fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth()
                         // 贴底栏恒画底色背景（有背景图也不透明，
                         // 否则栏与背景图融成一片看不到栏，2026-12-15 用户反馈）；
                         // 悬浮胶囊模式不画条带，背景图透满底部。
@@ -401,6 +412,7 @@ fun AppRoot(
                         )
                     }
                 }
+            }
             }
         }
 
