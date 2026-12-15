@@ -79,6 +79,22 @@ class MainActivity : ComponentActivity() {
             // 手动切深色（系统仍浅色）时图标不变色会压在深底上看不清，这里按 dark 覆盖
             val view = LocalView.current
             SideEffect {
+                // 图标明暗跟随应用深浅：enableEdgeToEdge 默认按系统 night
+                // 配置判，系统深色 + 应用浅色时白图标压浅底看不清，且它
+                // 的 insets 监听会覆盖单独设的 controller；detectDarkMode
+                // 直接给应用 dark 值，深浅切换时重跑本 SideEffect 生效。
+                enableEdgeToEdge(
+                    statusBarStyle = SystemBarStyle.auto(
+                        android.graphics.Color.TRANSPARENT,
+                        android.graphics.Color.TRANSPARENT,
+                    ) { dark },
+                    navigationBarStyle = SystemBarStyle.auto(
+                        android.graphics.Color.TRANSPARENT,
+                        android.graphics.Color.TRANSPARENT,
+                    ) { dark },
+                )
+                window.statusBarColor = android.graphics.Color.TRANSPARENT
+                window.navigationBarColor = android.graphics.Color.TRANSPARENT
                 val controller = WindowCompat.getInsetsController(window, view)
                 controller.isAppearanceLightStatusBars = !dark
                 controller.isAppearanceLightNavigationBars = !dark
