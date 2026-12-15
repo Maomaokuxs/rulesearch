@@ -461,6 +461,9 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
     /** 全局玻璃适配开关（默认开；关掉只有底栏/多选胶囊保持玻璃，其余组件回实心） */
     var glassGlobal by mutableStateOf(prefs.getBoolean(KEY_GLASS_GLOBAL, true))
         private set
+    /** 预测性返回开关（默认关，直接横移退出；打开才缩放预览） */
+    var predictiveBack by mutableStateOf(prefs.getBoolean(KEY_PREDICTIVE_BACK, false))
+        private set
     /** 应用字体（MiSans/系统，持久化，重启仍保持；默认 MiSans） */
     var appFont by mutableStateOf(AppFont.fromKey(prefs.getString(KEY_APP_FONT, null)))
 
@@ -2000,6 +2003,12 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         prefs.edit().putBoolean(KEY_GLASS_GLOBAL, v).apply()
     }
 
+    /** 切换预测性返回：predictiveBack 是 State，返回容器立即联动。 */
+    fun updatePredictiveBack(v: Boolean) {
+        predictiveBack = v
+        prefs.edit().putBoolean(KEY_PREDICTIVE_BACK, v).apply()
+    }
+
     /** 切换应用字体：appFont 是 State，根部 Typography 立即换字体。 */
     fun setFont(font: AppFont) {
         appFont = font
@@ -2123,6 +2132,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         private const val KEY_ACCENT_COLOR = "accent_color"
         private const val KEY_GLASS_EFFECT = "glass_effect"
         private const val KEY_GLASS_GLOBAL = "glass_global"
+        private const val KEY_PREDICTIVE_BACK = "predictive_back"
         private const val KEY_BACKGROUND_MASK = "background_mask"
         private const val KEY_APP_FONT = "app_font"
         private const val KEY_AUTO_CHECK_UPDATE = "auto_check_update"

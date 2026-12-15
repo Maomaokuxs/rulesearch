@@ -99,7 +99,7 @@ internal fun SearchPage(
         close()
     }
 
-    PredictiveBackPage(onBack = { close() }) {
+    PredictiveBackPage(onBack = { close() }, predictive = vm.predictiveBack) {
     Column(
         modifier = Modifier.fillMaxSize()
             .imePadding()
