@@ -71,7 +71,7 @@ fun PredictiveBackPage(
 ) {
     val screenCorner = rememberScreenCornerRadius()
     // 单一平移进度：手势阶段跟随手指，完成阶段从当前进度继续滑到屏外，
-    // 下层阴影模糊按同进度晚退（过半后消退），不跳变
+    // 下层阴影模糊按同进度早退（进度 35% 前消退完），不跳变
     var progress by remember { mutableFloatStateOf(0f) }
 
     PredictiveBackHandler(enabled = enabled) { flow ->
