@@ -1,7 +1,9 @@
 package com.rulesearch.app
 
+import android.app.ActivityManager
 import android.app.Application
 import android.content.Context
+import android.os.Build
 import android.os.SystemClock
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -22,7 +24,12 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -364,6 +371,12 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var searchTotalRules by mutableIntStateOf(0)
         private set
+    /** 本次搜索跳过的已标记失效规则数（状态行展示，免得以为规则丢了） */
+    var searchSkippedDeadRules by mutableIntStateOf(0)
+        private set
+    /** 本次搜索已排除的过滤条数（含内置与用户词，状态区实时显示） */
+    var searchFilteredTotal by mutableIntStateOf(0)
+        private set
     /** 本次搜索用时（秒，搜完定格；搜索中为 0） */
     var searchElapsedSec by mutableDoubleStateOf(0.0)
         private set
@@ -420,9 +433,25 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
     /** 外观模式（跟随系统/浅色/深色，持久化，重启仍保持） */
     var themeMode by mutableStateOf(ThemeMode.fromKey(prefs.getString(KEY_THEME_MODE, null)))
         private set
-    /** 界面样式（经典/澎湃，持久化，重启仍保持；默认经典） */
-    var uiStyle by mutableStateOf(UiStyle.fromKey(prefs.getString(KEY_UI_STYLE, null)))
+    /** 界面样式（经典/Miuix，持久化；首次启动低端机默认经典，其余默认 Miuix） */
+    var uiStyle by mutableStateOf(
+        if (prefs.contains(KEY_UI_STYLE)) {
+            UiStyle.fromKey(prefs.getString(KEY_UI_STYLE, null))
+        } else if (isLowEndDevice()) UiStyle.CLASSIC else UiStyle.HYPER
+    )
         private set
+
+    /** 低端机判定：Android 11 以下，或低内存设备/总内存 ≤4GB。 */
+    private fun isLowEndDevice(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true
+        val am = getApplication<Application>()
+            .getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+            ?: return false
+        if (am.isLowRamDevice) return true
+        val info = ActivityManager.MemoryInfo()
+        am.getMemoryInfo(info)
+        return info.totalMem <= 4L * 1024 * 1024 * 1024
+    }
     /** 高亮色（默认跟随样式，持久化，重启仍保持） */
     var accentColor by mutableStateOf(AccentColor.fromKey(prefs.getString(KEY_ACCENT_COLOR, null)))
         private set
@@ -432,8 +461,22 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
     /** 全局玻璃适配开关（默认开；关掉只有底栏/多选胶囊保持玻璃，其余组件回实心） */
     var glassGlobal by mutableStateOf(prefs.getBoolean(KEY_GLASS_GLOBAL, true))
         private set
+    /** 预测性返回开关（默认关，直接横移退出；打开才缩放预览） */
+    var predictiveBack by mutableStateOf(prefs.getBoolean(KEY_PREDICTIVE_BACK, false))
+        private set
     /** 应用字体（MiSans/系统，持久化，重启仍保持；默认 MiSans） */
     var appFont by mutableStateOf(AppFont.fromKey(prefs.getString(KEY_APP_FONT, null)))
+
+    /** 全局背景图路径（filesDir/background/background.jpg），null=纯色。 */
+    var backgroundImage by mutableStateOf(
+        java.io.File(getApplication<android.app.Application>().filesDir, "background/background.jpg")
+            .takeIf { it.isFile }?.absolutePath
+    )
+    /** 背景图版本号：换图时路径不变，靠它触发重组与重新解码。 */
+    var backgroundVersion by mutableStateOf(0)
+        private set
+    /** 背景遮罩强度 0..1（默认 0.55），保证文字可读。 */
+    var backgroundMask by mutableStateOf(prefs.getFloat(KEY_BACKGROUND_MASK, 0.55f))
         private set
     /** 被筛掉的网盘品牌（在筛选框里取消勾选的） */
     var hiddenPanBrands by mutableStateOf<Set<String>>(emptySet())
@@ -448,7 +491,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
     /** 足迹：点开过的结果，新在前，最多 100 条 */
     var footprints by mutableStateOf<List<FootprintUi>>(emptyList())
         private set
-    /** 用户自建内容过滤词（标题命中即过滤），存 filesDir/blocked_words.txt；
+    /** 用户自建内容过滤词（标题命中即过滤），存 filesDir/state/blocked_words.txt；
      * 另有一份内置词表打包在 APK 内（用户不可见），搜索时两份合并生效。
      * 界面展示时过滤掉内置词（文件本身不动）。 */
     var blockedWords by mutableStateOf<List<String>>(emptyList())
@@ -842,9 +885,32 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
     private fun userRulesDir(): File =
         File(getApplication<Application>().filesDir, "rules").also { it.mkdirs() }
 
+    /**
+     * 状态文件统一收纳 filesDir/state/（英文名），不在 filesDir 根目录散放。
+     * 旧版散在根目录的同名文件首次访问时迁移进来；迁移失败回退旧路径不崩。
+     */
+    private fun stateFile(name: String): File {
+        val filesDir = getApplication<Application>().filesDir
+        val dir = File(filesDir, "state").also { it.mkdirs() }
+        val target = File(dir, name)
+        if (!target.exists()) {
+            val legacy = File(filesDir, name)
+            if (legacy.exists()) {
+                val moved = try {
+                    legacy.renameTo(target) || run {
+                        legacy.copyTo(target, overwrite = false); legacy.delete(); true
+                    }
+                } catch (e: Exception) {
+                    false
+                }
+                if (!moved && !target.exists()) return legacy
+            }
+        }
+        return target
+    }
+
     /** 检测结果落盘文件：重启 App 后检测状态还在。 */
-    private fun ruleHealthFile(): File =
-        File(getApplication<Application>().filesDir, "rule_health.json")
+    private fun ruleHealthFile(): File = stateFile("rule_health.json")
 
     /** 读落盘的检测结果；文件不存在或损坏时返回空。 */
     private fun loadPersistedHealth(): Map<String, RuleHealth> {
@@ -902,10 +968,15 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         prefs.edit().putStringSet(KEY_DISABLED, disabledRules).apply()
     }
 
-    /** 当前启用的搜索源名；规则未加载完时返回 null（表示全部）。 */
+    /** 当前启用的搜索源名；规则未加载完时返回 null（表示全部）。
+     * 已标记失效（健康检测 ok=false）的规则直接跳过不参与搜索，
+     * 未检测过的照常参与；手动检测更新后下次搜索自动按新名单。 */
     private fun enabledRuleNames(): List<String>? {
         if (rules.isEmpty()) return null
-        return rules.filter { isRuleEnabled(it.name) }.map { it.name }
+        val enabled = rules.filter { isRuleEnabled(it.name) }
+        val alive = enabled.filter { ruleHealth[it.name]?.ok != false }
+        searchSkippedDeadRules = enabled.size - alive.size
+        return alive.map { it.name }
     }
 
     fun search() {
@@ -913,7 +984,11 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         if (kw.isEmpty() || loading) return
         val enabled = enabledRuleNames()
         if (enabled != null && enabled.isEmpty()) {
-            error = "请至少启用一个搜索源"
+            error = if (searchSkippedDeadRules > 0) {
+                "启用的规则均已标记失效，请到规则管理重新检测"
+            } else {
+                "请至少启用一个搜索源"
+            }
             return
         }
         addToHistory(kw)
@@ -931,6 +1006,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         linkStatus = emptyMap()
         checkProgress = null
         filteredCount = 0
+        searchFilteredTotal = 0
         searchDoneRules = 0
         searchTotalRules = enabled?.size ?: 0
         searchElapsedSec = 0.0
@@ -945,7 +1021,13 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
                 if (searchGen != gen) return@launch
                 if (names.isEmpty()) {
                     // 零规则（还没装）与全部禁用分开：前者走零规则空态，后者报错
-                    if (rules.isNotEmpty()) error = "请至少启用一个搜索源"
+                    if (rules.isNotEmpty()) {
+                        error = if (searchSkippedDeadRules > 0) {
+                            "启用的规则均已标记失效，请到规则管理重新检测"
+                        } else {
+                            "请至少启用一个搜索源"
+                        }
+                    }
                     return@launch
                 }
                 searchTotalRules = names.size
@@ -972,6 +1054,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
                         val filteredDelta = o.optInt("filtered")
                         filteredSum += filteredDelta
                         filteredCount = filteredSum
+                        searchFilteredTotal += o.optInt("filtered_total")
                         // 累计过滤数逐条累加落盘：流式搜索中途返回/取消时，
                         // 已拦截的条数也不能丢。口径只统计用户添加的过滤词，
                         // 内置词拦截由 Python 侧排除在 filtered 之外
@@ -1293,8 +1376,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
 
     // ===== 内容过滤 =====
 
-    private fun blocklistFile(): File =
-        File(getApplication<Application>().filesDir, "blocked_words.txt")
+    private fun blocklistFile(): File = stateFile("blocked_words.txt")
 
     private fun loadBlockedWords(): List<String> {
         val f = blocklistFile()
@@ -1319,6 +1401,28 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         allBlockedWords = allBlockedWords + word
         saveBlockedWords()
         refreshBlockedWordsDisplay()
+    }
+
+    /** 批量添加过滤词（导入/多行输入）：去空白去重合并，返回（新增，跳过）。 */
+    fun addBlockedWords(words: List<String>): Pair<Int, Int> {
+        var added = 0
+        var skipped = 0
+        val merged = allBlockedWords.toMutableList()
+        for (raw in words) {
+            val w = raw.trim()
+            if (w.isEmpty() || w in merged || w in builtinWords) {
+                skipped++
+            } else {
+                merged += w
+                added++
+            }
+        }
+        if (added > 0) {
+            allBlockedWords = merged
+            saveBlockedWords()
+            refreshBlockedWordsDisplay()
+        }
+        return added to skipped
     }
 
     fun removeBlockedWord(w: String) {
@@ -1468,6 +1572,250 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
             ImportResult(true, name = name)
         }
 
+    /** zip 规则包导入结果：成功/跳过条数与说明。 */
+    data class ZipImportResult(val imported: Int, val skipped: Int, val message: String)
+
+    /**
+     * 导入规则包 zip：包内 rules 目录的 yaml（或根目录 yaml）+ hooks 目录的 py，
+     * manifest.json 可选。逐条校验，冲突按版本号高者覆盖，低/等版本跳过。
+     * zip 内结构一律英文名；路径穿越条目直接跳过。
+     */
+    suspend fun importRuleZip(bytes: ByteArray): ZipImportResult =
+        withContext(Dispatchers.IO) {
+            val mod = Python.getInstance().getModule("engine_bridge")
+            var imported = 0
+            var skipped = 0
+            val hooksDir = File(getApplication<Application>().filesDir, "hooks")
+                .also { it.mkdirs() }
+            try {
+                ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
+                    var entry = zip.nextEntry
+                    while (entry != null) {
+                        val path = entry.name.replace('\\', '/')
+                        val baseName = path.substringAfterLast('/')
+                        when {
+                            entry.isDirectory || path.contains("..") -> Unit
+                            (path.endsWith(".yaml") || path.endsWith(".yml")) &&
+                                !baseName.startsWith(".") -> {
+                                val text = zip.readBytes().toString(Charsets.UTF_8)
+                                val v = JSONObject(
+                                    mod.callAttr("validate_rule", text).toString()
+                                )
+                                if (!v.optBoolean("ok")) {
+                                    skipped++
+                                } else {
+                                    val name = v.optString("name")
+                                    val newVer = Regex(
+                                        "(?m)^version:\\s*[\"']?([^\"'\\s]+)"
+                                    ).find(text)?.groupValues?.get(1).orEmpty()
+                                    val localVer = rules.firstOrNull { it.name == name }
+                                        ?.version.orEmpty()
+                                    if (localVer.isNotEmpty() && newVer.isNotEmpty() &&
+                                        compareVersions(localVer, newVer) >= 0
+                                    ) {
+                                        skipped++
+                                    } else {
+                                        File(userRulesDir(), baseName).writeText(text)
+                                        imported++
+                                    }
+                                }
+                            }
+                            path.endsWith(".py") &&
+                                (path.startsWith("hooks/") || "/hooks/" in path) -> {
+                                File(hooksDir, baseName)
+                                    .writeBytes(zip.readBytes())
+                            }
+                            else -> Unit
+                        }
+                        zip.closeEntry()
+                        entry = zip.nextEntry
+                    }
+                }
+            } catch (e: Exception) {
+                return@withContext ZipImportResult(
+                    imported, skipped, "导入失败：${e.message ?: e}",
+                )
+            }
+            if (imported > 0) {
+                mod.callAttr("reload_rules")
+                loadRules()
+            }
+            ZipImportResult(
+                imported, skipped,
+                "导入完成：成功 $imported 条，跳过 $skipped 条",
+            )
+        }
+
+    /** 导出全部规则为 zip 字节：rules 目录 yaml + hooks 目录 py + manifest.json。 */
+    suspend fun exportRulesZip(): ByteArray = withContext(Dispatchers.IO) {
+        val out = ByteArrayOutputStream()
+        ZipOutputStream(out).use { zip ->
+            val manifest = JSONArray()
+            val usedNames = mutableSetOf<String>()
+            for (rule in rules) {
+                val yaml = getRuleYaml(rule.name)
+                if (yaml.isBlank()) continue
+                // 中文名净化后全变下划线会重名（____.yaml 重复条目致导出失败），
+                // 加名字哈希后缀保证唯一，导入按 yaml 内 name 认规则不受影响
+                val base = rule.name.replace(Regex("[^A-Za-z0-9_.-]"), "_")
+                    .trim('_').ifBlank { "rule" }
+                var fileName = base + "-" +
+                    rule.name.hashCode().toUInt().toString(16) + ".yaml"
+                var n = 2
+                while (!usedNames.add(fileName)) {
+                    fileName = base + "-" + (n++) + ".yaml"
+                }
+                zip.putNextEntry(ZipEntry("rules/$fileName"))
+                zip.write(yaml.toByteArray(Charsets.UTF_8))
+                zip.closeEntry()
+                manifest.put(
+                    JSONObject()
+                        .put("name", rule.name)
+                        .put("type", rule.type)
+                        .put("version", rule.version)
+                        .put("file", fileName),
+                )
+            }
+            val hooksDir = File(getApplication<Application>().filesDir, "hooks")
+            hooksDir.listFiles { f -> f.extension == "py" }?.forEach { f ->
+                zip.putNextEntry(ZipEntry("hooks/${f.name}"))
+                zip.write(f.readBytes())
+                zip.closeEntry()
+            }
+            zip.putNextEntry(ZipEntry("manifest.json"))
+            zip.write(
+                JSONObject().put("rules", manifest).toString()
+                    .toByteArray(Charsets.UTF_8),
+            )
+            zip.closeEntry()
+        }
+        out.toByteArray()
+    }
+
+
+    // ===== 数据备份与恢复（只备用户数据，不备软件本身） =====
+    // 范围：已安装规则+hooks、收藏/历史/足迹/设置（prefs 全量）、
+    // 用户自加过滤词与累计计数、规则健康结果、背景图文件。
+    // 内置过滤词、内置资源、字体不进备份。
+
+    /** 导出用户数据备份 zip 字节。 */
+    suspend fun exportBackupZip(): ByteArray = withContext(Dispatchers.IO) {
+        val filesDir = getApplication<Application>().filesDir
+        val out = ByteArrayOutputStream()
+        ZipOutputStream(out).use { zip ->
+            fun put(name: String, bytes: ByteArray) {
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(bytes)
+                zip.closeEntry()
+            }
+            put(
+                "backup.json",
+                JSONObject()
+                    .put("app", "rulesearch")
+                    .put("type", "user-backup")
+                    .put("version", 1)
+                    .put("createdAt", System.currentTimeMillis())
+                    .toString().toByteArray(Charsets.UTF_8),
+            )
+            // prefs 全量带类型序列化：收藏/历史/足迹/设置/启用状态/计数都在里面
+            val prefsJson = JSONObject()
+            for ((k, v) in prefs.all) {
+                val item = when (v) {
+                    is String -> JSONObject().put("t", "s").put("v", v)
+                    is Int -> JSONObject().put("t", "i").put("v", v)
+                    is Long -> JSONObject().put("t", "l").put("v", v)
+                    is Float -> JSONObject().put("t", "f").put("v", v.toDouble())
+                    is Boolean -> JSONObject().put("t", "b").put("v", v)
+                    is Set<*> -> JSONObject().put("t", "ss")
+                        .put("v", JSONArray(v.map { it.toString() }))
+                    else -> null
+                }
+                if (item != null) prefsJson.put(k, item)
+            }
+            put("prefs.json", prefsJson.toString().toByteArray(Charsets.UTF_8))
+            // 用户文件目录：规则/hooks/状态（过滤词/健康）/背景图
+            for (dirName in listOf("rules", "hooks", "state", "background")) {
+                val dir = File(filesDir, dirName)
+                dir.walkTopDown().filter { it.isFile }.forEach { f ->
+                    if (f.path.contains("__pycache__")) return@forEach
+                    val rel = f.relativeTo(filesDir).path
+                    put(rel, f.readBytes())
+                }
+            }
+        }
+        out.toByteArray()
+    }
+
+    /**
+     * 导入恢复用户数据备份：先校验 backup.json 与 prefs.json，
+     * 通过后替换用户文件目录并全量恢复 prefs。返回（成功，说明）；
+     * 成功后需重启应用让各状态重新读取。
+     */
+    suspend fun importBackupZip(bytes: ByteArray): Pair<Boolean, String> =
+        withContext(Dispatchers.IO) {
+            try {
+                val entries = mutableMapOf<String, ByteArray>()
+                ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
+                    var e = zip.nextEntry
+                    while (e != null) {
+                        if (!e.isDirectory) entries[e.name] = zip.readBytes()
+                        e = zip.nextEntry
+                    }
+                }
+                val meta = entries["backup.json"]?.let {
+                    JSONObject(it.toString(Charsets.UTF_8))
+                } ?: return@withContext false to "不是有效的备份文件"
+                if (meta.optString("app") != "rulesearch" ||
+                    meta.optString("type") != "user-backup"
+                ) {
+                    return@withContext false to "不是 RuleSearch 数据备份"
+                }
+                val prefsJson = entries["prefs.json"]?.let {
+                    JSONObject(it.toString(Charsets.UTF_8))
+                } ?: return@withContext false to "备份缺少设置数据"
+                val filesDir = getApplication<Application>().filesDir
+                val allowed = listOf("rules/", "hooks/", "state/", "background/")
+                // 先清旧用户文件，再写入备份（防路径穿越，只收白名单目录）
+                for (dirName in listOf("rules", "hooks", "state", "background")) {
+                    File(filesDir, dirName).deleteRecursively()
+                }
+                var fileCount = 0
+                for ((name, data) in entries) {
+                    if (allowed.none { name.startsWith(it) } || name.contains("..")) {
+                        continue
+                    }
+                    val target = File(filesDir, name)
+                    target.parentFile?.mkdirs()
+                    target.writeBytes(data)
+                    fileCount++
+                }
+                val editor = prefs.edit().clear()
+                val keys = prefsJson.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    val item = prefsJson.getJSONObject(k)
+                    when (item.optString("t")) {
+                        "s" -> editor.putString(k, item.optString("v"))
+                        "i" -> editor.putInt(k, item.optInt("v"))
+                        "l" -> editor.putLong(k, item.optLong("v"))
+                        "f" -> editor.putFloat(k, item.optDouble("v").toFloat())
+                        "b" -> editor.putBoolean(k, item.optBoolean("v"))
+                        "ss" -> {
+                            val arr = item.optJSONArray("v") ?: JSONArray()
+                            editor.putStringSet(
+                                k,
+                                (0 until arr.length()).map { arr.optString(it) }.toSet(),
+                            )
+                        }
+                    }
+                }
+                editor.commit()
+                true to "恢复完成（$fileCount 个文件），重启后生效"
+            } catch (e: Exception) {
+                false to "恢复失败：${e.message ?: e}"
+            }
+        }
+
     /** 删除用户自建规则。 */
     suspend fun deleteUserRule(name: String): Boolean = withContext(Dispatchers.IO) {
         val ok = Python.getInstance()
@@ -1525,6 +1873,10 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
             ok
         }
 
+    /** 规则商店本次实际走的源（GitHub/jsdelivr 镜像/国内镜像），界面展示用。 */
+    var storeSource by mutableStateOf("")
+        private set
+
     /** 规则商店：拉清单并与本地比 version。返回（列表，错误信息）；清单拉不到时错误非空。 */
     suspend fun fetchStore(): Pair<List<StoreRule>, String?> = withContext(Dispatchers.IO) {
         val arr = JSONArray(
@@ -1549,6 +1901,9 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
                 file = o.optString("file"),
                 status = o.optString("status"),
             )
+        }
+        if (arr.length() > 0) {
+            storeSource = arr.getJSONObject(0).optString("source")
         }
         list to null
     }
@@ -1648,10 +2003,47 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         prefs.edit().putBoolean(KEY_GLASS_GLOBAL, v).apply()
     }
 
+    /** 切换预测性返回：predictiveBack 是 State，返回容器立即联动。 */
+    fun updatePredictiveBack(v: Boolean) {
+        predictiveBack = v
+        prefs.edit().putBoolean(KEY_PREDICTIVE_BACK, v).apply()
+    }
+
     /** 切换应用字体：appFont 是 State，根部 Typography 立即换字体。 */
     fun setFont(font: AppFont) {
         appFont = font
         prefs.edit().putString(KEY_APP_FONT, font.key).apply()
+    }
+
+    /** 设置全局背景图：复制进 filesDir/background/（英文名），落盘即生效。 */
+    fun setBackgroundImage(uri: android.net.Uri) {
+        val app = getApplication<android.app.Application>()
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                val dir = java.io.File(app.filesDir, "background").apply { mkdirs() }
+                val dest = java.io.File(dir, "background.jpg")
+                app.contentResolver.openInputStream(uri)?.use { input ->
+                    dest.outputStream().use { input.copyTo(it) }
+                } ?: error("无法读取所选图片")
+                withContext(Dispatchers.Main) {
+                    backgroundImage = dest.absolutePath
+                    backgroundVersion++
+                }
+            }.onFailure {
+                android.widget.Toast.makeText(app, "背景图设置失败", android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    fun clearBackgroundImage() {
+        val app = getApplication<android.app.Application>()
+        java.io.File(app.filesDir, "background/background.jpg").delete()
+        backgroundImage = null
+    }
+
+    fun updateBackgroundMask(v: Float) {
+        backgroundMask = v
+        prefs.edit().putFloat(KEY_BACKGROUND_MASK, v).apply()
     }
 
     /** 筛选框里切换网盘品牌的勾选 */
@@ -1667,8 +2059,9 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** 当前 tab 的结果（含可访问筛选、网盘品牌筛选和排序） */
-    val currentTabResults: List<SearchResultUi> by derivedStateOf {
-        val list = (groupedResults.getOrNull(selectedTab)?.second ?: emptyList())
+    /** 指定子页（网盘/磁力）的结果列表，子 pager 每页一份。 */
+    fun tabResults(index: Int): List<SearchResultUi> {
+        val list = (groupedResults.getOrNull(index)?.second ?: emptyList())
             // 只显示可访问：检测失效的隐藏，未检测/检测中/未测出/磁力保留
             .filter { !onlyReachable || linkStatus[it.url] != LinkStatus.Unreachable }
             // 网盘品牌筛选：非网盘链接（磁力等）不受影响
@@ -1699,7 +2092,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
                     TimeFilter.LAST_7_DAYS -> System.currentTimeMillis() - ms <= 7L * 24 * 60 * 60 * 1000
                 }
             }
-        when (sortMode) {
+        return when (sortMode) {
             SortMode.DEFAULT -> {
                 val kw = keyword.trim()
                 if (kw.isEmpty()) list
@@ -1715,6 +2108,19 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    val currentTabResults: List<SearchResultUi> by derivedStateOf {
+        tabResults(selectedTab)
+    }
+
+    /**
+     * 两子页结果缓存：子 pager 滑动每帧重组时直接取缓存，
+     * 不再对两页全量过滤+排序+相关性打分（横滑卡顿根因）。
+     * 输入状态变化时 derivedStateOf 自动失效重算。
+     */
+    val tabResultsCached: List<List<SearchResultUi>> by derivedStateOf {
+        listOf(tabResults(0), tabResults(1))
+    }
+
     companion object {
         private const val KEY_DISABLED = "disabled_rules"
         private const val KEY_HISTORY = "search_history"
@@ -1726,6 +2132,8 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         private const val KEY_ACCENT_COLOR = "accent_color"
         private const val KEY_GLASS_EFFECT = "glass_effect"
         private const val KEY_GLASS_GLOBAL = "glass_global"
+        private const val KEY_PREDICTIVE_BACK = "predictive_back"
+        private const val KEY_BACKGROUND_MASK = "background_mask"
         private const val KEY_APP_FONT = "app_font"
         private const val KEY_AUTO_CHECK_UPDATE = "auto_check_update"
         private const val KEY_KNOWN_LATEST = "known_latest_version"

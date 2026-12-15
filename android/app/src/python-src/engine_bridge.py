@@ -59,7 +59,13 @@ def _builtin_blocklist_path():
 def _user_blocklist_path():
     """用户自建过滤词表（内容过滤页增删）。"""
     if _user_rules_dir:
-        return os.path.join(os.path.dirname(_user_rules_dir), "blocked_words.txt")
+        state_path = os.path.join(
+        os.path.dirname(_user_rules_dir), "state", "blocked_words.txt"
+    )
+    if os.path.exists(state_path):
+        return state_path
+    # 兼容旧路径：filesDir 根目录散放的同名文件（Kotlin 层会迁移）
+    return os.path.join(os.path.dirname(_user_rules_dir), "blocked_words.txt")
     return None
 
 
@@ -81,21 +87,58 @@ def _read_blocklist(path):
     return words
 
 
-def _load_blocklists():
-    """返回 (内置词, 用户词)。
+# 弱拦截引流特征：歧义词与这些同现才拦，单独出现不拦（防误伤影视文艺作品）
+_TRAP_WORDS = [
+    "加微信", "加qq", "加vx", "微信号", "qq号", "私聊", "免费看", "免费下载",
+    "下载地址", "点击下载", "扫码", "网址", "http", "www.", ".com", "注册送",
+    "领取", "红包", "兼职", "日赚", "赚钱",
+]
 
-    拦截时两份合并生效；计数口径只认用户词——内置词命中照常拦截、
-    不计入累计过滤数。用户词表里历史残留的内置词也剔除，
-    免得内置词借用户文件被计数。
+
+def _read_builtin_tiers():
+    """内置词表分级：# strong 段强拦截，# weak 段弱拦截，其余默认强拦截。"""
+    strong, weak = [], []
+    section = "strong"
+    try:
+        with open(_builtin_blocklist_path(), encoding="utf-8") as f:
+            for ln in f:
+                w = ln.strip()
+                if not w:
+                    continue
+                if w.startswith("#"):
+                    tag = w.lstrip("#").strip().lower()
+                    if tag in ("strong", "weak"):
+                        section = tag
+                    continue
+                (strong if section == "strong" else weak).append(w)
+    except OSError:
+        pass
+    return strong, weak
+
+
+def _load_blocklists():
+    """返回 (内置强拦截词, 用户词)；弱拦截词走 _read_builtin_tiers。
+
+    计数口径只认用户词——内置命中照常拦截、不计入累计过滤数。
+    用户词表里历史残留的内置词也剔除，免得内置词借用户文件被计数。
     """
-    builtin = _read_blocklist(_builtin_blocklist_path())
-    builtin_lower = {w.lower() for w in builtin}
+    strong, weak = _read_builtin_tiers()
+    builtin_lower = {w.lower() for w in strong + weak}
     user = [
         w
         for w in _read_blocklist(_user_blocklist_path())
         if w.lower() not in builtin_lower
     ]
-    return builtin, user
+    return strong, user
+
+
+def _is_blocked(title_lower, strong_words, weak_words):
+    """强拦截命中直接拦；弱拦截须与引流特征同现才拦。"""
+    if any(w in title_lower for w in strong_words):
+        return True
+    if weak_words and any(w in title_lower for w in weak_words):
+        return any(t in title_lower for t in _TRAP_WORDS)
+    return False
 
 
 def get_builtin_blocklist():
@@ -207,15 +250,19 @@ def search_one(name, keyword):
             ensure_ascii=False,
         )
     builtin, user = _load_blocklists()
-    blocked = [w.strip().lower() for w in builtin + user if w.strip()]
+    _, weak = _read_builtin_tiers()
+    strong = [w.strip().lower() for w in builtin + user if w.strip()]
+    weak_words = [w.strip().lower() for w in weak if w.strip()]
     count_words = [w.strip().lower() for w in user if w.strip()]
     results, error = run_rule(rule, keyword)
     seen = set()
     uniq = []
     filtered = 0
+    filtered_total = 0
     for r in results:
         title = r.title.lower()
-        if blocked and any(w in title for w in blocked):
+        if _is_blocked(title, strong, weak_words):
+            filtered_total += 1
             # 同时命中两类只按用户词计一次；纯内置词命中不计数
             if any(w in title for w in count_words):
                 filtered += 1
@@ -224,7 +271,12 @@ def search_one(name, keyword):
             seen.add(r.url)
             uniq.append(r.to_dict())
     return json.dumps(
-        {"results": uniq, "error": error, "filtered": filtered},
+        {
+            "results": uniq,
+            "error": error,
+            "filtered": filtered,
+            "filtered_total": filtered_total,
+        },
         ensure_ascii=False,
     )
 
@@ -395,31 +447,40 @@ def _check_updates_legacy():
     return json.dumps(out, ensure_ascii=False)
 
 
-# Mirror for raw.githubusercontent.com, used when the primary host is unreachable.
+# 规则源多源顺序尝试：GitHub 主源 -> jsdelivr 镜像 -> 国内镜像。
+# 国内镜像（Gitee/GitCode）仓库建好后把 raw 基础地址填进 _DOMESTIC_BASE
+# 即可启用，留空表示未配置、跳过。地址一律英文路径。
 _RAW_BASE = "https://raw.githubusercontent.com/Maomaokuxs/rulesearch/main/"
 _JSDELIVR_BASE = "https://cdn.jsdelivr.net/gh/Maomaokuxs/rulesearch@main/"
-
-
-def _mirror_url(url):
-    """Map a raw.githubusercontent.com URL to its jsdelivr mirror; None otherwise."""
-    if url.startswith(_RAW_BASE):
-        return _JSDELIVR_BASE + url[len(_RAW_BASE):]
-    return None
+_DOMESTIC_BASE = "https://gitee.com/Maomaokuxs/rulesearch/raw/main/"
+_SOURCES = [
+    ("GitHub", _RAW_BASE),
+    ("jsdelivr 镜像", _JSDELIVR_BASE),
+    ("国内镜像", _DOMESTIC_BASE),
+]
+_last_source = ""
 
 
 def _http_get_text(url, timeout=15):
-    """GET text; on failure retry via the jsdelivr mirror for raw.githubusercontent URLs."""
-    try:
+    """GET text；raw.githubusercontent 地址按源顺序尝试并记录实际走的源。"""
+    global _last_source
+    if not url.startswith(_RAW_BASE):
         resp = new_session().get(url, timeout=timeout)
         resp.raise_for_status()
         return resp.text
-    except Exception:
-        mirror = _mirror_url(url)
-        if mirror is None:
-            raise
-        resp = new_session().get(mirror, timeout=timeout)
-        resp.raise_for_status()
-        return resp.text
+    rel = url[len(_RAW_BASE):]
+    last_err = None
+    for name, base_url in _SOURCES:
+        if not base_url:
+            continue
+        try:
+            resp = new_session().get(base_url + rel, timeout=timeout)
+            resp.raise_for_status()
+            _last_source = name
+            return resp.text
+        except Exception as e:  # noqa: BLE001
+            last_err = e
+    raise last_err
 
 
 def _fetch_manifest():
@@ -462,6 +523,7 @@ def fetch_store():
             "version": ver,
             "file": entry.get("file") or os.path.basename(url),
             "update_url": url,
+            "source": _last_source,
         }
         if name in local:
             local_ver = _rule_meta(local[name])["version"]

@@ -9,17 +9,18 @@ import android.os.Environment
 import android.provider.MediaStore
 import android.provider.Settings
 import android.widget.Toast
-import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.draw.blur
 import androidx.compose.foundation.border
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
@@ -27,10 +28,16 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.requiredHeight
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -47,6 +54,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -57,12 +66,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -79,6 +93,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextAlign
 import com.rulesearch.app.BuildConfig
 import com.rulesearch.app.R
+import com.rulesearch.app.ui.components.PredictiveBackPage
+import com.rulesearch.app.ui.components.rememberScreenCornerRadius
 import java.io.File
 import java.io.FileOutputStream
 import java.text.SimpleDateFormat
@@ -116,7 +132,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** "我的"页（底部 dock 的"我的"标签）：足迹 / 搜索源 / 内容过滤 / 关于，二级页面结构。 */
 @Composable
-fun MineTab(vm: SearchViewModel) {
+fun MineTab(vm: SearchViewModel, bottomInset: Dp = 0.dp) {
     var page by remember { mutableStateOf<String?>(null) } // null=菜单
     var selectedLicense by remember { mutableStateOf<LicenseEntry?>(null) }
 
@@ -130,51 +146,262 @@ fun MineTab(vm: SearchViewModel) {
     }
 
     // 层级返回：详情 -> 许可列表 -> 关于 -> 我的菜单；商店是我的二级页，直接回菜单
-    BackHandler(enabled = page != null || selectedLicense != null) {
+    val goBack: () -> Unit = {
         when {
             selectedLicense != null -> selectedLicense = null
             page == "license" -> page = "about"
-            page == "store" -> page = null
             else -> page = null
         }
     }
 
-    // 许可详情页单独渲染（MineSubPage 提供返回）
+    @Composable
+    fun Menu() {
+        // 一级菜单垫状态栏 + 贴底栏高度（原 AppRoot 的 insets padding 下放至此），
+        // 二级页不走这里、整页盖满含状态栏区
+        Box(
+            modifier = Modifier.fillMaxSize()
+                .statusBarsPadding()
+                .padding(bottom = bottomInset),
+        ) {
+        MineMenu(
+            vm = vm,
+            onFootprints = { page = "footprints" },
+            onRules = { page = "rules" },
+            onStore = { page = "store" },
+            onBlocklist = { page = "blocklist" },
+            onAppearance = { page = "appearance" },
+            onBackup = { page = "backup" },
+            onSponsor = { page = "sponsor" },
+            onAbout = { page = "about" },
+            onUpdate = { page = "update" },
+        )
+        }
+    }
+
+    // 预测性返回预览时下层页面只作背景：吞掉触摸，防手势中误触下层按钮
+    @Composable
+    fun BlockTouches() {
+        Box(
+            modifier = Modifier.fillMaxSize().pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        awaitPointerEvent().changes.forEach { it.consume() }
+                    }
+                }
+            },
+        )
+    }
+
+    // 预测性返回进度：下层变暗随手势消退
+    var backProgress by remember { mutableFloatStateOf(0f) }
+    // 二级页 edge-to-edge：容器上延到状态栏下，整页含状态栏区背景一起滑，
+    // 系统图标不动（2026-12-15 用户要求）；内容再垫回状态栏高度。
+    // 真实状态栏高度：Compose insets 与 rootWindowInsets 取大者。
+    // 实测只读 Compose insets 时内容层 padding 不足、标题顶进通知栏
+    // （2026-12-15 染色截图），rootWindowInsets 是系统上报的真实高度。
+    val rootView = androidx.compose.ui.platform.LocalView.current
+    val statusTop = with(LocalDensity.current) {
+        val composeTop = WindowInsets.statusBars.getTop(this)
+        val rootTop = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+            rootView.rootWindowInsets
+                ?.getInsets(android.view.WindowInsets.Type.statusBars())?.top ?: 0
+        } else {
+            @Suppress("DEPRECATION") rootView.rootWindowInsets?.systemWindowInsetTop ?: 0
+        }
+        maxOf(composeTop, rootTop).toDp()
+    }
+    // 滑入页左缘圆角匹配屏幕物理圆角
+    val screenCorner = rememberScreenCornerRadius()
+
+    // 许可详情页单独渲染（MineSubPage 提供返回），下层垫许可列表供预测性返回预览
     if (selectedLicense != null) {
-        MineSubPage(onBack = { selectedLicense = null }) {
-            LicenseDetailPage(entry = selectedLicense!!)
+        Box(modifier = Modifier.fillMaxSize()) {
+            // 下层像真被盖住：整层阴影暗罩 + 模糊。开/关预测返回都提前消失（35% 前退完、不残留）
+            val previewT = (backProgress / 0.35f).coerceIn(0f, 1f)
+            val preview = previewT * previewT * (3f - 2f * previewT)
+            Box(modifier = Modifier.fillMaxSize().blur(
+                radius = (14f * (1f - preview)).dp,
+                edgeTreatment = BlurredEdgeTreatment.Unbounded,
+            )) {
+                MineSubPage(onBack = {}) { LicensePage(onEntryClick = {}) }
+            }
+            Box(modifier = Modifier.fillMaxWidth()
+                .offset(y = (-96).dp)
+                .requiredHeight(LocalConfiguration.current.screenHeightDp.dp + 192.dp)
+                .background(Color.Black.copy(alpha = 0.5f * (1f - preview))))
+            BlockTouches()
+            key("licenseDetail") {
+                var detailEnter by remember { mutableFloatStateOf(0f) }
+                LaunchedEffect(Unit) {
+                    animate(0f, 1f, animationSpec = SecondaryEnterSpec) { value, _ -> detailEnter = value }
+                }
+                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                Box(
+                    // 容器真全屏：Pager 已全屏含状态栏区，背景 fillMaxSize
+                    // 即盖满上下；容器再过冲会与内容补偿叠加错位、标题顶进
+                    // 通知栏（2026-12-15 染色实测少垫约 96dp），故不再过冲
+                    modifier = Modifier.fillMaxSize()
+                        .graphicsLayer {
+                            translationX = (1f - detailEnter) * size.width
+                            // 左缘投影：滑入时在下层上投下影子
+                            if (detailEnter < 0.999f) {
+                                shadowElevation = 48f * detailEnter * (1f - detailEnter * 0.85f)
+                                shape = RoundedCornerShape(topStart = screenCorner, bottomStart = screenCorner)
+                                clip = true
+                            }
+                        },
+                ) {
+                    PredictiveBackPage(
+                        predictive = vm.predictiveBack,
+                        onBack = { selectedLicense = null },
+                        onProgress = { backProgress = it },
+                    ) {
+                        SecondaryPageBackground(vm)
+                        // 内容只垫真实状态栏高度，返回键/标题落在图标下方
+                        Box(modifier = Modifier.fillMaxSize()
+                            .padding(top = statusTop)
+                            .graphicsLayer { alpha = (detailEnter * 1.5f).coerceAtMost(1f) }) {
+                            MineSubPage(onBack = { selectedLicense = null }) {
+                                LicenseDetailPage(entry = selectedLicense!!)
+                            }
+                        }
+                    }
+                }
+                }
+            }
         }
         return
     }
 
-    AnimatedContent(
-        targetState = page,
-        transitionSpec = { fadeIn(tween(220)).togetherWith(fadeOut(tween(180))) },
-        label = "mine_nav",
-    ) { p ->
-        when (p) {
-            "footprints" -> MineSubPage(onBack = { page = null }) { FootprintsTab(vm = vm) }
-            "rules" -> MineSubPage(onBack = { page = null }) { ManageTab(vm = vm, onOpenStore = { page = "store" }) }
-            "store" -> MineSubPage(onBack = { page = null }) { RuleStoreScreen(vm = vm) }
-            "blocklist" -> MineSubPage(onBack = { page = null }) { BlocklistPage(vm = vm) }
-            "appearance" -> MineSubPage(onBack = { page = null }) { AppearancePage(vm = vm) }
-            "sponsor" -> MineSubPage(onBack = { page = null }) { SponsorPage() }
-            "about" -> MineSubPage(onBack = { page = null }) { AboutPage(vm = vm, onLicense = { page = "license" }) }
-            "update" -> MineSubPage(onBack = { page = null }) { UpdatePage(vm = vm) }
-            "license" -> MineSubPage(onBack = { page = "about" }) {
-                LicensePage(onEntryClick = { selectedLicense = it })
+    // 二级页进场轻滑淡入（替代原 AnimatedContent 整页淡入淡出）
+    var enter by remember(page) { mutableFloatStateOf(if (page == null) 1f else 0f) }
+    LaunchedEffect(page) {
+        if (page != null) {
+            animate(0f, 1f, animationSpec = SecondaryEnterSpec) { value, _ -> enter = value }
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        // 下层预览页：license 的上层是关于，其余二级页上层是我的菜单
+        if (page != null) {
+            // 下层像真被盖住：整层阴影暗罩 + 模糊，随滑入加深。
+            // 开/关预测返回都提前消失（35% 前退完、不残留）。静止全盖免模糊省性能
+            val previewT = (backProgress / 0.35f).coerceIn(0f, 1f)
+            val preview = previewT * previewT * (3f - 2f * previewT)
+            val underBlur = if (enter < 0.999f || backProgress > 0f) {
+                (14f * enter * (1f - preview)).dp
+            } else {
+                0.dp
             }
-            else -> MineMenu(
-                vm = vm,
-                onFootprints = { page = "footprints" },
-                onRules = { page = "rules" },
-                onStore = { page = "store" },
-                onBlocklist = { page = "blocklist" },
-                onAppearance = { page = "appearance" },
-                onSponsor = { page = "sponsor" },
-                onAbout = { page = "about" },
-                onUpdate = { page = "update" },
-            )
+            Box(modifier = Modifier.fillMaxSize().blur(
+                radius = underBlur,
+                edgeTreatment = BlurredEdgeTreatment.Unbounded,
+            )) {
+                if (page == "license") {
+                    MineSubPage(onBack = {}) { AboutPage(vm = vm, onLicense = {}) }
+                } else {
+                    Menu()
+                }
+            }
+            Box(modifier = Modifier.fillMaxWidth()
+                .offset(y = (-96).dp)
+                .requiredHeight(LocalConfiguration.current.screenHeightDp.dp + 192.dp)
+                .background(Color.Black.copy(alpha = 0.5f * enter * (1f - preview))))
+            BlockTouches()
+        }
+        if (page == null) {
+            Menu()
+        } else {
+            key(page) {
+                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                Box(
+                    // 容器真全屏：Pager 已全屏含状态栏区，背景 fillMaxSize
+                    // 即盖满上下；容器再过冲会与内容补偿叠加错位、标题顶进
+                    // 通知栏（2026-12-15 染色实测少垫约 96dp），故不再过冲
+                    modifier = Modifier.fillMaxSize()
+                        .graphicsLayer {
+                            // 整页不做 alpha 淡入：透明会露出下层一级菜单；淡入只加在内容层
+                            translationX = (1f - enter) * size.width
+                            // 左缘投影：整屏滑入时影子扫过一级页，更立体
+                            if (enter < 0.999f) {
+                                shadowElevation = 48f * enter * (1f - enter * 0.85f)
+                                shape = RoundedCornerShape(topStart = screenCorner, bottomStart = screenCorner)
+                                clip = true
+                            }
+                        },
+                ) {
+                    PredictiveBackPage(onBack = goBack, predictive = vm.predictiveBack, onProgress = { backProgress = it }) {
+                        SecondaryPageBackground(vm)
+                        // 内容层淡入：背景已不透明盖住一级，淡入只作用内容，
+                        // 滑入不顿挫、也不会透出一级菜单（2026-12-15 用户要求）
+                        Box(modifier = Modifier.fillMaxSize()
+                            .padding(top = statusTop)
+                            .graphicsLayer { alpha = (enter * 1.5f).coerceAtMost(1f) }) {
+                        when (page) {
+                                "footprints" -> MineSubPage(onBack = { page = null }) { FootprintsTab(vm = vm) }
+                                "rules" -> MineSubPage(onBack = { page = null }) { ManageTab(vm = vm, onOpenStore = { page = "store" }) }
+                                "store" -> MineSubPage(onBack = { page = null }) { RuleStoreScreen(vm = vm) }
+                                "blocklist" -> MineSubPage(onBack = { page = null }) { BlocklistPage(vm = vm) }
+                                "appearance" -> MineSubPage(onBack = { page = null }) { AppearancePage(vm = vm) }
+                                "backup" -> MineSubPage(onBack = { page = null }) { BackupPage(vm = vm) }
+                                "sponsor" -> MineSubPage(onBack = { page = null }) { SponsorPage() }
+                                "about" -> MineSubPage(onBack = { page = null }) { AboutPage(vm = vm, onLicense = { page = "license" }) }
+                                "update" -> MineSubPage(onBack = { page = null }) { UpdatePage(vm = vm) }
+                                "license" -> MineSubPage(onBack = { page = "about" }) {
+                                    LicensePage(onEntryClick = { selectedLicense = it })
+                                }
+                            else -> Menu()
+                        }
+                        }
+                    }
+                }
+                }
+            }
+        }
+    }
+}
+
+
+// 二级页进场：380ms 强调减速曲线、整屏宽滑入。原 220ms + 屏宽 6% 位移太快太短、
+// 像顿一下就到位（2026-12-15 用户对比 mock 滑入后要求放宽）。
+private val SecondaryEnterSpec =
+    tween<Float>(durationMillis = 380, easing = CubicBezierEasing(0.2f, 0f, 0f, 1f))
+
+/**
+ * 二级页不透明背景：预测性返回把一级菜单垫在下层预览，
+ * 二级页本身透明会与下层叠显（2026-12-15 用户实证）。
+ * 复刻全局背景（主题底色 + 背景图 + 遮罩，裁切位置与 AppRoot 一致），
+ * 平时完全盖住一级，手势缩放时才从边缘露出下层。
+ */
+@Composable
+private fun SecondaryPageBackground(vm: SearchViewModel) {
+    // 容器已 edge-to-edge 延展到状态栏下，本层起点即屏顶；
+    // 与 AppRoot 全局背景同裁切（上下各延展 96dp），位置对齐不跳动，
+    // 状态栏区背景随整页一起滑入/手势缩放。
+    // 背景图与全局同尺寸同位置（上下延展 96dp），裁切对齐不跳动；
+    // 延展部分被屏边裁掉，状态栏区与底部由 fillMaxSize 底色盖满
+    val extend = Modifier.fillMaxWidth()
+        .requiredHeight(LocalConfiguration.current.screenHeightDp.dp + 192.dp)
+        .offset(y = (-96).dp)
+    Box(modifier = Modifier.fillMaxSize().background(pageBackground())) {
+        vm.backgroundImage?.let { path ->
+            // 共用全局背景已解码位图：进场首帧不再主线程解码整图
+            val bmp = remember(path, vm.backgroundVersion) {
+                BackgroundBitmapCache.get(path, vm.backgroundVersion)
+            }
+            if (bmp != null) {
+                Image(
+                    bitmap = bmp,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = extend,
+                )
+                Box(
+                    modifier = extend.background(
+                        pageBackground().copy(alpha = vm.backgroundMask)
+                    )
+                )
+            }
         }
     }
 }
@@ -188,12 +415,13 @@ private fun MineMenu(
     onStore: () -> Unit,
     onBlocklist: () -> Unit,
     onAppearance: () -> Unit,
+    onBackup: () -> Unit,
     onSponsor: () -> Unit,
     onAbout: () -> Unit,
     onUpdate: () -> Unit,
 ) {
     if (LocalUiStyle.current == UiStyle.HYPER) {
-        MineMenuHyper(vm, onFootprints, onRules, onStore, onBlocklist, onAppearance, onSponsor, onAbout, onUpdate)
+        MineMenuHyper(vm, onFootprints, onRules, onStore, onBlocklist, onAppearance, onBackup, onSponsor, onAbout, onUpdate)
         return
     }
     val health = vm.ruleHealth
@@ -203,7 +431,7 @@ private fun MineMenu(
         ""
     }
     Column(
-        modifier = Modifier.fillMaxSize().background(pageBackground()),
+        modifier = Modifier.fillMaxSize(),
     ) {
         Text(
             text = "我的",
@@ -292,6 +520,18 @@ private fun MineMenu(
                     },
                 )
             }
+            MineCard(onClick = onBackup) {
+                MineMenuRow(
+                    title = "备份",
+                    trailing = {
+                        Text(
+                            text = "导出 / 导入恢复",
+                            fontSize = 14.sp,
+                            color = MiuixTheme.colorScheme.secondary,
+                        )
+                    },
+                )
+            }
             // 4. 赞助支持
             MineCard(onClick = onSponsor) {
                 MineMenuRow(
@@ -342,8 +582,9 @@ private fun MineCard(
     content: @Composable () -> Unit,
 ) {
     val mod = Modifier.fillMaxWidth()
-        .clip(RoundedCornerShape(16.dp))
+        .clip(glassCardShape(16.dp))
         .background(cardBackground())
+        .glassEdge(glassCardShape(16.dp))
     Column(
         modifier = if (onClick != null) mod.clickable(onClick = onClick) else mod,
     ) {
@@ -388,8 +629,9 @@ private fun MineMenuRow(
 private fun HyperGroupCard(content: @Composable () -> Unit) {
     Column(
         modifier = Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(cardBackground()),
+            .clip(glassCardShape(16.dp))
+            .background(cardBackground())
+            .glassEdge(glassCardShape(16.dp)),
     ) {
         content()
     }
@@ -476,6 +718,7 @@ private fun MineMenuHyper(
     onStore: () -> Unit,
     onBlocklist: () -> Unit,
     onAppearance: () -> Unit,
+    onBackup: () -> Unit,
     onSponsor: () -> Unit,
     onAbout: () -> Unit,
     onUpdate: () -> Unit,
@@ -486,7 +729,7 @@ private fun MineMenuHyper(
     } else {
         ""
     }
-    Column(modifier = Modifier.fillMaxSize().background(pageBackground())) {
+    Column(modifier = Modifier.fillMaxSize()) {
         Text(
                 text = "我的",
                 fontWeight = FontWeight.ExtraBold,
@@ -560,6 +803,12 @@ private fun MineMenuHyper(
                     title = "外观",
                     summary = "${vm.uiStyle.label} · ${vm.themeMode.label}",
                     onClick = onAppearance,
+                )
+                HyperMenuRow(
+                    icon = MiuixIcons.Layers,
+                    title = "备份",
+                    summary = "导出备份 / 导入恢复",
+                    onClick = onBackup,
                 )
                 HyperMenuRow(
                     icon = MiuixIcons.Update,
@@ -641,8 +890,9 @@ private fun AppearancePage(vm: SearchViewModel) {
         )
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(cardBackground()),
+                .clip(glassCardShape(16.dp))
+                .background(cardBackground())
+                .glassEdge(glassCardShape(16.dp)),
         ) {
             UiStyle.entries.forEachIndexed { i, style ->
                 if (i > 0) {
@@ -668,48 +918,23 @@ private fun AppearancePage(vm: SearchViewModel) {
             }
         }
         Spacer(modifier = Modifier.height(16.dp))
-        // 亮度组
-        Text(
-            text = "亮度",
-            fontWeight = FontWeight.Medium,
-            fontSize = 17.sp,
-            color = MiuixTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(start = 32.dp, bottom = 8.dp),
-        )
+        // 深浅模式：一行 + 锚定下拉
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(cardBackground()),
+                .clip(glassCardShape(16.dp))
+                .background(cardBackground())
+                .glassEdge(glassCardShape(16.dp))
+                .padding(horizontal = 16.dp),
         ) {
-            ThemeMode.entries.forEachIndexed { i, mode ->
-                if (i > 0) {
-                    Box(
-                        modifier = Modifier.fillMaxWidth().padding(start = 16.dp)
-                            .height(0.5.dp).background(MiuixTheme.colorScheme.outline),
-                    )
-                }
-                MineMenuRow(
-                    title = mode.label,
-                    trailing = {
-                        if (vm.themeMode == mode) {
-                            Text(
-                                text = "✓",
-                                fontSize = 17.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MiuixTheme.colorScheme.primary,
-                            )
-                        }
-                    },
-                    onClick = { vm.setTheme(mode) },
-                )
-            }
+            ThemeModeDropdown(vm)
         }
         Spacer(modifier = Modifier.height(16.dp))
         // 高亮色组
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
-                .clip(RoundedCornerShape(16.dp))
+                .clip(glassCardShape(16.dp))
                 .background(cardBackground())
+                .glassEdge(glassCardShape(16.dp))
                 .padding(horizontal = 16.dp, vertical = 14.dp),
         ) {
             Text(
@@ -732,8 +957,9 @@ private fun AppearancePage(vm: SearchViewModel) {
         )
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(cardBackground()),
+                .clip(glassCardShape(16.dp))
+                .background(cardBackground())
+                .glassEdge(glassCardShape(16.dp)),
         ) {
             AppFont.entries.forEachIndexed { i, font ->
                 if (i > 0) {
@@ -758,54 +984,297 @@ private fun AppearancePage(vm: SearchViewModel) {
                 )
             }
         }
+        Spacer(modifier = Modifier.height(16.dp))
+        Text(
+            text = "背景",
+            fontWeight = FontWeight.Medium,
+            fontSize = 17.sp,
+            color = MiuixTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(start = 32.dp, bottom = 8.dp),
+        )
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                .clip(glassCardShape(16.dp))
+                .background(cardBackground())
+                .glassEdge(glassCardShape(16.dp))
+                .padding(horizontal = 16.dp),
+        ) {
+            BackgroundImageGroup(vm)
+        }
+        Spacer(modifier = Modifier.height(16.dp))
+        // 返回动画组：预测性返回开关（关掉直接横移退出）
+        Text(
+            text = "返回动画",
+            fontWeight = FontWeight.Medium,
+            fontSize = 17.sp,
+            color = MiuixTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(start = 32.dp, bottom = 8.dp),
+        )
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                .clip(glassCardShape(16.dp))
+                .background(cardBackground())
+                .glassEdge(glassCardShape(16.dp)),
+        ) {
+            MineMenuRow(
+                title = "预测性返回",
+                trailing = {
+                    Switch(
+                        checked = vm.predictiveBack,
+                        onCheckedChange = { vm.updatePredictiveBack(it) },
+                    )
+                },
+                onClick = { vm.updatePredictiveBack(!vm.predictiveBack) },
+            )
+        }
         Spacer(modifier = Modifier.height(24.dp + LocalFloatingBarInset.current))
     }
 }
 
-/** 高亮色色块行：圆形色块 + 名称，选中加环；默认块灰色。两套样式共用。 */
+/**
+ * 深浅模式下拉：Miuix 原生 WindowDropdownPreference（HyperCopy 同款形态：
+ * 右侧当前值 + 上下箭头、锚定圆角菜单、选中项高亮底 + 对勾指示）。
+ * 经典与 Miuix 共用，点选即生效、点外面收起。
+ */
+@Composable
+private fun ThemeModeDropdown(vm: SearchViewModel) {
+    top.yukonga.miuix.kmp.preference.WindowDropdownPreference(
+        title = "深浅模式",
+        items = ThemeMode.entries.map { it.label },
+        selectedIndex = ThemeMode.entries.indexOf(vm.themeMode),
+        onSelectedIndexChange = { vm.setTheme(ThemeMode.entries[it]) },
+        insideMargin = PaddingValues(horizontal = 0.dp, vertical = 16.dp),
+    )
+}
+
+/**
+ * 高亮色选择器：莫奈取色与固定颜色分两组。
+ * 莫奈组展示整套色板预览（primary/secondary/tertiary/container）+ 跟随壁纸说明；
+ * 固定颜色组换行网格，圆点+名称不挤一行。两套样式共用。
+ */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun AccentColorRow(vm: SearchViewModel) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        AccentColor.entries.forEach { accent ->
-            val selected = vm.accentColor == accent
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.clip(RoundedCornerShape(12.dp))
-                    .clickable { vm.setAccent(accent) }
-                    .padding(horizontal = 2.dp, vertical = 4.dp),
+    Column(modifier = Modifier.fillMaxWidth()) {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val dark = vm.themeMode == com.rulesearch.app.ThemeMode.DARK ||
+                (vm.themeMode == com.rulesearch.app.ThemeMode.SYSTEM &&
+                    androidx.compose.foundation.isSystemInDarkTheme())
+            val scheme = if (dark) {
+                androidx.compose.material3.dynamicDarkColorScheme(context)
+            } else {
+                androidx.compose.material3.dynamicLightColorScheme(context)
+            }
+            // 有背景图时莫奈源切到背景图，预览色点随之更新
+            val bgMonet = rememberBackgroundMonet(
+                vm.backgroundImage, vm.backgroundVersion, dark,
+            )
+            val selected = vm.accentColor == AccentColor.MONET
+            Text(
+                text = "莫奈取色",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                color = MiuixTheme.colorScheme.secondary,
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(
+                        if (selected) {
+                            MiuixTheme.colorScheme.primary.copy(alpha = 0.12f)
+                        } else {
+                            Color.Transparent
+                        }
+                    )
+                    .border(
+                        if (selected) 2.dp else 1.dp,
+                        if (selected) {
+                            MiuixTheme.colorScheme.primary
+                        } else {
+                            MiuixTheme.colorScheme.outline
+                        },
+                        RoundedCornerShape(16.dp),
+                    )
+                    .clickable { vm.setAccent(AccentColor.MONET) }
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
             ) {
-                Box(
-                    modifier = Modifier.size(42.dp)
-                        .border(
-                            2.5.dp,
-                            if (selected) MiuixTheme.colorScheme.onSurface else Color.Transparent,
-                            CircleShape,
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
+                if (bgMonet != null) {
+                    listOf(
+                        bgMonet.primary, bgMonet.secondary,
+                        bgMonet.tertiary, bgMonet.primaryContainer,
+                    )
+                } else {
+                    listOf(
+                        scheme.primary, scheme.secondary,
+                        scheme.tertiary, scheme.primaryContainer,
+                    )
+                }.forEach { c ->
                     Box(
-                        modifier = Modifier.size(32.dp)
-                            .clip(CircleShape)
-                            .background(
-                                accent.colorArgb?.let { Color(it) }
-                                    ?: MiuixTheme.colorScheme.outline
-                            )
+                        modifier = Modifier.size(26.dp).clip(CircleShape)
+                            .background(c)
                             .border(1.dp, MiuixTheme.colorScheme.outline, CircleShape),
                     )
+                    Spacer(modifier = Modifier.width(6.dp))
                 }
+                Column(modifier = Modifier.weight(1f).padding(start = 4.dp)) {
+                    Text(
+                        text = "莫奈",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MiuixTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = if (bgMonet != null) "跟随背景图，整套配色" else "跟随壁纸，整套配色",
+                        fontSize = 12.sp,
+                        color = MiuixTheme.colorScheme.secondary,
+                    )
+                }
+                if (selected) {
+                    Text(
+                        text = "✓",
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MiuixTheme.colorScheme.primary,
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+        }
+        Text(
+            text = "固定颜色",
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold,
+            color = MiuixTheme.colorScheme.secondary,
+        )
+        androidx.compose.foundation.layout.FlowRow(
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            AccentColor.entries.filter { it != AccentColor.MONET }.forEach { accent ->
+                val selected = vm.accentColor == accent
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.clip(RoundedCornerShape(12.dp))
+                        .clickable { vm.setAccent(accent) }
+                        .padding(horizontal = 4.dp, vertical = 4.dp),
+                ) {
+                    Box(
+                        modifier = Modifier.size(46.dp)
+                            .border(
+                                2.5.dp,
+                                if (selected) {
+                                    MiuixTheme.colorScheme.onSurface
+                                } else {
+                                    Color.Transparent
+                                },
+                                CircleShape,
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            modifier = Modifier.size(36.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    accent.colorArgb?.let { Color(it) }
+                                        ?: MiuixTheme.colorScheme.outline
+                                )
+                                .border(1.dp, MiuixTheme.colorScheme.outline, CircleShape),
+                        )
+                    }
+                    Text(
+                        text = accent.label,
+                        fontSize = 12.sp,
+                        color = if (selected) {
+                            MiuixTheme.colorScheme.onSurface
+                        } else {
+                            MiuixTheme.colorScheme.secondary
+                        },
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** 全局背景图入口：选图/清除/遮罩强度，两套样式共用。 */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun BackgroundImageGroup(vm: SearchViewModel) {
+    val picker = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()
+    ) { uri -> if (uri != null) vm.setBackgroundImage(uri) }
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .clickable {
+                    picker.launch(
+                        androidx.activity.result.PickVisualMediaRequest(
+                            androidx.activity.result.contract.ActivityResultContracts
+                                .PickVisualMedia.ImageOnly
+                        )
+                    )
+                }
+                .padding(horizontal = 4.dp, vertical = 12.dp),
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = accent.label,
+                    text = "背景图",
+                    fontSize = 15.sp,
+                    color = MiuixTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = if (vm.backgroundImage != null) "已设置，点按更换" else "从相册选择，全局生效",
                     fontSize = 12.sp,
-                    color = if (selected) {
-                        MiuixTheme.colorScheme.onSurface
-                    } else {
-                        MiuixTheme.colorScheme.secondary
+                    color = MiuixTheme.colorScheme.secondary,
+                )
+            }
+            if (vm.backgroundImage != null) {
+                Text(
+                    text = "清除",
+                    fontSize = 14.sp,
+                    color = MiuixTheme.colorScheme.primary,
+                    modifier = Modifier.clip(CircleShape)
+                        .clickable { vm.clearBackgroundImage() }
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                )
+            }
+        }
+        if (vm.backgroundImage != null) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+            ) {
+                Text(
+                    text = "遮罩",
+                    fontSize = 13.sp,
+                    color = MiuixTheme.colorScheme.secondary,
+                )
+                androidx.compose.material3.Slider(
+                    value = vm.backgroundMask,
+                    onValueChange = { vm.updateBackgroundMask(it) },
+                    valueRange = 0.2f..0.9f,
+                    modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
+                    // 保持当前设计，只把拇指竖线缩短（默认约 44dp 高）
+                    thumb = {
+                        Box(
+                            modifier = Modifier
+                                .size(width = 4.dp, height = 24.dp)
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(MiuixTheme.colorScheme.primary),
+                        )
                     },
-                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                    modifier = Modifier.padding(top = 4.dp),
+                )
+                Text(
+                    text = "${(vm.backgroundMask * 100).toInt()}%",
+                    fontSize = 13.sp,
+                    color = MiuixTheme.colorScheme.secondary,
                 )
             }
         }
@@ -843,22 +1312,12 @@ private fun AppearanceHyper(vm: SearchViewModel) {
                 }
             }
             SmallTitle(
-                text = "亮度",
+                text = "深浅模式",
                 insideMargin = PaddingValues(start = 4.dp, top = 16.dp, bottom = 8.dp),
             )
             HyperGroupCard {
-                ThemeMode.entries.forEach { mode ->
-                    HyperMenuRow(
-                        icon = when (mode) {
-                            ThemeMode.SYSTEM -> MiuixIcons.Settings
-                            ThemeMode.LIGHT -> MiuixIcons.Show
-                            ThemeMode.DARK -> MiuixIcons.Hide
-                        },
-                        title = mode.label,
-                        summary = "",
-                        onClick = { vm.setTheme(mode) },
-                        trailing = { HyperRadio(selected = vm.themeMode == mode) },
-                    )
+                Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                    ThemeModeDropdown(vm)
                 }
             }
             SmallTitle(
@@ -884,6 +1343,15 @@ private fun AppearanceHyper(vm: SearchViewModel) {
                         onClick = { vm.setFont(font) },
                         trailing = { HyperRadio(selected = vm.appFont == font) },
                     )
+                }
+            }
+            SmallTitle(
+                text = "背景",
+                insideMargin = PaddingValues(start = 4.dp, top = 16.dp, bottom = 8.dp),
+            )
+            HyperGroupCard {
+                Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                    BackgroundImageGroup(vm)
                 }
             }
             // 玻璃效果：仅 Miuix 外观页有此组，经典样式不显示、不受影响
@@ -921,6 +1389,25 @@ private fun AppearanceHyper(vm: SearchViewModel) {
                         },
                     )
                 }
+            }
+            // 返回动画：预测性返回开关（关掉直接横移退出）
+            SmallTitle(
+                text = "返回动画",
+                insideMargin = PaddingValues(start = 4.dp, top = 16.dp, bottom = 8.dp),
+            )
+            HyperGroupCard {
+                HyperMenuRow(
+                    icon = MiuixIcons.Layers,
+                    title = "预测性返回",
+                    summary = "返回时缩放预览下层，关掉直接横移退出",
+                    onClick = { vm.updatePredictiveBack(!vm.predictiveBack) },
+                    trailing = {
+                        Switch(
+                            checked = vm.predictiveBack,
+                            onCheckedChange = { vm.updatePredictiveBack(it) },
+                        )
+                    },
+                )
             }
             Spacer(modifier = Modifier.height(24.dp + LocalFloatingBarInset.current))
         }
@@ -984,8 +1471,9 @@ private fun AboutPage(vm: SearchViewModel, onLicense: () -> Unit) {
         // 功能卡片：开源许可 / 问题反馈
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(cardBackground()),
+                .clip(glassCardShape(16.dp))
+                .background(cardBackground())
+                .glassEdge(glassCardShape(16.dp)),
         ) {
             MineMenuRow(
                 title = "开源许可",
@@ -1034,6 +1522,7 @@ fun UpdateDialogHost(vm: SearchViewModel) {
                 onDismissRequest = { vm.resetUpdateState() },
                 properties = DialogProperties(usePlatformDefaultWidth = false),
             ) {
+                SheetWindowBlur()
                 var shown by remember { mutableStateOf(false) }
                 LaunchedEffect(Unit) { shown = true }
                 Box(
@@ -1344,8 +1833,9 @@ private fun UpdatePage(vm: SearchViewModel) {
             UpdateGroupTitle(text = "设置", hyper = hyper)
             Column(
                 modifier = Modifier.fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(cardBackground()),
+                    .clip(glassCardShape(16.dp))
+                    .background(cardBackground())
+                    .glassEdge(glassCardShape(16.dp)),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth()
@@ -1388,8 +1878,9 @@ private fun UpdatePage(vm: SearchViewModel) {
             UpdateGroupTitle(text = "更新日志", hyper = hyper)
             Column(
                 modifier = Modifier.fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(glassCardShape(16.dp))
                     .background(cardBackground())
+                    .glassEdge(glassCardShape(16.dp))
                     .padding(vertical = 6.dp),
             ) {
                 val changelog = vm.changelog
@@ -1840,7 +2331,7 @@ private fun licenseEntries(): List<LicenseEntry> = listOf(
 private fun LicensePage(onEntryClick: (LicenseEntry) -> Unit) {
     val groups = licenseEntries().groupBy { it.license }
     val order = listOf("Apache-2.0", "MIT", "Chaquopy License")
-    Column(modifier = Modifier.fillMaxSize().background(pageBackground())) {
+    Column(modifier = Modifier.fillMaxSize()) {
         Text(
             text = "开源许可",
             fontWeight = FontWeight.ExtraBold,
@@ -1865,8 +2356,9 @@ private fun LicensePage(onEntryClick: (LicenseEntry) -> Unit) {
                     )
                     Column(
                         modifier = Modifier.fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(cardBackground()),
+                            .clip(glassCardShape(16.dp))
+                            .background(cardBackground())
+                            .glassEdge(glassCardShape(16.dp)),
                     ) {
                         entries.forEachIndexed { i, e ->
                             if (i > 0) {
@@ -1915,7 +2407,7 @@ private fun LicensePage(onEntryClick: (LicenseEntry) -> Unit) {
 /** 许可详情页：完整许可文本。 */
 @Composable
 private fun LicenseDetailPage(entry: LicenseEntry) {
-    Column(modifier = Modifier.fillMaxSize().background(pageBackground())) {
+    Column(modifier = Modifier.fillMaxSize()) {
         Text(
             text = entry.name,
             fontWeight = FontWeight.ExtraBold,
@@ -1932,8 +2424,9 @@ private fun LicenseDetailPage(entry: LicenseEntry) {
         Column(
             modifier = Modifier.fillMaxWidth().weight(1f)
                 .padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
-                .clip(RoundedCornerShape(16.dp))
+                .clip(glassCardShape(16.dp))
                 .background(cardBackground())
+                .glassEdge(glassCardShape(16.dp))
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp),
         ) {
@@ -1952,7 +2445,7 @@ private fun SponsorPage() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     Column(
-        modifier = Modifier.fillMaxSize().background(pageBackground())
+        modifier = Modifier.fillMaxSize()
             .verticalScroll(rememberScrollState()),
     ) {
         Text(
@@ -2123,3 +2616,224 @@ private fun installApk(context: Context, filePath: String) {
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK),
     )
 }
+
+/**
+ * 数据备份与恢复入口：导出备份（SAF 选位置）/ 导入恢复（选 zip，
+ * 确认覆盖后恢复，成功提示重启）。只备用户数据。
+ */
+private var backupExport: (() -> Unit)? = null
+private var backupImport: (() -> Unit)? = null
+
+/** 备份二级页：导出备份 + 导入恢复集合一页（2026-12-15 用户定）。 */
+@Composable
+private fun BackupPage(vm: SearchViewModel) {
+    val hyper = LocalUiStyle.current == UiStyle.HYPER
+    Column(
+        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Text(
+            text = "备份",
+            fontWeight = FontWeight.ExtraBold,
+            fontSize = 32.sp,
+            color = MiuixTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(start = 8.dp, top = 8.dp),
+        )
+        BackupSection(vm, hyper = hyper)
+    }
+}
+
+@Composable
+private fun BackupSection(vm: SearchViewModel, hyper: Boolean) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var pendingImport by remember { mutableStateOf<ByteArray?>(null) }
+    var showRestart by remember { mutableStateOf(false) }
+    fun toast(msg: String) = Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+
+    val exportPicker = rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts
+            .CreateDocument("application/zip"),
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val ok = withContext(kotlinx.coroutines.Dispatchers.IO) {
+                try {
+                    val stream = context.contentResolver.openOutputStream(uri, "wt")
+                        ?: return@withContext false
+                    stream.use { it.write(vm.exportBackupZip()) }
+                    true
+                } catch (e: Exception) {
+                    false
+                }
+            }
+            toast(if (ok) "备份已导出" else "导出失败")
+        }
+    }
+    val importPicker = rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.GetContent(),
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val bytes = withContext(kotlinx.coroutines.Dispatchers.IO) {
+                try {
+                    context.contentResolver.openInputStream(uri)?.readBytes()
+                } catch (e: Exception) {
+                    null
+                }
+            }
+            if (bytes == null || bytes.isEmpty()) {
+                toast("文件读取失败")
+            } else {
+                pendingImport = bytes
+            }
+        }
+    }
+    val stamp = remember {
+        java.text.SimpleDateFormat("yyyyMMdd_HHmm", java.util.Locale.US)
+            .format(java.util.Date())
+    }
+    val onExport = { exportPicker.launch("rulesearch_backup_$stamp.zip") }
+    val onImport = { importPicker.launch("application/zip") }
+
+    backupExport = onExport
+    backupImport = onImport
+    if (hyper) {
+        HyperGroupCard {
+            HyperMenuRow(
+                icon = MiuixIcons.Layers,
+                title = "导出备份",
+                summary = "规则/收藏/设置等用户数据",
+                onClick = onExport,
+            )
+            HyperMenuRow(
+                icon = MiuixIcons.Refresh,
+                title = "导入恢复",
+                summary = "从备份 zip 恢复数据",
+                onClick = onImport,
+            )
+        }
+    } else {
+        MineCard(onClick = null) {
+            MineMenuRow(
+                title = "导出备份",
+                trailing = {
+                    Text(
+                        text = "用户数据",
+                        fontSize = 14.sp,
+                        color = MiuixTheme.colorScheme.secondary,
+                    )
+                },
+                onClick = onExport,
+            )
+            Box(
+                modifier = Modifier.fillMaxWidth().padding(start = 16.dp)
+                    .height(0.5.dp).background(MiuixTheme.colorScheme.outline),
+            )
+            MineMenuRow(title = "导入恢复", trailing = null, onClick = onImport)
+        }
+    }
+
+    if (pendingImport != null) {
+        Dialog(onDismissRequest = { pendingImport = null }) {
+            SheetWindowBlur()
+            top.yukonga.miuix.kmp.basic.Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = glassCardColors(),
+            ) {
+                Column(modifier = Modifier.padding(20.dp)) {
+                    Text(
+                        text = "导入恢复",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MiuixTheme.colorScheme.onSurface,
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = "恢复将覆盖现有规则、收藏、历史与设置，确定继续吗？",
+                        fontSize = 14.sp,
+                        color = MiuixTheme.colorScheme.secondary,
+                    )
+                    Spacer(modifier = Modifier.height(18.dp))
+                    Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            text = "取消",
+                            fontSize = 15.sp,
+                            color = MiuixTheme.colorScheme.secondary,
+                            modifier = Modifier.clickable { pendingImport = null }
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                        )
+                        Text(
+                            text = "恢复",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MiuixTheme.colorScheme.primary,
+                            modifier = Modifier.clickable {
+                                val bytes = pendingImport
+                                pendingImport = null
+                                if (bytes != null) {
+                                    scope.launch {
+                                        val (ok, msg) = vm.importBackupZip(bytes)
+                                        toast(msg)
+                                        if (ok) showRestart = true
+                                    }
+                                }
+                            }.padding(horizontal = 14.dp, vertical = 8.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+    if (showRestart) {
+        Dialog(onDismissRequest = { showRestart = false }) {
+            SheetWindowBlur()
+            top.yukonga.miuix.kmp.basic.Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = glassCardColors(),
+            ) {
+                Column(modifier = Modifier.padding(20.dp)) {
+                    Text(
+                        text = "恢复完成",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MiuixTheme.colorScheme.onSurface,
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = "重启应用后恢复的数据生效。",
+                        fontSize = 14.sp,
+                        color = MiuixTheme.colorScheme.secondary,
+                    )
+                    Spacer(modifier = Modifier.height(18.dp))
+                    Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            text = "稍后",
+                            fontSize = 15.sp,
+                            color = MiuixTheme.colorScheme.secondary,
+                            modifier = Modifier.clickable { showRestart = false }
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                        )
+                        Text(
+                            text = "立即重启",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MiuixTheme.colorScheme.primary,
+                            modifier = Modifier.clickable {
+                                val intent = context.packageManager
+                                    .getLaunchIntentForPackage(context.packageName)
+                                intent?.addFlags(
+                                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                                        Intent.FLAG_ACTIVITY_CLEAR_TASK,
+                                )
+                                context.startActivity(intent)
+                                kotlin.system.exitProcess(0)
+                            }.padding(horizontal = 14.dp, vertical = 8.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+

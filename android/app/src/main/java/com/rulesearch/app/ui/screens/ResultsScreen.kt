@@ -31,6 +31,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -83,6 +87,23 @@ internal fun ResultsView(
 
     // 多选时按返回：先退出多选，不退出结果页（两种样式都生效）
     BackHandler(enabled = vm.selectionMode) { vm.toggleSelectionMode() }
+
+    // 网盘/磁力子 pager：左滑先切子页，到磁力再左滑才交给外层标签 pager；
+    // 分段控件点击与滑动双向同步
+    val subPagerState = rememberPagerState(pageCount = { 2 })
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(subPagerState.currentPage) {
+        if (vm.selectedTab != subPagerState.currentPage) {
+            vm.selectTab(subPagerState.currentPage)
+        }
+    }
+    LaunchedEffect(vm.selectedTab) {
+        if (subPagerState.currentPage != vm.selectedTab &&
+            !subPagerState.isScrollInProgress
+        ) {
+            subPagerState.animateScrollToPage(vm.selectedTab)
+        }
+    }
 
     // 悬浮模式：多选功能借用胶囊（复制所选 / 分享 / 退出），不再叠底部操作条
     RegisterCapsuleSelection(
@@ -172,7 +193,7 @@ internal fun ResultsView(
                         SegmentedControl(
                             tabs = vm.groupedResults.map { (title, list) -> "$title ${list.size}" },
                             selectedIndex = vm.selectedTab,
-                            onSelect = vm::selectTab,
+                            onSelect = { i -> scope.launch { subPagerState.animateScrollToPage(i) } },
                             modifier = Modifier.fillMaxWidth()
                                 .padding(horizontal = 16.dp)
                                 .padding(top = 12.dp),
@@ -195,7 +216,7 @@ internal fun ResultsView(
                 SegmentedControl(
                     tabs = vm.groupedResults.map { (title, list) -> "$title ${list.size}" },
                     selectedIndex = vm.selectedTab,
-                    onSelect = vm::selectTab,
+                    onSelect = { i -> scope.launch { subPagerState.animateScrollToPage(i) } },
                     modifier = Modifier.fillMaxWidth()
                         .padding(horizontal = 16.dp)
                         .padding(top = 12.dp),
@@ -256,76 +277,82 @@ internal fun ResultsView(
                             }
                         }
                     }
-                    vm.currentTabResults.isEmpty() -> {
-                        Box(
-                            modifier = Modifier.weight(1f).fillMaxWidth(),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = if (filterActive) "没有符合条件的结果" else "这一类没有结果",
-                                color = MiuixTheme.colorScheme.secondary,
-                                fontSize = 14.sp,
-                            )
-                        }
-                    }
                     else -> {
-                        LazyColumn(
+                        HorizontalPager(
+                            state = subPagerState,
+                            beyondViewportPageCount = 1,
+                            userScrollEnabled = !vm.selectionMode,
                             modifier = Modifier.weight(1f).fillMaxWidth(),
-                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp + LocalFloatingBarInset.current),
-                            verticalArrangement = Arrangement.spacedBy(if (hyper) 10.dp else 8.dp),
-                        ) {
-                            items(vm.currentTabResults, key = { it.url }) { r ->
-                                // 首次出现的卡片错开入场：同批序号 × 70ms，封顶 560ms；
-                                // 已入场过的直接显示，不重播
-                                val enterDelay = remember {
-                                    if (r.url in seenUrls) -1 else enterStagger.nextDelay()
+                        ) { page ->
+                            val pageResults = vm.tabResultsCached[page]
+                            if (pageResults.isEmpty()) {
+                                Box(
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = if (filterActive) "没有符合条件的结果" else "这一类没有结果",
+                                        color = MiuixTheme.colorScheme.secondary,
+                                        fontSize = 14.sp,
+                                    )
                                 }
-                                var shown by remember { mutableStateOf(enterDelay < 0) }
-                                LaunchedEffect(Unit) {
-                                    seenUrls.add(r.url)
-                                    shown = true
-                                }
-                                val enterProgress by animateFloatAsState(
-                                    targetValue = if (shown) 1f else 0f,
-                                    animationSpec = tween(
-                                        durationMillis = 420,
-                                        delayMillis = maxOf(enterDelay, 0),
-                                        easing = FastOutSlowInEasing,
-                                    ),
-                                    label = "card_enter",
-                                )
-                                val enterOffsetPx = with(LocalDensity.current) { 28.dp.toPx() }
-                                ResultRow(
-                                    r = r,
-                                    keyword = keyword,
-                                    modifier = Modifier
-                                        .animateItem(
-                                            placementSpec = tween(220, easing = FastOutSlowInEasing),
-                                            // 入场淡入由下方 graphicsLayer 统一做，这里关掉避免叠快
-                                            fadeInSpec = null,
-                                            fadeOutSpec = tween(150),
-                                        )
-                                        .graphicsLayer {
-                                            alpha = enterProgress
-                                            translationY = (1f - enterProgress) * enterOffsetPx
-                                            val enterScale = 0.97f + 0.03f * enterProgress
-                                            scaleX = enterScale
-                                            scaleY = enterScale
-                                        },
-                                    selectionMode = vm.selectionMode,
-                                    selected = r.url in vm.selectedUrls,
-                                    linkState = vm.linkStatus[r.url],
-                                    onClick = {
-                                        if (vm.selectionMode) vm.toggleSelect(r.url)
-                                        else onResultClick(r)
-                                    },
-                                    onLongClick = {
-                                        if (!vm.selectionMode) {
-                                            vm.toggleSelectionMode()
-                                            vm.toggleSelect(r.url)
+                            } else {
+                                LazyColumn(
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp + LocalFloatingBarInset.current),
+                                    verticalArrangement = Arrangement.spacedBy(if (hyper) 10.dp else 8.dp),
+                                ) {
+                                    items(pageResults, key = { it.url }) { r ->
+                                        val enterDelay = remember {
+                                            if (r.url in seenUrls) -1 else enterStagger.nextDelay()
                                         }
-                                    },
-                                )
+                                        var shown by remember { mutableStateOf(enterDelay < 0) }
+                                        LaunchedEffect(Unit) {
+                                            seenUrls.add(r.url)
+                                            shown = true
+                                        }
+                                        val enterProgress by animateFloatAsState(
+                                            targetValue = if (shown) 1f else 0f,
+                                            animationSpec = tween(
+                                                durationMillis = 420,
+                                                delayMillis = maxOf(enterDelay, 0),
+                                                easing = FastOutSlowInEasing,
+                                            ),
+                                            label = "card_enter",
+                                        )
+                                        val enterOffsetPx = with(LocalDensity.current) { 28.dp.toPx() }
+                                        ResultRow(
+                                            r = r,
+                                            keyword = keyword,
+                                            modifier = Modifier
+                                                .animateItem(
+                                                    placementSpec = tween(220, easing = FastOutSlowInEasing),
+                                                    fadeInSpec = null,
+                                                    fadeOutSpec = tween(150),
+                                                )
+                                                .graphicsLayer {
+                                                    alpha = enterProgress
+                                                    translationY = (1f - enterProgress) * enterOffsetPx
+                                                    val enterScale = 0.97f + 0.03f * enterProgress
+                                                    scaleX = enterScale
+                                                    scaleY = enterScale
+                                                },
+                                            selectionMode = vm.selectionMode,
+                                            selected = r.url in vm.selectedUrls,
+                                            linkState = vm.linkStatus[r.url],
+                                            onClick = {
+                                                if (vm.selectionMode) vm.toggleSelect(r.url)
+                                                else onResultClick(r)
+                                            },
+                                            onLongClick = {
+                                                if (!vm.selectionMode) {
+                                                    vm.toggleSelectionMode()
+                                                    vm.toggleSelect(r.url)
+                                                }
+                                            },
+                                        )
+                                    }
+                                }
                             }
                         }
                     }

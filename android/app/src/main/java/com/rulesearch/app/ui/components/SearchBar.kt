@@ -65,6 +65,9 @@ internal fun SearchInput(
     animatedVisibilityScope: AnimatedContentScope,
 ) {
     val hyper = LocalUiStyle.current == UiStyle.HYPER
+    // 液态时搜索框用底栏同款玻璃（通透+边缘折射高光），取消周围描边
+    val liquid = LocalGlass.current.liquid
+    val placeholderAlpha = if (liquid) 0.80f else 0.62f
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(autoFocus) {
         if (autoFocus) focusRequester.requestFocus()
@@ -102,11 +105,13 @@ internal fun SearchInput(
             Row(
                 modifier = Modifier.fillMaxWidth().height(boxH)
                     // 全局玻璃适配：真采样毛玻璃/液态，压层保文字清晰；关时原实心
-                    .glassSurface(boxShape, MiuixTheme.colorScheme.secondaryContainer)
-                    .border(
-                        width = 2.dp,
-                        color = MiuixTheme.colorScheme.onSurface,
-                        shape = boxShape,
+                    .glassSurface(boxShape, MiuixTheme.colorScheme.secondaryContainer, emphasis = true)
+                    .then(
+                        if (liquid) Modifier else Modifier.border(
+                            width = 2.dp,
+                            color = MiuixTheme.colorScheme.onSurface,
+                            shape = boxShape,
+                        )
                     )
                     // 点框内空白（图标/留白）也聚焦输入
                     .clickable(
@@ -119,7 +124,7 @@ internal fun SearchInput(
                 Icon(
                     imageVector = Icons.Filled.Search,
                     contentDescription = null,
-                    tint = if (text.isBlank()) MiuixTheme.colorScheme.onSecondaryContainer
+                    tint = if (text.isBlank()) MiuixTheme.colorScheme.onSurface.copy(alpha = placeholderAlpha)
                     else MiuixTheme.colorScheme.onSurface,
                     modifier = Modifier.size(20.dp),
                 )
@@ -143,7 +148,7 @@ internal fun SearchInput(
                                 Text(
                                     text = "搜网盘 / 磁力",
                                     fontSize = 14.sp,
-                                    color = MiuixTheme.colorScheme.onSecondaryContainer,
+                                    color = MiuixTheme.colorScheme.onSurface.copy(alpha = placeholderAlpha),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -227,6 +232,8 @@ internal fun SearchBoxStatic(
     animatedVisibilityScope: AnimatedContentScope,
 ) {
     val hyper = LocalUiStyle.current == UiStyle.HYPER
+    val liquid = LocalGlass.current.liquid
+    val placeholderAlpha = if (liquid) 0.80f else 0.62f
     val btnSize = when {
         boxH >= 56.dp -> if (hyper) 48.dp else 46.dp
         else -> if (hyper) 40.dp else 38.dp
@@ -256,19 +263,25 @@ internal fun SearchBoxStatic(
                 )
             }
         )
-            // 首页沉底时带阴影，与背景分开轮廓（结果页顶部框不带）
+            // 首页沉底时带阴影，与背景分开轮廓（结果页顶部框不带）。
+            // 玻璃生效时去掉投影：阴影画在半透明玻璃层后会从框内透出，很难看，
+            // 轮廓靠玻璃高光描边 + 外层 2dp 描边区分。
             .then(
-                if (shadow) Modifier.shadow(elevation = 10.dp, shape = boxShape)
-                else Modifier
+                if (shadow && !LocalGlass.current.active) {
+                    Modifier.shadow(elevation = 10.dp, shape = boxShape)
+                } else Modifier
             )
             // 全局玻璃适配（仅 Miuix 生效，经典 LocalGlass 不激活回原实心）
-            .glassSurface(boxShape, MiuixTheme.colorScheme.secondaryContainer)
-            .border(
-                // Miuix：2dp 文字色描边加厚（深色反白）；经典 1dp 25% alpha
-                width = if (hyper) 2.dp else 1.dp,
-                color = if (hyper) MiuixTheme.colorScheme.onSurface
-                else MiuixTheme.colorScheme.onSurface.copy(alpha = 0.25f),
-                shape = boxShape,
+            .glassSurface(boxShape, MiuixTheme.colorScheme.secondaryContainer, emphasis = true)
+            .then(
+                // 液态取消描边（底栏同款玻璃靠边缘高光分轮廓）；
+                // 高斯/关闭 Miuix 2dp 文字色描边，经典 1dp 25% alpha
+                if (liquid) Modifier else Modifier.border(
+                    width = if (hyper) 2.dp else 1.dp,
+                    color = if (hyper) MiuixTheme.colorScheme.onSurface
+                    else MiuixTheme.colorScheme.onSurface.copy(alpha = 0.25f),
+                    shape = boxShape,
+                )
             )
             .clickable { onClick() },
     ) {
@@ -284,7 +297,7 @@ internal fun SearchBoxStatic(
                 Icon(
                     imageVector = Icons.Filled.Search,
                     contentDescription = null,
-                    tint = if (displayText.isBlank()) MiuixTheme.colorScheme.onSecondaryContainer
+                    tint = if (displayText.isBlank()) MiuixTheme.colorScheme.onSurface.copy(alpha = placeholderAlpha)
                     else MiuixTheme.colorScheme.onSurface,
                     modifier = Modifier.size(if (boxH >= 56.dp) 24.dp else 20.dp),
                 )
@@ -293,7 +306,7 @@ internal fun SearchBoxStatic(
             Text(
                 text = displayText.ifBlank { if (hyper) "搜网盘 / 磁力" else "搜索资源" },
                 fontSize = fontSize,
-                color = if (displayText.isBlank()) MiuixTheme.colorScheme.onSecondaryContainer
+                color = if (displayText.isBlank()) MiuixTheme.colorScheme.onSurface.copy(alpha = placeholderAlpha)
                 else MiuixTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 全屏背景图要盖满状态栏：窗口底色与系统栏全部透明，
+         否则系统按浅色主题在顶部强制画一条白色状态栏底（2026-12-15 用户实测白边） -->
+    <style name="Theme.RuleSearch" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <!-- 必须 true：false 时 HyperOS 在状态栏区强制画黑底盖住页面背景
+             （2026-12-15 染色实证：通知栏全黑）；true + 透明色时系统画
+             透明底，页面背景透出。图标明暗由 enableEdgeToEdge 的
+             detectDarkMode 跟随应用深浅，不跟系统 night 配置。 -->
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+        <item name="android:enforceStatusBarContrast">false</item>
+        <item name="android:enforceNavigationBarContrast">false</item>
+    </style>
+</resources>
