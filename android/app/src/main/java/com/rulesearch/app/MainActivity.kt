@@ -60,6 +60,16 @@ class MainActivity : ComponentActivity() {
                 android.graphics.Color.TRANSPARENT,
             ),
         )
+        // 顶部白边根治（2026-12-15 用户实测）：HyperOS 仍按浅色主题强制画
+        // 状态栏底色（FORCE_DRAW_STATUS_BAR_BACKGROUND），背景图盖不到最顶。
+        // 显式透明 + 关对比度 scrim，配合 Theme.RuleSearch 透明窗口底色。
+        window.statusBarColor = android.graphics.Color.TRANSPARENT
+        window.navigationBarColor = android.graphics.Color.TRANSPARENT
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isStatusBarContrastEnforced = false
+            window.isNavigationBarContrastEnforced = false
+        }
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         setContent {
             // 外观模式存在 ViewModel 里（State）：切换后读它的组合全部重组，立即变色；
             // 同一个 ViewModel 实例传给 AppRoot，避免建两份。
