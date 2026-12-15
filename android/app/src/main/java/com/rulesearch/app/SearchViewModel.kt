@@ -759,7 +759,13 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
             if (code !in 300..399 || location.isBlank()) return fetchGiteeRelease(current)
             val tagName = location.substringAfterLast("/tag/", "").trim()
             if (tagName.isBlank()) return fetchGiteeRelease(current)
-            compareWithCurrent(current, tagName, location, "")
+            // 网页兜底只拿到 tag：按命名约定拼 APK 地址，否则应用内下载无地址
+            // 只能跳浏览器（2026-12-15 API 403 限流实测 apkUrl 为空下载失败）。
+            // 拼出的 GitHub 地址失败时 startDownload 还会自动切 Gitee 同名附件。
+            val ver = tagName.removePrefix("v")
+            val apkName = "RuleSearch-" + ver + "-arm64.apk"
+            val apkUrl = "https://github.com/Maomaokuxs/rulesearch/releases/download/" + tagName + "/" + apkName
+            compareWithCurrent(current, tagName, location, "", apkUrl, 0L, apkName)
         } catch (e: Exception) {
             fetchGiteeRelease(current)
         }
@@ -850,7 +856,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
             val giteeUrl = if (ver != null)
                 "https://gitee.com/Maomaokuxs/rulesearch/releases/download/v" + ver + "/" + fileName
             else "https://gitee.com/Maomaokuxs/rulesearch/releases/download/" + fileName
-            val urls = if (apkUrl == giteeUrl) listOf(apkUrl) else listOf(apkUrl, giteeUrl)
+            val urls = listOf(apkUrl, giteeUrl).filter { it.isNotBlank() }.distinct()
             var lastError: Exception? = null
             for (url in urls) {
             try {
