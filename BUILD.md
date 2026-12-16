@@ -42,6 +42,11 @@ git init 2>/dev/null; git add -A 2>/dev/null  # 如需版本管理
 git submodule add https://github.com/compose-miuix-ui/miuix miuix
 cd miuix && git checkout v0.9.4 && cd ..
 
+# Miuix 本地钉 AGP：Chaquopy 17 只支持 AGP 7.3.x-9.2.x，
+# miuix 上游 agp=9.4.1 必须改回 9.2.1 才能构建。这是本地改动、不提交进子模块；
+# .gitmodules 已设 ignore=dirty，git status 不会因此报脏。新克隆后手动跑这一行：
+sed -i 's/^agp = .*/agp = "9.2.1"/' miuix/gradle/libs.versions.toml
+
 # 告诉 Gradle SDK 位置
 echo "sdk.dir=$HOME/Android/Sdk" > android/local.properties
 
