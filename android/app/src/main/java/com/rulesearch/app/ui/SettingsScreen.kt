@@ -101,7 +101,9 @@ fun BlocklistPage(vm: SearchViewModel) {
         scope.launch {
             val ok = withContext(Dispatchers.IO) {
                 try {
-                    context.contentResolver.openOutputStream(uri, "wt")?.use {
+                    val stream = context.contentResolver.openOutputStream(uri, "wt")
+                        ?: return@withContext false
+                    stream.use {
                         it.write(vm.blockedWords.joinToString("\n")
                             .toByteArray(Charsets.UTF_8))
                     }
@@ -122,7 +124,7 @@ fun BlocklistPage(vm: SearchViewModel) {
         selectedWords = emptySet()
     }
     // 多选模式下按返回先退出多选，不直接回上级菜单
-    BackHandler(enabled = selectionMode) { exitSelection() }
+    BackHandler(enabled = LocalPageActive.current && selectionMode) { exitSelection() }
     val userWords = vm.blockedWords
     val floating = LocalFloatingBarInset.current > 0.dp
     // 悬浮模式：多选功能借用胶囊（删除 / 退出），标题行不再放按钮
@@ -489,11 +491,15 @@ if (showAddSheet) {
                             .clip(CircleShape)
                             .background(MiuixTheme.colorScheme.primary)
                             .clickable {
-                                val (added, skipped) =
-                                    vm.addBlockedWords(input.lines())
-                                toast("新增 $added 条，跳过 $skipped 条")
-                                input = ""
-                                showAddSheet = false
+                                if (input.isBlank()) {
+                                    toast("先输入过滤词")
+                                } else {
+                                    val (added, skipped) =
+                                        vm.addBlockedWords(input.lines())
+                                    toast("新增 $added 条，跳过 $skipped 条")
+                                    input = ""
+                                    showAddSheet = false
+                                }
                             }
                             .padding(vertical = 13.dp),
                         contentAlignment = Alignment.Center,

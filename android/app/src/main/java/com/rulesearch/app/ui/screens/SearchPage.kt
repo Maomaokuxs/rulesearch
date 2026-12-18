@@ -68,6 +68,7 @@ internal fun SearchPage(
 ) {
     var text by remember { mutableStateOf(initialText) }
     var online by remember { mutableStateOf<List<String>>(emptyList()) }
+    var onlineFor by remember { mutableStateOf("") }
 
     val focusManager = LocalFocusManager.current
     fun close() {
@@ -89,6 +90,7 @@ internal fun SearchPage(
         val hist = vm.suggestionsFor(latest)
         online = vm.onlineSuggestions(latest)
             .filter { s -> hist.none { it.equals(s, ignoreCase = true) } }
+        onlineFor = latest
     }
 
     fun doSearch(kw: String) {
@@ -100,7 +102,7 @@ internal fun SearchPage(
     }
 
     // 搜索页不是二级页：不套横移/缩放动画，返回只关搜索页
-    BackHandler { close() }
+    BackHandler(enabled = com.rulesearch.app.ui.LocalPageActive.current) { close() }
     Column(
         modifier = Modifier.fillMaxSize()
             .imePadding()
@@ -140,7 +142,10 @@ internal fun SearchPage(
 
         // 下方列表：空输入显示历史，有输入显示在线建议
         val showHistory = text.isBlank()
-        val showOnline = text.isNotBlank() && online.isNotEmpty()
+        val historyMatches = if (showHistory) emptyList()
+            else vm.suggestionsFor(text.trim())
+        val showOnline = text.isNotBlank() && online.isNotEmpty() &&
+            onlineFor == text.trim()
         // 历史/建议列表：比搜索框晚 80ms 淡入，框先落位、列表再出现
         AnimatedVisibility(
             visible = true,
@@ -198,6 +203,28 @@ internal fun SearchPage(
                                     )
                                 }
                             }
+                        }
+                    }
+                }
+                if (historyMatches.isNotEmpty()) {
+                    items(historyMatches) { h ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth()
+                                .clickable { doSearch(h) }
+                                .padding(vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            ClockIcon(
+                                tint = MiuixTheme.colorScheme.secondary,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Text(
+                                text = h,
+                                fontSize = 16.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f).padding(start = 12.dp),
+                            )
                         }
                     }
                 }

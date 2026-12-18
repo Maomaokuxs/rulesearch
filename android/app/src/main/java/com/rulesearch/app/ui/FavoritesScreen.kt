@@ -74,7 +74,7 @@ fun FavoritesTab(vm: SearchViewModel) {
     }
 
     // 多选模式下系统返回先退出多选，不直接回上一级
-    BackHandler(enabled = multiSelect) { exitMultiSelect() }
+    BackHandler(enabled = LocalPageActive.current && multiSelect) { exitMultiSelect() }
 
     val allUrls = vm.favorites.map { it.url }.toSet()
     val allSelected = allUrls.isNotEmpty() && allUrls.all { it in selectedUrls }

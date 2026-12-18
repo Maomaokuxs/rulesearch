@@ -87,7 +87,7 @@ fun Modifier.glassSurface(
             .background(solid.copy(alpha = when { emphasis && dark -> 0.26f; emphasis -> 0.34f; dark -> 0.24f; else -> 0.20f }))
             .glassEdge(shape, strong = emphasis)
     } else if (glass.hazeState != null) {
-        val style = remember(dark, solid) {
+        val style = remember(dark, solid, emphasis) {
             HazeBlurStyle {
                 blurRadius(20.dp)
                 noiseFactor(0.04f)
@@ -142,16 +142,21 @@ private fun sheetAlpha(glass: GlassState, dark: Boolean): Float = when {
 @Composable
 fun SheetWindowBlur() {
     val glass = LocalGlass.current
-    if (!glass.active || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
     val view = LocalView.current
     val radius = if (glass.effect == GlassEffect.LIQUID) 110 else 170
     SideEffect {
         val window = (view.parent as? DialogWindowProvider)?.window
             ?: return@SideEffect
-        window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
-        val attrs = window.attributes
-        attrs.blurBehindRadius = radius
-        window.attributes = attrs
+        if (glass.active) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+            val attrs = window.attributes
+            attrs.blurBehindRadius = radius
+            window.attributes = attrs
+        } else {
+            // 弹层开着时关玻璃：撤销窗口模糊，不留残影
+            window.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+        }
     }
 }
 

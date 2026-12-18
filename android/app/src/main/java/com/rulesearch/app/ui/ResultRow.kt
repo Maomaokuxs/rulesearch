@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.sp
 import com.rulesearch.app.LinkStatus
 import com.rulesearch.app.SearchResultUi
 import com.rulesearch.app.UiStyle
+import com.rulesearch.app.panBrandLabel
 import com.rulesearch.app.panBrandOf
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -105,7 +106,9 @@ fun ResultMetaLine(r: SearchResultUi) {
             if (meta.isNotEmpty()) {
                 TextLine(" · $meta")
             }
-            TextLine(" · 仅格式校验")
+            if (r.url.startsWith("magnet:", ignoreCase = true)) {
+                TextLine(" · 仅格式校验")
+            }
         } else {
             // 网盘：[网盘徽章] [源名称] · 大小/时间
             val primary = MiuixTheme.colorScheme.primary
@@ -116,7 +119,7 @@ fun ResultMetaLine(r: SearchResultUi) {
                 contentAlignment = Alignment.Center,
             ) {
                 top.yukonga.miuix.kmp.basic.Text(
-                    text = brand,
+                    text = panBrandLabel(brand),
                     fontSize = 12.sp,
                     color = primary,
                     maxLines = 1,
@@ -306,13 +309,13 @@ private fun MiuixResultCard(
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             if (brand != null) {
-                ResultChip(brand, filled = true)
+                ResultChip(panBrandLabel(brand), filled = true)
             }
-            ResultChip(r.source, filled = false)
+            if (r.source.isNotBlank()) ResultChip(r.source, filled = false)
             if (meta.isNotEmpty()) {
                 ResultChip(meta, filled = false)
             }
-            if (brand == null) {
+            if (brand == null && r.url.startsWith("magnet:", ignoreCase = true)) {
                 // 磁力不参与链接检测，标注仅格式校验
                 ResultChip("仅格式校验", filled = false)
             }

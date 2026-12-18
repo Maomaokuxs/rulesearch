@@ -44,17 +44,24 @@ def build_manifest() -> dict:
             data = yaml.safe_load(f) or {}
         name = data.get("name")
         if not name:
-            print(f"跳过 {os.path.basename(path)}：缺少 name", file=sys.stderr)
-            continue
+            # 缺 name 直接报错退出：静默跳过会让该规则从清单消失、
+            # 用户端被误报"已下线"
+            raise SystemExit(f"{os.path.basename(path)}：缺少 name")
+        if any(r["name"] == name for r in rules):
+            raise SystemExit(f"规则名重复: {name}")
+        if not data.get("version") or not data.get("update_url"):
+            raise SystemExit(f"{os.path.basename(path)}：缺少 version/update_url")
+        with open(path, "rb") as bf:
+            digest = hashlib.sha256(bf.read()).hexdigest()
         rules.append(
             {
                 "name": name,
-                "type": data.get("type", "pan"),
+                "type": "magnet" if str(data.get("type", "pan")).lower() == "magnet" else "pan",
                 "version": str(data.get("version") or ""),
                 "update_url": data.get("update_url") or "",
                 "file": os.path.basename(path),
                 # 内容哈希：同版本修内容也能被 App 发现并重装
-                "sha256": hashlib.sha256(open(path, "rb").read()).hexdigest(),
+                "sha256": digest,
             }
         )
     return {
@@ -85,7 +92,16 @@ def main() -> int:
         old_text = None
 
     if args.check:
-        if old_text == new_text:
+        # updated_at 是日期，隔天必变：比对时剔除，免得 CI 天天误报过期
+        def _strip_date(text):
+            try:
+                obj = json.loads(text or "{}")
+                obj.pop("updated_at", None)
+                return obj
+            except Exception:
+                return None
+
+        if _strip_date(old_text) == _strip_date(new_text):
             print(f"manifest.json 是最新的（{len(manifest['rules'])} 条规则）")
             return 0
         print(

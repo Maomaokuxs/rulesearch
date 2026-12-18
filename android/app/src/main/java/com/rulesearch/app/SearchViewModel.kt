@@ -57,7 +57,7 @@ private val DEAD_BODY_MARKERS = listOf(
     "链接已过期", "分享已过期", "链接过期", "内容不存在", "文件不存在",
     "页面不存在", "链接错误", "分享的文件已经被删除", "分享内容可能因为涉及侵权",
     "该分享已删除", "资源不存在", "文件取消分享",
-    "has been deleted", "link has expired", "file not found", "page not found",
+    "has been deleted", "link has expired",
 )
 
 /** 失效页落地 URL 特征：百度死链会 302 到 /wap/error。 */
@@ -96,7 +96,8 @@ suspend fun checkLink(url: String): LinkStatus = withContext(Dispatchers.IO) {
                 val sb = StringBuilder()
                 val buf = CharArray(8192)
                 var total = 0
-                while (total < 128 * 1024) {
+                val deadline = SystemClock.uptimeMillis() + 15_000
+                while (total < 128 * 1024 && SystemClock.uptimeMillis() < deadline) {
                     val n = r.read(buf)
                     if (n < 0) break
                     sb.append(buf, 0, n)
@@ -149,7 +150,7 @@ fun normalizeUrl(raw: String): String {
     }
     return try {
         val uri = android.net.Uri.parse(u)
-        val scheme = (uri.scheme ?: "https").lowercase(Locale.ROOT)
+        val scheme = "https" // http/https 同一分享认作同一条
         val host = (uri.host ?: return u).lowercase(Locale.ROOT)
         val path = (uri.path ?: "").trimEnd('/').ifEmpty { "/" }
         val keep = uri.queryParameterNames
@@ -180,6 +181,8 @@ data class FootprintUi(
     val source: String,
     val kind: String,
     val clickedAt: Long,
+    val size: String = "",
+    val time: String = "",
 )
 
 /** 单条规则的试跑结果。 */
@@ -261,10 +264,17 @@ fun panBrandOf(url: String): String? {
         ""
     }
     if (host.isEmpty()) return null
-    return PAN_BRAND_DEFS.firstOrNull { (_, _, domains) ->
-        domains.any { host.contains(it) }
+    // 域名后缀匹配，防 pan.baidu.com.evil.com / evil115.com 仿冒命中；
+    // 蓝奏域名多变（lanzoux/lanzoup…）按标签前缀认
+    return PAN_BRAND_DEFS.firstOrNull { (key, _, domains) ->
+        if (key == "lanzou") host.split(".").any { it.startsWith("lanzou") }
+        else domains.any { host == it || host.endsWith(".$it") }
     }?.first
 }
+
+/** 品牌 key 转中文显示名。 */
+fun panBrandLabel(key: String): String =
+PAN_BRAND_DEFS.firstOrNull { it.first == key}?.second?: key
 
 /** 结果排序方式。 */
 enum class SortMode(val label: String) {
@@ -293,11 +303,12 @@ enum class TimeFilter(val label: String) {
 
 /** 把 "1.2GB"/"500 MB"/"800KB" 转成字节数，解析不出返回 null。 */
 fun parseSizeBytes(s: String): Long? {
-    val t = s.trim().uppercase(Locale.ROOT).replace(" ", "")
+    val t = s.trim().uppercase(Locale.ROOT).replace(" ", "").replace(",", "")
     if (t.isEmpty()) return null
-    val m = Regex("""([\d.]+)(GB|MB|KB|B|G|M|K)$""").find(t) ?: return null
+    val m = Regex("""([\d.]+)(TB|GB|MB|KB|B|T|G|M|K)""").find(t) ?: return null
     val num = m.groupValues[1].toDoubleOrNull() ?: return null
     val mult = when (m.groupValues[2]) {
+        "TB", "T" -> 1024L * 1024 * 1024 * 1024
         "GB", "G" -> 1024L * 1024 * 1024
         "MB", "M" -> 1024L * 1024
         "KB", "K" -> 1024L
@@ -310,6 +321,20 @@ fun parseSizeBytes(s: String): Long? {
 fun parseTimeMs(s: String): Long? {
     val t = s.trim()
     if (t.isEmpty()) return null
+    val now = System.currentTimeMillis()
+    Regex("""(\d+)\s*(分钟|小时|天)前""").find(t)?.let { m ->
+        val n = m.groupValues[1].toLongOrNull() ?: return@let
+        val unit = when (m.groupValues[2]) {
+            "分钟" -> 60_000L
+            "小时" -> 3_600_000L
+            else -> 86_400_000L
+        }
+        return now - n * unit
+    }
+    if (t.contains("昨天")) return now - 86_400_000L
+    if (t.contains("前天")) return now - 2 * 86_400_000L
+    if (t.matches(Regex("""\d{13}"""))) return t.toLongOrNull()
+    if (t.matches(Regex("""\d{10}"""))) return t.toLongOrNull()?.times(1000)
     val formats = listOf(
         "yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd HH:mm", "yyyy-MM-dd",
         "yyyy/MM/dd HH:mm:ss", "yyyy/MM/dd",
@@ -317,7 +342,8 @@ fun parseTimeMs(s: String): Long? {
     )
     for (f in formats) {
         try {
-            SimpleDateFormat(f, Locale.getDefault()).parse(t)?.time?.let { return it }
+            SimpleDateFormat(f, Locale.getDefault()).apply { isLenient = false }
+                .parse(t)?.time?.let { return it }
         } catch (_: Exception) {
         }
     }
@@ -1031,6 +1057,21 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         private set
 
     init {
+        // 上次恢复中途进程被杀的残留：目录缺失就把 rollback 搬回，否则清掉
+        try {
+            val filesDir = getApplication<Application>().filesDir
+            val rollback = File(filesDir, "restore_rollback")
+            if (rollback.exists()) {
+                for (dirName in listOf("rules", "hooks", "state", "background")) {
+                    val bak = File(rollback, dirName)
+                    val cur = File(filesDir, dirName)
+                    if (bak.exists() && !cur.exists()) bak.renameTo(cur)
+                }
+                rollback.deleteRecursively()
+            }
+            File(filesDir, "restore_staging").deleteRecursively()
+        } catch (_: Exception) {
+        }
         disabledRules = prefs.getStringSet(KEY_DISABLED, emptySet()) ?: emptySet()
         history = loadHistory()
         favorites = loadFavorites()
@@ -1096,7 +1137,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
             val arr = JSONArray(file.readText())
             val out = mutableMapOf<String, RuleHealth>()
             for (i in 0 until arr.length()) {
-                val o = arr.getJSONObject(i)
+                val o = arr.optJSONObject(i) ?: continue
                 val name = o.optString("name")
                 if (name.isBlank()) continue
                 out[name] = RuleHealth(
@@ -1188,6 +1229,13 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         // 搜索中改词再搜：直接打断旧搜索，不静默拒绝（旧结果迟到由 gen 挡住）
         val enabled = enabledRuleNames()
         if (enabled != null && enabled.isEmpty()) {
+            // 错误要上结果页可见，不能只写 error 就回首页装没反应
+            searchJob?.cancel()
+            searchGen++
+            loading = false
+            searched = true
+            searchedKeyword = kw
+            results = emptyList()
             error = if (searchSkippedDeadRules > 0) {
                 "启用的规则均已标记失效，请到规则管理重新检测"
             } else {
@@ -1195,7 +1243,6 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
             }
             return
         }
-        addToHistory(kw)
         searched = true
         searchedKeyword = kw
         selectionMode = false
@@ -1240,6 +1287,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
                     }
                     return@launch
                 }
+                withContext(Dispatchers.Main) { addToHistory(kw) }
                 searchTotalRules = names.size
                 // 并发限 8 条规则同时跑（与旧 search_all 的 max_workers 一致）；
                 // 每条回来立刻追加，searchGen 守卫挡住旧搜索的迟到结果
@@ -1248,6 +1296,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
                 var filteredSum = 0
                 names.map { name ->
                     async {
+                      try {
                         val jsonStr = semaphore.withPermit {
                             withContext(Dispatchers.IO) {
                                 Python.getInstance()
@@ -1294,7 +1343,14 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
                             totalFiltered += filteredDelta
                             prefs.edit().putLong(KEY_TOTAL_FILTERED, totalFiltered).apply()
                         }
-                        searchDoneRules++
+                      } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                      } catch (e: Exception) {
+                        // 单条桥接异常只算这条失败，不拖垮整批
+                        if (searchGen == gen) searchFailedRules++
+                      } finally {
+                        if (searchGen == gen) searchDoneRules++
+                      }
                     }
                 }.awaitAll()
                 if (searchGen != gen) return@launch
@@ -1320,6 +1376,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun loadRules() {
+        var loaded = false
         try {
             val jsonStr = withContext(Dispatchers.IO) {
                 Python.getInstance()
@@ -1339,9 +1396,12 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
                     enabledInFile = o.optBoolean("enabled", true),
                 )
             }.distinctBy { it.name }
+            loaded = true
         } catch (e: Exception) {
-            // 规则加载失败就不展示管理界面，不阻塞搜索
-        } finally {
+            // 规则加载失败就不展示管理界面，不阻塞搜索；
+            // 失败时不裁剪健康/已下线记录，也不置 loaded（免得误报零规则）
+        }
+        if (loaded) {
             // 按现存规则清理检测结果：落盘的旧记录（规则已删/包里已无）不再算数
             val pruned = ruleHealth.filterKeys { name -> rules.any { it.name == name } }
             if (pruned != ruleHealth) {
@@ -1395,6 +1455,11 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         selectedUrls = emptySet()
         linkStatus = emptyMap()
         checkProgress = null
+        checkingLinks = false
+        pendingLinkCheck = false
+        checkGen++
+        searchFilteredTotal = 0
+        searchSkippedDeadRules = 0
     }
 
     /**
@@ -1419,7 +1484,8 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         val seeded = mutableMapOf<String, LinkStatus>()
         for (r in targets) {
             val cached = linkCheckCache[r.url]
-            if (!force && cached != null && now - cached.second < LINK_CACHE_TTL_MS) {
+            val ttl = if (cached?.first == LinkStatus.Unknown) 2 * 60_000L else LINK_CACHE_TTL_MS
+            if (!force && cached != null && now - cached.second < ttl) {
                 seeded[r.url] = cached.first
             } else {
                 seeded[r.url] = LinkStatus.Checking
@@ -1427,7 +1493,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         linkStatus = seeded
-        checkProgress = if (toProbe.isEmpty()) null else 0 to targets.size
+        checkProgress = if (toProbe.isEmpty()) null else 0 to toProbe.size
         if (toProbe.isEmpty()) {
             checkingLinks = false
             checkProgress = null
@@ -1524,7 +1590,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         favorites = if (isFavorite(r.url)) {
             favorites.filter { normalizeUrl(it.url) != normalizeUrl(r.url) }
         } else {
-            favorites + FavoriteUi(r.title, r.url, r.size, r.time, r.source, r.kind)
+            listOf(FavoriteUi(r.title, r.url, r.size, r.time, r.source, r.kind)) + favorites
         }
         saveFavorites()
     }
@@ -1555,8 +1621,8 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         val json = prefs.getString(KEY_FAVORITES, null) ?: return emptyList()
         return try {
             val arr = JSONArray(json)
-            List(arr.length()) { i ->
-                val o = arr.getJSONObject(i)
+            (0 until arr.length()).mapNotNull { i ->
+                val o = arr.optJSONObject(i) ?: return@mapNotNull null
                 FavoriteUi(
                     title = o.optString("title"),
                     url = o.optString("url"),
@@ -1583,6 +1649,8 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
                     source = r.source,
                     kind = r.kind,
                     clickedAt = System.currentTimeMillis(),
+                    size = r.size,
+                    time = r.time,
                 ),
             ) + footprints.filter { normalizeUrl(it.url) != normalizeUrl(r.url) }
         ).take(100)
@@ -1609,6 +1677,8 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
                     put("source", f.source)
                     put("kind", f.kind)
                     put("clickedAt", f.clickedAt)
+                    put("size", f.size)
+                    put("time", f.time)
                 },
             )
         }
@@ -1619,14 +1689,16 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         val json = prefs.getString(KEY_FOOTPRINTS, null) ?: return emptyList()
         return try {
             val arr = JSONArray(json)
-            List(arr.length()) { i ->
-                val o = arr.getJSONObject(i)
+            (0 until arr.length()).mapNotNull { i ->
+                val o = arr.optJSONObject(i) ?: return@mapNotNull null
                 FootprintUi(
                     title = o.optString("title"),
                     url = o.optString("url"),
                     source = o.optString("source"),
                     kind = o.optString("kind", "pan"),
                     clickedAt = o.optLong("clickedAt", 0L),
+                    size = o.optString("size"),
+                    time = o.optString("time"),
                 )
             }
         } catch (e: Exception) {
@@ -1720,13 +1792,18 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
     /** 选中的结果（按当前列表顺序） */
     fun selectedResults(): List<SearchResultUi> {
         val sel = selectedUrls
-        return currentTabResults.filter { it.url in sel }
+        // 跨子页选中都算，不能只取当前子页把另一页的选中静默丢掉
+        return results.filter { it.url in sel }
     }
 
     // ===== 规则管理（导入/删除/测试/更新） =====
 
     /** 单条规则试跑。 */
-    suspend fun testRule(name: String, keyword: String): RuleTestResult =
+    suspend fun testRule(
+        name: String,
+        keyword: String,
+        recordHealth: Boolean = true,
+    ): RuleTestResult = try {
         withContext(Dispatchers.IO) {
             val jsonStr = Python.getInstance()
                 .getModule("engine_bridge")
@@ -1757,7 +1834,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
                 elapsedMs = o.optInt("elapsed_ms"),
             )
             // 单条测通即解封、测失败即标记，不必跑满检测全部
-            withContext(Dispatchers.Main) {
+            if (recordHealth) withContext(Dispatchers.Main) {
                 val ver = rules.firstOrNull { it.name == name }?.version.orEmpty()
                 ruleHealth = ruleHealth + (name to RuleHealth(
                     ok = result.error == null,
@@ -1772,6 +1849,11 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
             }
             result
         }
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        RuleTestResult(emptyList(), "${e.javaClass.simpleName}: ${e.message}", 0)
+    }
 
     /** 一键检测全部搜索源：逐个试跑，实时更新每条的健康状态。 */
     fun testAllRules(keyword: String = "三体") {
@@ -1789,7 +1871,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
                     rules.map { rule ->
                         async {
                             val h = try {
-                                val r = testRule(rule.name, keyword)
+                                val r = testRule(rule.name, keyword, recordHealth = false)
                                 RuleHealth(
                                     // 只报错才算失效；无报错但 0 条结果也算能搜（站上可能没这个资源）
                                     ok = r.error == null,
@@ -1836,8 +1918,11 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** 导入 YAML 规则：先校验，通过后写入用户规则目录并重载。 */
-    suspend fun importRule(fileName: String, yamlText: String): ImportResult =
+    suspend fun importRule(fileName: String, yamlText: String): ImportResult = try {
         withContext(Dispatchers.IO) {
+            if (yamlText.length > 512 * 1024) {
+                return@withContext ImportResult(false, error = "规则文件过大")
+            }
             val mod = Python.getInstance().getModule("engine_bridge")
             val v = JSONObject(mod.callAttr("validate_rule", yamlText).toString())
             if (!v.optBoolean("ok")) {
@@ -1849,14 +1934,23 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
             if (rules.any { it.name == name && it.source == "user" }) {
                 mod.callAttr("delete_user_rule", name)
             }
-            val safeName = fileName.ifBlank { "rule-${System.currentTimeMillis()}.yaml" }
-                .let { if (it.endsWith(".yaml") || it.endsWith(".yml")) it else "$it.yaml" }
+            // 文件名只取 basename 并净化，防文件提供方给 ../../ 之类名字写出目录
+            val base = fileName.substringAfterLast('/').substringAfterLast('\\')
+                .replace(Regex("[^A-Za-z0-9_.-]"), "_").trim('.', '_')
+                .ifBlank { "rule-${System.currentTimeMillis()}" }
+            val safeName =
+                if (base.endsWith(".yaml") || base.endsWith(".yml")) base else "$base.yaml"
             File(userRulesDir(), safeName).writeText(yamlText)
             mod.callAttr("reload_rules")
             loadRules()
             withContext(Dispatchers.Main) { clearHealth(name) }
             ImportResult(true, name = name)
         }
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        ImportResult(false, error = e.message ?: e.toString())
+    }
 
     /** zip 规则包导入结果：成功/跳过条数与说明。 */
     data class ZipImportResult(val imported: Int, val skipped: Int, val message: String)
@@ -1871,20 +1965,50 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
             val mod = Python.getInstance().getModule("engine_bridge")
             var imported = 0
             var skipped = 0
+            var totalBytes = 0L
+            var entryCount = 0
             val importedNames = mutableListOf<String>()
+            val importedVersions = mutableMapOf<String, String>()
+            lateinit var zipRef: ZipInputStream
+            // 单条限读，防 zip 炸弹把内存吃爆；超限返回 null
+            fun readCapped(cap: Int): ByteArray? {
+                val out = ByteArrayOutputStream()
+                val buf = ByteArray(8192)
+                while (true) {
+                    val n = zipRef.read(buf)
+                    if (n < 0) break
+                    if (out.size() + n > cap) return null
+                    out.write(buf, 0, n)
+                }
+                return out.toByteArray()
+            }
             val hooksDir = File(getApplication<Application>().filesDir, "hooks")
                 .also { it.mkdirs() }
             try {
                 ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
+                    zipRef = zip
                     var entry = zip.nextEntry
                     while (entry != null) {
+                        if (++entryCount > 200 || totalBytes > 20L * 1024 * 1024) {
+                            return@withContext ZipImportResult(
+                                imported, skipped, "规则包过大，已停止导入",
+                            )
+                        }
                         val path = entry.name.replace('\\', '/')
                         val baseName = path.substringAfterLast('/')
                         when {
                             entry.isDirectory || path.contains("..") -> Unit
                             (path.endsWith(".yaml") || path.endsWith(".yml")) &&
                                 !baseName.startsWith(".") -> {
-                                val text = zip.readBytes().toString(Charsets.UTF_8)
+                                val raw = readCapped(512 * 1024)
+                                if (raw == null) {
+                                    skipped++
+                                    zip.closeEntry()
+                                    entry = zip.nextEntry
+                                    continue
+                                }
+                                totalBytes += raw.size
+                                val text = raw.toString(Charsets.UTF_8)
                                 val v = JSONObject(
                                     mod.callAttr("validate_rule", text).toString()
                                 )
@@ -1895,8 +2019,10 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
                                     val newVer = Regex(
                                         "(?m)^version:\\s*[\"']?([^\"'\\s]+)"
                                     ).find(text)?.groupValues?.get(1).orEmpty()
-                                    val localVer = rules.firstOrNull { it.name == name }
-                                        ?.version.orEmpty()
+                                    // 同包内同名多条：跟已导入的版本比，不被低版本覆盖
+                                    val localVer = importedVersions[name]
+                                        ?: rules.firstOrNull { it.name == name }
+                                            ?.version.orEmpty()
                                     if (localVer.isNotEmpty() && newVer.isNotEmpty() &&
                                         compareVersions(localVer, newVer) >= 0
                                     ) {
@@ -1908,14 +2034,32 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
                                         }
                                         File(userRulesDir(), baseName).writeText(text)
                                         importedNames += name
+                                        importedVersions[name] = newVer
                                         imported++
                                     }
                                 }
                             }
                             path.endsWith(".py") &&
                                 (path.startsWith("hooks/") || "/hooks/" in path) -> {
-                                File(hooksDir, baseName)
-                                    .writeBytes(zip.readBytes())
+                                // hook 名必须是合法模块名，且不能影子劫持常用库
+                                val modName = baseName.removeSuffix(".py")
+                                val shadow = setOf(
+                                    "requests", "yaml", "json", "os", "sys", "re",
+                                    "time", "hashlib", "bs4", "urllib", "http",
+                                )
+                                if (modName.matches(Regex("[A-Za-z_][A-Za-z0-9_]*")) &&
+                                    modName !in shadow
+                                ) {
+                                    val raw = readCapped(512 * 1024)
+                                    if (raw != null) {
+                                        totalBytes += raw.size
+                                        File(hooksDir, baseName).writeBytes(raw)
+                                    } else {
+                                        skipped++
+                                    }
+                                } else {
+                                    skipped++
+                                }
                             }
                             else -> Unit
                         }
@@ -1928,7 +2072,8 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
                     imported, skipped, "导入失败：${e.message ?: e}",
                 )
             }
-            if (imported > 0) {
+            // 只导了 hook 也要重载失效旧模块
+            run {
                 mod.callAttr("reload_rules")
                 loadRules()
                 withContext(Dispatchers.Main) {
@@ -2053,12 +2198,16 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
             val rollback = File(filesDir, "restore_rollback")
             try {
                 val entries = mutableMapOf<String, ByteArray>()
+                var totalSize = 0L
                 ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
                     var e = zip.nextEntry
                     while (e != null) {
                         if (!e.isDirectory) {
                             val data = zip.readBytes()
-                            if (data.size > 64 * 1024 * 1024) {
+                            totalSize += data.size
+                            if (data.size > 64 * 1024 * 1024 ||
+                                totalSize > 128L * 1024 * 1024 || entries.size > 1000
+                            ) {
                                 return@withContext false to "备份文件异常过大"
                             }
                             entries[e.name] = data
@@ -2168,7 +2317,8 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         }
 
     /** 删除用户自建规则。 */
-    suspend fun deleteUserRule(name: String): Boolean = withContext(Dispatchers.IO) {
+    suspend fun deleteUserRule(name: String): Boolean = try {
+        withContext(Dispatchers.IO) {
         val ok = Python.getInstance()
             .getModule("engine_bridge")
             .callAttr("delete_user_rule", name)
@@ -2183,8 +2333,18 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
                 delistedRules = delistedRules - name
                 prefs.edit().putStringSet(KEY_DELISTED, delistedRules).apply()
             }
+            // 同名规则日后重装不应继承旧的禁用状态
+            if (name in disabledRules) {
+                disabledRules = disabledRules - name
+                prefs.edit().putStringSet(KEY_DISABLED, disabledRules).apply()
+            }
         }
         ok
+        }
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        false
     }
 
     /**
@@ -2227,15 +2387,22 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** 取规则原文（导出用）。 */
-    suspend fun getRuleYaml(name: String): String = withContext(Dispatchers.IO) {
-        Python.getInstance()
-            .getModule("engine_bridge")
-            .callAttr("get_rule_yaml", name)
-            .toString()
+    suspend fun getRuleYaml(name: String): String = try {
+        withContext(Dispatchers.IO) {
+            Python.getInstance()
+                .getModule("engine_bridge")
+                .callAttr("get_rule_yaml", name)
+                .toString()
+        }
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        ""
     }
 
     /** 检查规则更新：先拉 rules/manifest.json，发现新规则与新版本。 */
-    suspend fun checkRuleUpdates(): List<RuleUpdate> = withContext(Dispatchers.IO) {
+    suspend fun checkRuleUpdates(): List<RuleUpdate> = try {
+        withContext(Dispatchers.IO) {
         val arr = JSONArray(
             Python.getInstance()
                 .getModule("engine_bridge")
@@ -2255,10 +2422,15 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
                 localModified = o.optBoolean("local_modified", false),
             )
         }
+        }
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        listOf(RuleUpdate(name = "部分规则", error = "检查更新失败：${e.message ?: e}"))
     }
 
     /** 写入新版规则并重载；写进用户规则目录（装下来的规则 source 为 user、才可删）。 */
-    suspend fun applyRuleUpdate(name: String, newYaml: String, file: String = ""): Boolean =
+    suspend fun applyRuleUpdate(name: String, newYaml: String, file: String = ""): Boolean = try {
         withContext(Dispatchers.IO) {
             val ok = Python.getInstance()
                 .getModule("engine_bridge")
@@ -2270,13 +2442,19 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
             }
             ok
         }
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        false
+    }
 
     /** 规则商店本次实际走的源（GitHub/jsdelivr 镜像/国内镜像），界面展示用。 */
     var storeSource by mutableStateOf("")
         private set
 
     /** 规则商店：拉清单并与本地比 version。返回（列表，错误信息）；清单拉不到时错误非空。 */
-    suspend fun fetchStore(): Pair<List<StoreRule>, String?> = withContext(Dispatchers.IO) {
+    suspend fun fetchStore(): Pair<List<StoreRule>, String?> = try {
+        withContext(Dispatchers.IO) {
         val arr = JSONArray(
             Python.getInstance()
                 .getModule("engine_bridge")
@@ -2304,10 +2482,15 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
             storeSource = arr.getJSONObject(0).optString("source")
         }
         list to null
+        }
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        emptyList<StoreRule>() to "清单拉取失败，请稍后再试"
     }
 
     /** 规则商店批量安装：返回（装成功的规则名，失败条数）。 */
-    suspend fun installStoreRules(names: List<String>): Pair<List<String>, Int> =
+    suspend fun installStoreRules(names: List<String>): Pair<List<String>, Int> = try {
         withContext(Dispatchers.IO) {
             val o = JSONObject(
                 Python.getInstance()
@@ -2328,19 +2511,27 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
             }
             installed to failed
         }
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        emptyList<String>() to names.size
+    }
 
     private fun loadHistory(): List<String> {
         val json = prefs.getString(KEY_HISTORY, null) ?: return emptyList()
         return try {
             val arr = JSONArray(json)
-            List(arr.length()) { i -> arr.getString(i) }
+            (0 until arr.length()).mapNotNull { i ->
+                arr.optString(i).takeIf { it.isNotBlank() }
+            }
         } catch (e: Exception) {
             emptyList()
         }
     }
 
     private fun addToHistory(kw: String) {
-        val updated = (listOf(kw) + history.filter { it != kw }).take(20)
+        val updated = (listOf(kw) +
+            history.filter { !it.equals(kw, ignoreCase = true) }).take(20)
         history = updated
         prefs.edit().putString(KEY_HISTORY, JSONArray(updated).toString()).apply()
     }
@@ -2352,11 +2543,9 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
     val groupedResults: List<Pair<String, List<SearchResultUi>>> by derivedStateOf {
         val groups = results.groupBy { it.kind }
         listOf(
-            "网盘" to (groups["pan"] ?: emptyList()),
+            // 未知 kind 归网盘：子 pager 固定两页，第三组会让分段与页面对不上
+            "网盘" to results.filter { it.kind != "magnet" },
             "磁力" to (groups["magnet"] ?: emptyList()),
-            // 未知 kind 的兜底
-            *groups.filterKeys { it != "pan" && it != "magnet" }
-                .map { (k, v) -> k to v }.toTypedArray(),
         )
     }
 
@@ -2425,15 +2614,25 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
             runCatching {
                 val dir = java.io.File(app.filesDir, "background").apply { mkdirs() }
                 val dest = java.io.File(dir, "background.jpg")
+                val tmp = java.io.File(dir, "background.tmp")
                 app.contentResolver.openInputStream(uri)?.use { input ->
-                    dest.outputStream().use { input.copyTo(it) }
+                    tmp.outputStream().use { input.copyTo(it) }
                 } ?: error("无法读取所选图片")
+                // 先写临时文件再改名，拷贝中途失败不毁旧图
+                if (!tmp.renameTo(dest)) {
+                    tmp.copyTo(dest, overwrite = true)
+                    tmp.delete()
+                }
                 withContext(Dispatchers.Main) {
                     backgroundImage = dest.absolutePath
                     backgroundVersion++
                 }
             }.onFailure {
-                android.widget.Toast.makeText(app, "背景图设置失败", android.widget.Toast.LENGTH_SHORT).show()
+                withContext(Dispatchers.Main) {
+                    android.widget.Toast.makeText(
+                        app, "背景图设置失败", android.widget.Toast.LENGTH_SHORT,
+                    ).show()
+                }
             }
         }
     }
@@ -2442,6 +2641,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         val app = getApplication<android.app.Application>()
         java.io.File(app.filesDir, "background/background.jpg").delete()
         backgroundImage = null
+        backgroundVersion++
     }
 
     fun updateBackgroundMask(v: Float) {
@@ -2467,9 +2667,8 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         val list = (groupedResults.getOrNull(index)?.second ?: emptyList())
             // 只显示可访问：检测失效的隐藏，未检测/检测中/未测出/磁力保留
             .filter {
-                !onlyReachable || it.url.startsWith("magnet:", ignoreCase = true) ||
-                    linkStatus[it.url] == LinkStatus.Reachable ||
-                    linkStatus[it.url] == LinkStatus.Checking
+                // 只藏确认失效的；未检测/检测中/未测出保留（与注释口径一致）
+                !onlyReachable || linkStatus[it.url] != LinkStatus.Unreachable
             }
             // 网盘品牌筛选：非网盘链接（磁力等）不受影响
             .filter { r ->
@@ -2495,8 +2694,14 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
                         val fmt = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault())
                         fmt.format(java.util.Date(ms)) == fmt.format(java.util.Date())
                     }
-                    TimeFilter.LAST_3_DAYS -> System.currentTimeMillis() - ms <= 3L * 24 * 60 * 60 * 1000
-                    TimeFilter.LAST_7_DAYS -> System.currentTimeMillis() - ms <= 7L * 24 * 60 * 60 * 1000
+                    TimeFilter.LAST_3_DAYS -> {
+                        val diff = System.currentTimeMillis() - ms
+                        diff in -86_400_000L..3L * 24 * 60 * 60 * 1000
+                    }
+                    TimeFilter.LAST_7_DAYS -> {
+                        val diff = System.currentTimeMillis() - ms
+                        diff in -86_400_000L..7L * 24 * 60 * 60 * 1000
+                    }
                 }
             }
         return when (sortMode) {

@@ -142,6 +142,9 @@ class CapsuleBarState {
 }
 val LocalCapsuleBar = compositionLocalOf<CapsuleBarState?> { null }
 
+/** 当前标签页是否在前台：三页全保活时门控各页 BackHandler/多选胶囊，防串页。 */
+val LocalPageActive = compositionLocalOf { true }
+
 /**
  * 页面多选时把功能注册到悬浮胶囊（仅悬浮模式生效，经典/贴底时胶囊不接管，
  * 页面保留自己的操作栏）。页面销毁或退出多选自动注销，胶囊恢复三标签。
@@ -151,7 +154,8 @@ fun RegisterCapsuleSelection(active: Boolean, selection: CapsuleSelection?) {
     val state = LocalCapsuleBar.current ?: return
     val owner = remember { Any() }
     val floating = LocalFloatingBarInset.current > 0.dp
-    SideEffect { state.update(owner, if (active && floating) selection else null) }
+    val pageActive = LocalPageActive.current
+    SideEffect { state.update(owner, if (active && floating && pageActive) selection else null) }
     DisposableEffect(state) { onDispose { state.update(owner, null) } }
 }
 
@@ -160,6 +164,7 @@ fun RegisterCapsuleSelection(active: Boolean, selection: CapsuleSelection?) {
 fun AppRoot(
     vm: SearchViewModel = viewModel(),
     initialKeyword: String? = null,
+    onInitialKeywordConsumed: () -> Unit = {},
     autoOpenDialog: Boolean = false,
     clipboardLink: String? = null,
     onClipboardConsumed: () -> Unit = {},
@@ -196,7 +201,7 @@ fun AppRoot(
 
     // 非搜索页按返回：回到搜索页
     BackHandler(enabled = pagerState.currentPage != 0) {
-        vm.clearResults()
+        // 只回搜索页不清结果：结果还在，点底栏“搜索”才清（既定口径）
         goTab(0)
     }
 
@@ -317,6 +322,9 @@ fun AppRoot(
                     modifier = Modifier.fillMaxSize()
                         .graphicsLayer { alpha = pageAlpha; translationX = pageOffsetX },
                 ) { page ->
+                  CompositionLocalProvider(
+                    LocalPageActive provides (pagerState.currentPage == page),
+                  ) {
                     when (page) {
                         0 -> Box(
                             modifier = Modifier.fillMaxSize()
@@ -326,6 +334,7 @@ fun AppRoot(
                             SearchTab(
                                 vm = vm,
                                 initialKeyword = initialKeyword,
+                                onInitialKeywordConsumed = onInitialKeywordConsumed,
                                 autoOpenDialog = autoOpenDialog,
                             )
                         }
@@ -343,6 +352,7 @@ fun AppRoot(
                             onSecondaryChange = { mineSecondaryOpen = it },
                         )
                     }
+                  }
                 }
                 }
             }

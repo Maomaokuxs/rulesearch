@@ -16,6 +16,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
@@ -39,8 +40,13 @@ fun rememberScreenCornerRadius(): Dp {
     var radiusPx by remember(view) { mutableStateOf(0) }
     LaunchedEffect(view) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            radiusPx = view.rootWindowInsets
-                ?.getRoundedCorner(RoundedCorner.POSITION_TOP_LEFT)?.radius ?: 0
+            // 首帧 insets 可能还没到：等 attach 后重试几次，免得永远回退 28dp
+            repeat(5) {
+                radiusPx = view.rootWindowInsets
+                    ?.getRoundedCorner(RoundedCorner.POSITION_TOP_LEFT)?.radius ?: 0
+                if (radiusPx > 0) return@LaunchedEffect
+                kotlinx.coroutines.delay(120)
+            }
         }
     }
     return if (radiusPx > 0) with(density) { radiusPx.toDp() } else 28.dp
@@ -72,12 +78,14 @@ fun PredictiveBackPage(
     content: @Composable () -> Unit,
 ) {
     val screenCorner = rememberScreenCornerRadius()
+    val pageActive = com.rulesearch.app.ui.LocalPageActive.current
+    var executing by remember { mutableStateOf(false) }
     // 手势进度：开时驱动缩放预览；关时完成阶段驱动横移退出
     var progress by remember { mutableFloatStateOf(0f) }
     // 开时松手完成后的滑出进度：预览阶段保持小窗口，完成才整窗滑出
     var exit by remember { mutableFloatStateOf(0f) }
 
-    PredictiveBackHandler(enabled = enabled) { flow ->
+    PredictiveBackHandler(enabled = enabled && pageActive && !executing) { flow ->
         try {
             flow.collect { event ->
                 if (predictive) {
@@ -105,6 +113,9 @@ fun PredictiveBackPage(
             progress = 0f
             exit = 0f
             onProgress(0f)
+            // 退出动画期间页面仍可交互的窗口已过；执行返回后本页即卸载，
+            // executing 挡住动画中途的二次返回把新页面又弹掉
+            executing = true
             onBack()
         } catch (e: CancellationException) {
             // 手势取消：开时小窗口弹回原位；关时页面本就没动，无需动画。
@@ -153,5 +164,18 @@ fun PredictiveBackPage(
             },
     ) {
         content()
+        if (exit > 0f || (progress > 0f && !predictive)) {
+            // 退出动画期间吞触摸，防点进新页面又被待执行的返回弹掉
+            Box(
+                modifier = Modifier.fillMaxSize()
+                    .pointerInput(Unit) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                awaitPointerEvent().changes.forEach { it.consume() }
+                            }
+                        }
+                    },
+            )
+        }
     }
 }

@@ -94,7 +94,9 @@ fun FootprintsTab(vm: SearchViewModel) {
             if (today.isNotEmpty()) add("今天" to today)
             if (yesterday.isNotEmpty()) add("昨天" to yesterday)
             earlierByDate.forEach { (date, items) ->
-                if (date.isNotEmpty() && items.isNotEmpty()) add(date to items)
+                if (items.isNotEmpty()) {
+                    add((if (date.isEmpty()) "更早" else date) to items)
+                }
             }
         }
     }
@@ -105,7 +107,7 @@ fun FootprintsTab(vm: SearchViewModel) {
     }
 
     // 多选模式下按返回：退出多选，不退出页面
-    BackHandler(enabled = selectionMode) { exitSelection() }
+    BackHandler(enabled = LocalPageActive.current && selectionMode) { exitSelection() }
 
     fun deleteSelected() {
         for (url in selectedUrls) vm.removeFootprint(url)
@@ -358,8 +360,8 @@ fun FootprintsTab(vm: SearchViewModel) {
             result = SearchResultUi(
                 title = f.title,
                 url = f.url,
-                size = "",
-                time = "",
+                size = f.size,
+                time = f.time,
                 source = f.source,
                 kind = f.kind,
             ),

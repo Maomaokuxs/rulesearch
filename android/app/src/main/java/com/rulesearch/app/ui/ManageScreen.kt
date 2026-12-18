@@ -92,6 +92,7 @@ fun ManageTab(vm: SearchViewModel, onOpenStore: () -> Unit = {}) {
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var batchDeleting by remember { mutableStateOf(false) }
     var showDelistedConfirm by remember { mutableStateOf(false) }
+    var pendingDeleteRule by remember { mutableStateOf<RuleUi?>(null) }
     var deletingDelisted by remember { mutableStateOf(false) }
 
     // 进管理页对比一次商店清单：本地有、清单无的官方规则标已下线
@@ -100,7 +101,7 @@ fun ManageTab(vm: SearchViewModel, onOpenStore: () -> Unit = {}) {
     }
 
     // 多选模式下系统返回先退出多选，不直接回上一级
-    BackHandler(enabled = multiSelect) {
+    BackHandler(enabled = LocalPageActive.current && multiSelect) {
         multiSelect = false
         selectedRules = emptySet()
     }
@@ -149,13 +150,26 @@ fun ManageTab(vm: SearchViewModel, onOpenStore: () -> Unit = {}) {
     ) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
-            val displayName = queryDisplayName(context, uri)
-            val bytes = withContext(Dispatchers.IO) {
-                try {
-                    context.contentResolver.openInputStream(uri)?.readBytes()
+            val (displayName, bytes) = withContext(Dispatchers.IO) {
+                val name = queryDisplayName(context, uri)
+                val data = try {
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        val out = java.io.ByteArrayOutputStream()
+                        val buf = ByteArray(8192)
+                        var total = 0
+                        while (true) {
+                            val n = input.read(buf)
+                            if (n < 0) break
+                            total += n
+                            if (total > 20 * 1024 * 1024) return@use null
+                            out.write(buf, 0, n)
+                        }
+                        out.toByteArray()
+                    }
                 } catch (e: Exception) {
                     null
                 }
+                name to data
             }
             if (bytes == null || bytes.isEmpty()) {
                 toast("文件读取失败")
@@ -520,18 +534,16 @@ fun ManageTab(vm: SearchViewModel, onOpenStore: () -> Unit = {}) {
                         putExtra(Intent.EXTRA_TEXT, yaml)
                         putExtra(Intent.EXTRA_SUBJECT, "${rule.name}.yaml")
                     }
-                    context.startActivity(
-                        Intent.createChooser(intent, "导出规则"),
-                    )
+                    try {
+                        context.startActivity(
+                            Intent.createChooser(intent, "导出规则"),
+                        )
+                    } catch (_: Exception) {
+                        toast("没有可用的分享应用")
+                    }
                 }
             },
-            onDelete = {
-                scope.launch {
-                    val ok = vm.deleteUserRule(rule.name)
-                    toast(if (ok) "已删除规则：${rule.name}" else "删除失败")
-                    if (ok) selectedRule = null
-                }
-            },
+            onDelete = { pendingDeleteRule = rule },
             onHealthClick = { healthError = rule.name to it },
             onDismiss = { selectedRule = null },
         )
@@ -594,8 +606,15 @@ fun ManageTab(vm: SearchViewModel, onOpenStore: () -> Unit = {}) {
                     var added = 0
                     var updated = 0
                     var failed = 0
-                    list.filter { it.error == null && it.newVersion.isNotBlank() }.forEach { u ->
-                        if (vm.applyRuleUpdate(u.name, u.newYaml, u.file)) {
+                    list.filter {
+                        it.error == null && it.newVersion.isNotBlank() &&
+                            it.name !in applyingUpdates && it.name !in installedUpdates
+                    }.forEach { u ->
+                        applyingUpdates = applyingUpdates + u.name
+                        val ok = vm.applyRuleUpdate(u.name, u.newYaml, u.file)
+                        applyingUpdates = applyingUpdates - u.name
+                        if (ok) {
+                            installedUpdates = installedUpdates + u.name
                             if (u.isNew) added++ else updated++
                         } else {
                             failed++
@@ -610,6 +629,49 @@ fun ManageTab(vm: SearchViewModel, onOpenStore: () -> Unit = {}) {
                 }
             },
         )
+    }
+
+    // 单条删除确认（与批量删除一致，防误触不可恢复）
+    pendingDeleteRule?.let { rule ->
+        Dialog(onDismissRequest = { pendingDeleteRule = null }) {
+            Card(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 28.dp),
+                insideMargin = PaddingValues(20.dp),
+                colors = glassCardColors(),
+            ) {
+                Text(
+                    text = "删除规则「${rule.name}」？",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp,
+                )
+                Text(
+                    text = "删除后无法恢复",
+                    fontSize = 13.sp,
+                    color = MiuixTheme.colorScheme.secondary,
+                    modifier = Modifier.padding(top = 12.dp),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Button(
+                        onClick = { pendingDeleteRule = null },
+                        modifier = Modifier.weight(1f),
+                    ) { Text("取消") }
+                    Button(
+                        onClick = {
+                            pendingDeleteRule = null
+                            scope.launch {
+                                val ok = vm.deleteUserRule(rule.name)
+                                toast(if (ok) "已删除规则：${rule.name}" else "删除失败")
+                                if (ok) selectedRule = null
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                    ) { Text("删除") }
+                }
+            }
+        }
     }
 
     // 已下线一键删除确认弹窗
