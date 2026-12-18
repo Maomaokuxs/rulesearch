@@ -587,101 +587,47 @@ fun ManageTab(vm: SearchViewModel, onOpenStore: () -> Unit = {}) {
 
     // 单条删除确认（与批量删除一致，防误触不可恢复）
     pendingDeleteRule?.let { rule ->
-        Dialog(onDismissRequest = { pendingDeleteRule = null }) {
-            Card(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 28.dp),
-                insideMargin = PaddingValues(20.dp),
-                colors = glassCardColors(),
-            ) {
-                Text(
-                    text = "删除规则「${rule.name}」？",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp,
-                )
-                Text(
-                    text = "删除后无法恢复",
-                    fontSize = 13.sp,
-                    color = MiuixTheme.colorScheme.secondary,
-                    modifier = Modifier.padding(top = 12.dp),
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Button(
-                        onClick = { pendingDeleteRule = null },
-                        modifier = Modifier.weight(1f),
-                    ) { Text("取消") }
-                    Button(
-                        onClick = {
-                            pendingDeleteRule = null
-                            scope.launch {
-                                val ok = vm.deleteUserRule(rule.name)
-                                toast(if (ok) "已删除规则：${rule.name}" else "删除失败")
-                                if (ok) selectedRule = null
-                            }
-                        },
-                        modifier = Modifier.weight(1f),
-                    ) { Text("删除") }
+        ConfirmDialog(
+            title = "删除规则「${rule.name}」？",
+            message = "删除后无法恢复",
+            confirmText = "删除",
+            onDismiss = { pendingDeleteRule = null },
+            onConfirm = {
+                pendingDeleteRule = null
+                scope.launch {
+                    val ok = vm.deleteUserRule(rule.name)
+                    toast(if (ok) "已删除规则：${rule.name}" else "删除失败")
+                    if (ok) selectedRule = null
                 }
-            }
-        }
+            },
+        )
     }
 
     // 批量删除确认弹窗
     if (showDeleteConfirm) {
-        Dialog(onDismissRequest = { showDeleteConfirm = false }) {
-            Card(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 28.dp),
-                insideMargin = PaddingValues(20.dp),
-                colors = glassCardColors(),
-            ) {
-                Text(
-                    text = "删除 ${selectedRules.size} 条规则？",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp,
-                )
-                Text(
-                    text = "删除后无法恢复",
-                    fontSize = 13.sp,
-                    color = MiuixTheme.colorScheme.secondary,
-                    modifier = Modifier.padding(top = 12.dp),
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Button(
-                        onClick = { showDeleteConfirm = false },
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Text("取消")
+        ConfirmDialog(
+            title = "删除 ${selectedRules.size} 条规则？",
+            message = "删除后无法恢复",
+            confirmText = "删除",
+            onDismiss = { showDeleteConfirm = false },
+            onConfirm = {
+                showDeleteConfirm = false
+                scope.launch {
+                    batchDeleting = true
+                    var done = 0
+                    var failed = 0
+                    selectedRules.toList().forEach { name ->
+                        if (vm.deleteUserRule(name)) done++ else failed++
                     }
-                    Button(
-                        onClick = {
-                            showDeleteConfirm = false
-                            scope.launch {
-                                batchDeleting = true
-                                var done = 0
-                                var failed = 0
-                                selectedRules.toList().forEach { name ->
-                                    if (vm.deleteUserRule(name)) done++ else failed++
-                                }
-                                batchDeleting = false
-                                exitMultiSelect()
-                                toast(
-                                    if (failed == 0) "已删除 $done 条规则"
-                                    else "已删除 $done 条，$failed 条失败",
-                                )
-                            }
-                        },
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Text("删除")
-                    }
+                    batchDeleting = false
+                    exitMultiSelect()
+                    toast(
+                        if (failed == 0) "已删除 $done 条规则"
+                        else "已删除 $done 条，$failed 条失败",
+                    )
                 }
-            }
-        }
+            },
+        )
     }
 }
 

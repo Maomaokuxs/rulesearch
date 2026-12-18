@@ -308,50 +308,17 @@ fun FootprintsTab(vm: SearchViewModel) {
 
     // 清空确认弹窗
     if (showClearConfirm) {
-        Dialog(onDismissRequest = { showClearConfirm = false }) {
-            Column(
-                modifier = Modifier.glassSimulated(glassCardShape(16.dp), cardBackground())
-                    .padding(20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(text = "清空全部足迹？", fontSize = 17.sp, fontWeight = FontWeight.Medium)
-                Text(
-                    text = "此操作不可恢复",
-                    fontSize = 14.sp,
-                    color = MiuixTheme.colorScheme.secondary,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 20.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Box(
-                        modifier = Modifier.weight(1f)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(MiuixTheme.colorScheme.secondary.copy(alpha = 0.15f))
-                            .clickable { showClearConfirm = false }
-                            .padding(vertical = 12.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(text = "取消", fontSize = 15.sp)
-                    }
-                    Box(
-                        modifier = Modifier.weight(1f)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Color(0xFFE53935))
-                            .clickable {
-                                vm.clearFootprints()
-                                exitSelection()
-                                showClearConfirm = false
-                            }
-                            .padding(vertical = 12.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(text = "清空", fontSize = 15.sp, color = Color.White)
-                    }
-                }
-            }
-        }
+        ConfirmDialog(
+            title = "清空全部足迹？",
+            message = "此操作不可恢复",
+            confirmText = "清空",
+            onDismiss = { showClearConfirm = false },
+            onConfirm = {
+                vm.clearFootprints()
+                exitSelection()
+                showClearConfirm = false
+            },
+        )
     }
 
     // 点足迹条目：走详情弹层（可复制/打开/收藏），不再重复记录

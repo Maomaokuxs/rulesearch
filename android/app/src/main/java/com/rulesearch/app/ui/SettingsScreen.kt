@@ -472,41 +472,15 @@ if (showAddSheet) {
     }
 
     if (showClearConfirm) {
-        Dialog(onDismissRequest = { showClearConfirm = false }) {
-            Card(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 28.dp),
-                insideMargin = PaddingValues(20.dp),
-                colors = glassCardColors(),
-            ) {
-                Text(
-                    text = "清空确认",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp,
-                )
-                Text(
-                    text = "确定清空全部自建过滤词吗？内置词表不受影响。",
-                    fontSize = 13.sp,
-                    color = MiuixTheme.colorScheme.secondary,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
-                ) {
-                    TextButton(
-                        text = "取消",
-                        onClick = { showClearConfirm = false },
-                    )
-                    Button(
-                        onClick = {
-                            vm.clearBlockedWords()
-                            showClearConfirm = false
-                        },
-                    ) {
-                        Text("清空")
-                    }
-                }
-            }
-        }
+        ConfirmDialog(
+            title = "清空确认",
+            message = "确定清空全部自建过滤词吗？",
+            confirmText = "清空",
+            onDismiss = { showClearConfirm = false },
+            onConfirm = {
+                vm.clearBlockedWords()
+                showClearConfirm = false
+            },
+        )
     }
 }
