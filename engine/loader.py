@@ -39,7 +39,8 @@ def validate(data: dict, path: str) -> Rule:
         raise ValueError("parse.fields 必须定义 title 和 url")
     return Rule(
         name=data["name"],
-        type=data.get("type", "pan"),
+        # type 只认 magnet，其余归网盘，避免结果进看不见的第三组
+        type="magnet" if str(data.get("type", "pan")).lower() == "magnet" else "pan",
         enabled=data.get("enabled", True),
         request=req,
         parse=parse,
@@ -62,8 +63,9 @@ def load_rules(rules_dir: str) -> tuple[list[Rule], list[str]]:
             with open(path, encoding="utf-8") as f:
                 data = yaml.safe_load(f)
             rule = validate(data, path)
-            if rule.enabled:
-                rules.append(rule)
+            # enabled:false 也加载展示（管理页可见），搜索时再排除，
+            # 不再成看不见的孤儿规则
+            rules.append(rule)
         except Exception as e:  # noqa: BLE001 —— 单条规则坏了不影响其他规则
             errors.append(f"{os.path.basename(path)}: {e}")
     return rules, errors
