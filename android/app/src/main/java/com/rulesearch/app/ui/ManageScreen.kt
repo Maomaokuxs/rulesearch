@@ -91,6 +91,13 @@ fun ManageTab(vm: SearchViewModel, onOpenStore: () -> Unit = {}) {
     var selectedRules by remember { mutableStateOf<Set<String>>(emptySet()) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var batchDeleting by remember { mutableStateOf(false) }
+    var showDelistedConfirm by remember { mutableStateOf(false) }
+    var deletingDelisted by remember { mutableStateOf(false) }
+
+    // 进管理页对比一次商店清单：本地有、清单无的官方规则标已下线
+    LaunchedEffect(Unit) {
+        vm.refreshDelistedRules()
+    }
 
     // 多选模式下系统返回先退出多选，不直接回上一级
     BackHandler(enabled = multiSelect) {
@@ -238,7 +245,7 @@ fun ManageTab(vm: SearchViewModel, onOpenStore: () -> Unit = {}) {
                     color = MiuixTheme.colorScheme.onSurface,
                 )
                 Text(
-                    text = "去规则商店挑几条装上就能搜了",
+                    text = "去规则商店挑几条，或导入已有规则包",
                     fontSize = 14.sp,
                     color = MiuixTheme.colorScheme.secondary,
                     modifier = Modifier.padding(top = 8.dp),
@@ -254,6 +261,21 @@ fun ManageTab(vm: SearchViewModel, onOpenStore: () -> Unit = {}) {
                     Text(
                         text = "去规则商店",
                         color = MiuixTheme.colorScheme.onPrimary,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+                Box(
+                    modifier = Modifier.padding(top = 12.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MiuixTheme.colorScheme.secondaryContainer)
+                        .clickable { picker.launch("*/*") }
+                        .padding(horizontal = 20.dp, vertical = 10.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "导入规则包",
+                        color = MiuixTheme.colorScheme.onSurface,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
                     )
@@ -311,6 +333,50 @@ fun ManageTab(vm: SearchViewModel, onOpenStore: () -> Unit = {}) {
                 )
             }
 
+            // 已下线提示：商店已移除但本地还装着，可一键删除
+            val delisted = vm.rules.filter { it.name in vm.delistedRules }
+            if (delisted.isNotEmpty() && !multiSelect) {
+                Column(
+                    modifier = Modifier.fillMaxWidth()
+                        .padding(start = 16.dp, end = 16.dp, top = 12.dp)
+                        .clip(glassCardShape(16.dp))
+                        .background(cardBackground())
+                        .glassEdge(glassCardShape(16.dp))
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                ) {
+                    Text(
+                        text = "有 ${delisted.size} 条规则已下线",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp,
+                        color = MiuixTheme.colorScheme.error,
+                    )
+                    Text(
+                        text = delisted.joinToString("、") { it.name } +
+                            " 已从规则商店移除，不再更新，可删除。",
+                        fontSize = 13.sp,
+                        color = MiuixTheme.colorScheme.secondary,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                    Box(
+                        modifier = Modifier.padding(top = 12.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(MiuixTheme.colorScheme.primary)
+                            .clickable(enabled = !deletingDelisted) {
+                                showDelistedConfirm = true
+                            }
+                            .padding(horizontal = 20.dp, vertical = 10.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = if (deletingDelisted) "删除中…" else "一键删除已下线规则",
+                            color = MiuixTheme.colorScheme.onPrimary,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+            }
+
             // 规则列表：按网盘/磁力分组，一组一张卡，卡内靠留白分行、无分割线
             val ruleGroups = listOf(
                 "网盘" to vm.rules.filter { it.type != "magnet" },
@@ -343,6 +409,7 @@ fun ManageTab(vm: SearchViewModel, onOpenStore: () -> Unit = {}) {
                                 rule = rule,
                                 enabled = vm.isRuleEnabled(rule.name),
                                 health = vm.ruleHealth[rule.name],
+                                delisted = rule.name in vm.delistedRules,
                                 multiSelect = multiSelect,
                                 checked = rule.name in selectedRules,
                                 checkEnabled = rule.source == "user",
@@ -545,6 +612,58 @@ fun ManageTab(vm: SearchViewModel, onOpenStore: () -> Unit = {}) {
         )
     }
 
+    // 已下线一键删除确认弹窗
+    if (showDelistedConfirm) {
+        Dialog(onDismissRequest = { showDelistedConfirm = false }) {
+            Card(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 28.dp),
+                insideMargin = PaddingValues(20.dp),
+                colors = glassCardColors(),
+            ) {
+                Text(
+                    text = "删除 ${vm.delistedRules.size} 条已下线规则？",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp,
+                )
+                Text(
+                    text = vm.delistedRules.joinToString("、") +
+                        " 已从规则商店移除，删除后无法恢复。",
+                    fontSize = 13.sp,
+                    color = MiuixTheme.colorScheme.secondary,
+                    modifier = Modifier.padding(top = 12.dp),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Button(
+                        onClick = { showDelistedConfirm = false },
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text("取消")
+                    }
+                    Button(
+                        onClick = {
+                            showDelistedConfirm = false
+                            scope.launch {
+                                deletingDelisted = true
+                                val (done, failed) = vm.deleteDelistedRules()
+                                deletingDelisted = false
+                                toast(
+                                    if (failed == 0) "已删除 $done 条已下线规则"
+                                    else "已删除 $done 条，$failed 条失败",
+                                )
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text("删除")
+                    }
+                }
+            }
+        }
+    }
+
     // 批量删除确认弹窗
     if (showDeleteConfirm) {
         Dialog(onDismissRequest = { showDeleteConfirm = false }) {
@@ -646,6 +765,7 @@ private fun RuleListRow(
     rule: RuleUi,
     enabled: Boolean,
     health: RuleHealth?,
+    delisted: Boolean = false,
     multiSelect: Boolean,
     checked: Boolean,
     checkEnabled: Boolean,
@@ -655,13 +775,18 @@ private fun RuleListRow(
     onLongClick: () -> Unit,
 ) {
     // 已失效整行置灰；测有效后恢复正常颜色
-    val invalid = health != null && !health.ok
+    val invalid = delisted || (health != null && !health.ok)
     val nameColor = if (invalid) MiuixTheme.colorScheme.secondary else MiuixTheme.colorScheme.onSurface
     val subText = buildAnnotatedString {
         val parts = mutableListOf<String>()
         if (rule.version.isNotBlank()) parts += "v${rule.version}"
         parts += if (rule.type == "magnet") "磁力" else "网盘"
         append(parts.joinToString(" · "))
+        if (delisted) {
+            withStyle(SpanStyle(color = Color(0xFFFF9500))) {
+                append(" · 已下线")
+            }
+        }
         if (health != null) {
             if (health.ok) {
                 withStyle(SpanStyle(color = Color(0xFF34C759))) {
@@ -1017,8 +1142,13 @@ private fun UpdateDialog(
                                 Text(
                                     text = if (u.isNew) {
                                         "新规则 · v${u.newVersion}"
+                                    } else if (u.localModified &&
+                                        u.currentVersion == u.newVersion
+                                    ) {
+                                        "本地内容与商店不一致，更新将覆盖本地改动"
                                     } else {
-                                        "${u.currentVersion.ifBlank { "?" }} → ${u.newVersion}"
+                                        "${u.currentVersion.ifBlank { "?" }} → ${u.newVersion}" +
+                                            if (u.localModified) "（将覆盖本地改动）" else ""
                                     },
                                     fontSize = 13.sp,
                                     color = MiuixTheme.colorScheme.secondary,

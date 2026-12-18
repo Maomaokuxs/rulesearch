@@ -79,7 +79,7 @@ internal fun ResultsView(
     onResultClick: (SearchResultUi) -> Unit,
 ) {
     var showFilterSheet by remember { mutableStateOf(false) }
-    val keyword = vm.keyword
+    val keyword = vm.searchedKeyword.ifBlank { vm.keyword }
     val hyper = LocalUiStyle.current == UiStyle.HYPER
     val floating = LocalFloatingBarInset.current > 0.dp
     val context = LocalContext.current
@@ -145,7 +145,9 @@ internal fun ResultsView(
         // 顶栏搜索框：静态展示，点开独立搜索页；与搜索页输入框共享元素过渡
         // 漏斗筛选按钮：无底灰色线形图标，有筛选条件时染主色
         val filterActive = vm.sortMode != SortMode.DEFAULT ||
-            vm.hiddenPanBrands.isNotEmpty() || vm.onlyReachable
+            vm.hiddenPanBrands.isNotEmpty() || vm.onlyReachable ||
+            vm.sizeFilter != com.rulesearch.app.SizeFilter.ALL ||
+            vm.timeFilter != com.rulesearch.app.TimeFilter.ALL
         SearchBoxStatic(
             displayText = keyword,
             onClick = onSearchBoxClick,
@@ -432,10 +434,19 @@ private fun SearchStatusLine(vm: SearchViewModel) {
     }
     val text = when {
         vm.loading -> "正在搜索 · 已找到 ${vm.results.size} 条" + "·".repeat(dots)
-        vm.searchTotalRules > 0 -> {
+            vm.searchTotalRules > 0 -> {
             val sources = vm.results.map { it.source }.distinct().size
             val elapsed = String.format(Locale.US, "%.1f", vm.searchElapsedSec)
-            "共 ${vm.results.size} 条 · $sources 个来源 · 用时 $elapsed 秒"
+            buildString {
+                append("共 ${vm.results.size} 条 · $sources 个来源 · 用时 $elapsed 秒")
+                if (vm.searchFailedRules > 0) append(" · ${vm.searchFailedRules} 个源失败")
+                if (vm.searchSkippedDeadRules > 0) {
+                    append(" · 跳过 ${vm.searchSkippedDeadRules} 个失效源")
+                }
+                if (vm.searchFilteredTotal > 0) {
+                    append(" · 已过滤 ${vm.searchFilteredTotal} 条")
+                }
+            }
         }
         else -> return
     }
