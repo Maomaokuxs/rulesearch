@@ -574,21 +574,6 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
     /** 内置词表（Python 侧读取，用于界面过滤显示） */
     private var builtinWords: Set<String> = emptySet()
 
-    /** 内置过滤词表开关（默认开，落盘 state 文件供 Python 侧读取）。 */
-    var builtinFilterEnabled by mutableStateOf(
-        prefs.getBoolean(KEY_BUILTIN_FILTER, true),
-    )
-        private set
-
-    fun updateBuiltinFilterEnabled(v: Boolean) {
-        builtinFilterEnabled = v
-        prefs.edit().putBoolean(KEY_BUILTIN_FILTER, v).apply()
-        try {
-            stateFile("builtin_filter_enabled.txt").writeText(if (v) "1" else "0")
-        } catch (_: Exception) {
-        }
-    }
-
     /** 内置词表（只读，供内容过滤页展示；不可删除）。 */
     val builtinBlockedWords: List<String> get() = builtinWords.sorted()
     /** 本次搜索被用户过滤词拦掉的条数（内置词拦截不计数） */
@@ -2376,16 +2361,6 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** 一键删除全部已下线规则，返回（成功条数，失败条数）。 */
-    suspend fun deleteDelistedRules(): Pair<Int, Int> {
-        var done = 0
-        var failed = 0
-        delistedRules.toList().forEach { name ->
-            if (deleteUserRule(name)) done++ else failed++
-        }
-        return done to failed
-    }
-
     /** 取规则原文（导出用）。 */
     suspend fun getRuleYaml(name: String): String = try {
         withContext(Dispatchers.IO) {
@@ -2749,7 +2724,6 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         private const val KEY_BACKGROUND_MASK = "background_mask"
         private const val KEY_APP_FONT = "app_font"
         private const val KEY_AUTO_CHECK_UPDATE = "auto_check_update"
-        private const val KEY_BUILTIN_FILTER = "builtin_filter_enabled"
         private const val KEY_KNOWN_LATEST = "known_latest_version"
         private const val KEY_REMIND_VERSION = "update_remind_version_b2"
         private const val KEY_REMIND_COUNT = "update_remind_count_b2"

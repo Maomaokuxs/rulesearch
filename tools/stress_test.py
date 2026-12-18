@@ -52,7 +52,7 @@ HARNESS = r'''
             val oGlass = glassEffect; val oGlobal = glassGlobal; val oPred = predictiveBack
             val oFont = appFont; val oMask = backgroundMask; val oAuto = autoCheckUpdate
             val oOnly = onlyReachable; val oKeyword = keyword; val oHistory = history
-            val oDisabled = disabledRules; val oBuiltin = builtinFilterEnabled
+            val oDisabled = disabledRules
             val oHealth = ruleHealth; val oDelisted = delistedRules
             android.util.Log.i(tag, "BEGIN theme=$oTheme style=$oStyle glass=$oGlass global=$oGlobal pred=$oPred rules=${rules.size}")
             delay(800)
@@ -86,13 +86,9 @@ HARNESS = r'''
                 "add/remove x5 words=${blockedWords.size}"
             }
             step("builtinFilter") {
-                // 内置过滤词可见（只读列表）+ 可整体开关，结束恢复原开关
+                // 内置过滤始终强制生效、无开关：只验词表非空
                 check(builtinBlockedWords.isNotEmpty()) { "内置词表为空" }
-                updateBuiltinFilterEnabled(!oBuiltin); delay(200)
-                check(builtinFilterEnabled == !oBuiltin) { "内置过滤开关未翻转" }
-                updateBuiltinFilterEnabled(oBuiltin); delay(200)
-                check(builtinFilterEnabled == oBuiltin) { "内置过滤开关未恢复" }
-                "builtin=${builtinBlockedWords.size} enabled=$builtinFilterEnabled"
+                "builtin=${builtinBlockedWords.size} always-on"
             }
             step("favorite") {
                 // 同磁力不同参数归一认同一条：第二次 toggle 应取消收藏
