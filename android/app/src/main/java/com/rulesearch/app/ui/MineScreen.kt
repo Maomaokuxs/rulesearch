@@ -186,20 +186,26 @@ fun MineTab(
     var returning by remember { mutableStateOf(false) }
     // 防连跳：退出动画 420ms 期间二次返回（连滑/连点返回箭头，箭头位置
     // 与上一级重合）会把刚回到的关于页又弹掉、直达菜单（2026-12-19
-    // 用户实证概率触发）。550ms 内只认第一次返回，锁在 MineTab 层
-    // 保活，不随 key(page) 重建清零。
+    // 用户实证概率触发）。但一刀切 550ms 锁会吞掉快速连滑的合法第二
+    // 次返回、卡在许可页退不出（同日用户实证）。改为按来源判别：
+    // 箭头点击保留 550ms 锁；手势看起始时刻——在上次返回执行之后
+    // 才开始的手势是合法连滑，放行；退出动画期间就已开始（与上次
+    // 返回重叠）的手势才挡。锁在 MineTab 层保活，不随 key(page) 清零。
     var lastBackAt by remember { mutableStateOf(0L) }
-    val goBack: () -> Unit = {
-        val now = android.os.SystemClock.uptimeMillis()
-        if (now - lastBackAt >= 550L) {
-            lastBackAt = now
-            returning = true
-            when {
-                selectedLicense != null -> selectedLicense = null
-                page == "license" -> page = "about"
-                else -> page = null
-            }
+    val doBack: () -> Unit = {
+        lastBackAt = android.os.SystemClock.uptimeMillis()
+        returning = true
+        when {
+            selectedLicense != null -> selectedLicense = null
+            page == "license" -> page = "about"
+            else -> page = null
         }
+    }
+    val goBack: () -> Unit = {
+        if (android.os.SystemClock.uptimeMillis() - lastBackAt >= 550L) doBack()
+    }
+    val goBackGesture: (Long) -> Unit = { gestureStart ->
+        if (gestureStart >= lastBackAt) doBack()
     }
 
     @Composable
@@ -324,7 +330,7 @@ fun MineTab(
                 ) {
                     PredictiveBackPage(
                         predictive = vm.predictiveBack,
-                        onBack = goBack,
+                        onBack = goBackGesture,
                         onProgress = { backProgress = it },
                     ) {
                         SecondaryPageBackground(vm)
@@ -396,7 +402,7 @@ fun MineTab(
                             }
                         },
                 ) {
-                    PredictiveBackPage(onBack = goBack, predictive = vm.predictiveBack, onProgress = { backProgress = it }) {
+                    PredictiveBackPage(onBack = goBackGesture, predictive = vm.predictiveBack, onProgress = { backProgress = it }) {
                         SecondaryPageBackground(vm)
                         // 内容层淡入：背景已不透明盖住一级，淡入只作用内容，
                         // 滑入不顿挫、也不会透出一级菜单（2026-12-15 用户要求）

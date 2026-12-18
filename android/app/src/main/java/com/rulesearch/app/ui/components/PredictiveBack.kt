@@ -1,6 +1,7 @@
 package com.rulesearch.app.ui.components
 
 import android.os.Build
+import android.os.SystemClock
 import android.view.RoundedCorner
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.CubicBezierEasing
@@ -71,7 +72,9 @@ fun PredictiveBackPage(
     enabled: Boolean = true,
     // 预测性返回开关：开=右缘锚定缩放预览，关=不跟手直接横移退出
     predictive: Boolean = true,
-    onBack: () -> Unit,
+    // 参数为手势起始时刻（uptimeMillis）：上层据此区分快速连滑的
+    // 合法第二次返回与退出动画期间重叠的误触返回
+    onBack: (Long) -> Unit,
     // 手势进度回调：下层变暗随进度消退，进出立体感一致
     onProgress: (Float) -> Unit = {},
     modifier: Modifier = Modifier,
@@ -86,6 +89,10 @@ fun PredictiveBackPage(
     var exit by remember { mutableFloatStateOf(0f) }
 
     PredictiveBackHandler(enabled = enabled && pageActive && !executing) { flow ->
+        val gestureStart = SystemClock.uptimeMillis()
+        // flow 正常结束 = 手势已提交返回。提交后退出动画若被二次手势
+        // 取消（快速连滑），不能弹回原页卡住，必须把返回执行掉。
+        var committed = false
         try {
             flow.collect { event ->
                 if (predictive) {
@@ -94,6 +101,7 @@ fun PredictiveBackPage(
                 }
                 // 关时忽略手势进度：页面纹丝不动，不跟手
             }
+            committed = true
             if (predictive) {
                 // 手势完成（或返回键）：小窗口整窗向右滑出屏外再执行返回，
                 // 420ms 强调减速；下层模糊进度取手势与滑出较大者，不跳变
@@ -116,8 +124,18 @@ fun PredictiveBackPage(
             // 退出动画期间页面仍可交互的窗口已过；执行返回后本页即卸载，
             // executing 挡住动画中途的二次返回把新页面又弹掉
             executing = true
-            onBack()
+            onBack(gestureStart)
         } catch (e: CancellationException) {
+            if (committed) {
+                // 已提交的返回被二次手势打断动画：直接执行返回，
+                // 否则页面弹回、快速连滑永远退不出当前页
+                progress = 0f
+                exit = 0f
+                onProgress(0f)
+                executing = true
+                onBack(gestureStart)
+                throw e
+            }
             // 手势取消：开时小窗口弹回原位；关时页面本就没动，无需动画。
             // 协程已被取消，动画须在 NonCancellable 里跑
             if (progress > 0f) withContext(NonCancellable) {
