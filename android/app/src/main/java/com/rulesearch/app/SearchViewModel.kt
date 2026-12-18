@@ -17,6 +17,7 @@ import com.chaquo.python.Python
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
@@ -1365,8 +1366,12 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
                 ) {
                     error = "全部搜索源都失败了，请检查网络后重试"
                 }
-                // 搜完结果先出，检测在后台异步跑，逐条出状态
-                checkAllLinks()
+                // 搜完先让排序/入场动画跑完，再启动链接检测，
+                // 避免检测状态逐条刷新与动画抢帧
+                viewModelScope.launch {
+                    delay(400)
+                    if (searchGen == gen) checkAllLinks()
+                }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 // 用户主动取消，不显示错误
                 throw e
@@ -1506,6 +1511,22 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val total = toProbe.size
             val done = AtomicInteger(0)
+            // 状态合并刷新：攒 250ms 一批再写 linkStatus，
+            // 避免每条检测完都让全部可见卡片重组、打断动画
+            val pendingStatus = mutableMapOf<String, LinkStatus>()
+            var lastStatusFlush = 0L
+            fun flushStatus(force: Boolean = false) {
+                synchronized(linkStatusLock) {
+                    val nowMs = SystemClock.uptimeMillis()
+                    if (pendingStatus.isEmpty()) return
+                    if (!force && nowMs - lastStatusFlush < 250L) return
+                    lastStatusFlush = nowMs
+                    if (searchAtStart == searchGen) {
+                        linkStatus = linkStatus + pendingStatus
+                    }
+                    pendingStatus.clear()
+                }
+            }
             // 进度条节流：最多 300ms 更新一次，避免逐条触发重组卡顿
             val lastProg = AtomicLong(0)
             try {
@@ -1515,9 +1536,8 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
                             val st = checkLink(r.url)
                             if (searchAtStart == searchGen) {
                                 linkCheckCache[r.url] = st to SystemClock.uptimeMillis()
-                                synchronized(linkStatusLock) {
-                                    linkStatus = linkStatus + (r.url to st)
-                                }
+                                synchronized(linkStatusLock) { pendingStatus[r.url] = st }
+                                flushStatus()
                             }
                             val d = done.incrementAndGet()
                             val t = SystemClock.uptimeMillis()
@@ -1530,6 +1550,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
                         }
                     }.awaitAll()
                 }
+                flushStatus(force = true)
             } finally {
                 // 只在仍是最新检测任务时清状态，避免旧检测覆盖新检测
                 if (myGen == checkGen) {

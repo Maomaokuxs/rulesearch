@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -41,11 +42,9 @@ import com.rulesearch.app.panBrandOf
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** 标题里的关键词高亮：命中部分浅蓝底 + 深蓝字，其余不动。 */
-@Composable
-fun highlightTitle(title: String, keyword: String, highlight: Color): AnnotatedString {
+fun highlightTitle(title: String, keyword: String, highlight: Color, dark: Boolean): AnnotatedString {
     val kw = keyword.trim()
     if (kw.isEmpty()) return AnnotatedString(title)
-    val dark = LocalIsDark.current
     val highlightBg = if (dark) highlight.copy(alpha = 0.25f) else Color(0xFFDBEAFE)
     val highlightFg = if (dark) Color(0xFF93C5FD) else Color(0xFF1D4ED8)
     return buildAnnotatedString {
@@ -67,7 +66,6 @@ fun highlightTitle(title: String, keyword: String, highlight: Color): AnnotatedS
  * 默认黑强调时浅底即灰阶、深色反白时浅底为白的低透明度，都不残留蓝色；
  * 显式选高亮色时底色与字色随该色。
  */
-@Composable
 fun highlightTitleAccent(title: String, keyword: String, accent: Color): AnnotatedString {
     val kw = keyword.trim()
     if (kw.isEmpty()) return AnnotatedString(title)
@@ -92,7 +90,7 @@ fun highlightTitleAccent(title: String, keyword: String, accent: Color): Annotat
 /** 结果行第二行：磁力显示来源站点 · 大小/时间；网盘显示 [网盘徽章] [源名称] · 大小/时间。 */
 @Composable
 fun ResultMetaLine(r: SearchResultUi) {
-    val brand = panBrandOf(r.url)
+    val brand = remember(r.url) { panBrandOf(r.url) }
     Row(verticalAlignment = Alignment.CenterVertically) {
         val meta = r.size.ifEmpty { r.time }
         if (brand == null) {
@@ -165,6 +163,7 @@ fun ResultRow(
     }
     val primary = MiuixTheme.colorScheme.primary
     val secondary = MiuixTheme.colorScheme.secondary
+    val dark = LocalIsDark.current
     // 已失效的卡整条变灰、标题变灰
     val dimmed = linkState == LinkStatus.Unreachable
     Row(
@@ -181,7 +180,7 @@ fun ResultRow(
                 modifier = Modifier.weight(1f),
             ) {
                 top.yukonga.miuix.kmp.basic.Text(
-                    text = highlightTitle(r.title, keyword, primary),
+                    text = remember(r.title, keyword, primary, dark) { highlightTitle(r.title, keyword, primary, dark) },
                     fontSize = 17.sp,
                     fontWeight = FontWeight.Medium,
                     lineHeight = 23.8.sp,
@@ -273,7 +272,7 @@ private fun MiuixResultCard(
     val primary = MiuixTheme.colorScheme.primary
     val secondary = MiuixTheme.colorScheme.secondary
     val dimmed = linkState == LinkStatus.Unreachable
-    val brand = panBrandOf(r.url)
+    val brand = remember(r.url) { panBrandOf(r.url) }
     val meta = r.size.ifEmpty { r.time }
     Column(
         modifier = modifier.fillMaxWidth()
@@ -286,7 +285,7 @@ private fun MiuixResultCard(
     ) {
         Row(verticalAlignment = Alignment.Top) {
             top.yukonga.miuix.kmp.basic.Text(
-                text = highlightTitleAccent(r.title, keyword, primary),
+                text = remember(r.title, keyword, primary) { highlightTitleAccent(r.title, keyword, primary) },
                 fontSize = 17.sp,
                 fontWeight = FontWeight.SemiBold,
                 lineHeight = 24.sp,

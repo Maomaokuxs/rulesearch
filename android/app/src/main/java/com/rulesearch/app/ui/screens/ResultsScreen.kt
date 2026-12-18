@@ -295,6 +295,7 @@ internal fun ResultsView(
                             modifier = Modifier.weight(1f).fillMaxWidth(),
                         ) { page ->
                             val pageResults = vm.tabResultsCached[page]
+                            val isCurrentPage = page == vm.selectedTab
                             if (pageResults.isEmpty()) {
                                 Box(
                                     modifier = Modifier.fillMaxSize(),
@@ -314,7 +315,7 @@ internal fun ResultsView(
                                 ) {
                                     items(pageResults, key = { it.url }) { r ->
                                         val enterDelay = remember {
-                                            if (r.url in seenUrls) -1 else enterStagger.nextDelay()
+                                            if (!isCurrentPage || r.url in seenUrls) -1 else enterStagger.nextDelay()
                                         }
                                         var shown by remember { mutableStateOf(enterDelay < 0) }
                                         LaunchedEffect(Unit) {
@@ -324,7 +325,7 @@ internal fun ResultsView(
                                         val enterProgress by animateFloatAsState(
                                             targetValue = if (shown) 1f else 0f,
                                             animationSpec = tween(
-                                                durationMillis = 420,
+                                                durationMillis = 280,
                                                 delayMillis = maxOf(enterDelay, 0),
                                                 easing = FastOutSlowInEasing,
                                             ),
@@ -343,21 +344,22 @@ internal fun ResultsView(
                                                 .graphicsLayer {
                                                     alpha = enterProgress
                                                     translationY = (1f - enterProgress) * enterOffsetPx
-                                                    val enterScale = 0.97f + 0.03f * enterProgress
-                                                    scaleX = enterScale
-                                                    scaleY = enterScale
                                                 },
                                             selectionMode = vm.selectionMode,
                                             selected = r.url in vm.selectedUrls,
                                             linkState = vm.linkStatus[r.url],
-                                            onClick = {
-                                                if (vm.selectionMode) vm.toggleSelect(r.url)
-                                                else onResultClick(r)
+                                            onClick = remember(r.url, vm.selectionMode) {
+                                                {
+                                                    if (vm.selectionMode) vm.toggleSelect(r.url)
+                                                    else onResultClick(r)
+                                                }
                                             },
-                                            onLongClick = {
-                                                if (!vm.selectionMode) {
-                                                    vm.toggleSelectionMode()
-                                                    vm.toggleSelect(r.url)
+                                            onLongClick = remember(r.url, vm.selectionMode) {
+                                                {
+                                                    if (!vm.selectionMode) {
+                                                        vm.toggleSelectionMode()
+                                                        vm.toggleSelect(r.url)
+                                                    }
                                                 }
                                             },
                                         )

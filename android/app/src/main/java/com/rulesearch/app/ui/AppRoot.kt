@@ -265,7 +265,7 @@ fun AppRoot(
                         when {
                             // 切页动画期间冻结玻璃采样（实证采样是切页慢主因，
                             // 液态>高斯>无悬浮），动画结束恢复，胶囊同期走实心
-                            pageAlpha < 0.99f -> Modifier
+                            pageAlpha < 0.99f || vm.loading -> Modifier
                             liquidGlass -> Modifier.layerBackdrop(liquidBackdrop)
                             floatingBar -> Modifier.hazeSource(hazeState)
                             else -> Modifier
@@ -365,7 +365,7 @@ fun AppRoot(
                     hazeState = hazeState,
                     liquidBackdrop = liquidBackdrop,
                     liquid = liquidGlass,
-                    glassFrozen = pageAlpha < 0.99f,
+                    glassFrozen = pageAlpha < 0.99f || vm.loading,
                     selected = pagerState.currentPage,
                     selection = capsuleState.selection,
                     onSelect = { i ->
