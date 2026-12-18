@@ -1,15 +1,15 @@
 name: "PanSou"
 type: pan
 enabled: true
-version: 1
+version: 2
 update_url: "https://raw.githubusercontent.com/Maomaokuxs/rulesearch/main/rules/pan-pansou.yaml"
 
 request:
-  url: "https://pansou.app/api/search?kw={keyword}"
+  url: "https://so.252035.xyz/api/search?kw={keyword}"
   method: GET
   timeout: 20
 
-# JSON API，用 Python 钩子解析（见 hooks/pansou.py）
+# 主站 pansou.app 已失效，改用公开备用实例；JSON API 钩子解析（见 hooks/pansou.py）
 hook: "pansou:parse"
 
 parse:
