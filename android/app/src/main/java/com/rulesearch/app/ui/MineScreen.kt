@@ -161,11 +161,20 @@ fun MineTab(
         onDispose { onSecondaryChange(false) }
     }
 
+    // 二级页进场进度。前进导航必须在切 page 前同步置 0：靠
+    // LaunchedEffect(page) 事后置 0 时首帧 enter 还是旧值 1，
+    // 下一级整页先闪现一帧再滑入（2026-12-19 用户实证）。
+    var enter by remember { mutableFloatStateOf(1f) }
+    val openPage: (String) -> Unit = { target ->
+        enter = 0f
+        page = target
+    }
+
     // 首页零规则提示请求打开规则商店：直接进商店子页
     LaunchedEffect(vm.openStoreRequest) {
         if (vm.openStoreRequest > 0) {
             selectedLicense = null
-            page = "store"
+            openPage("store")
             // 消费掉这次请求：不然下次进“我的”页 effect 重跑又跳商店
             vm.consumeOpenStoreRequest()
         }
@@ -175,12 +184,21 @@ fun MineTab(
     // 返回上一级时抑制目标页进场滑入：否则当前页滑出后目标页又从右滑入，
     // 连续两段动画（许可详情->许可列表、许可列表->关于，2026-12-15 用户实证）
     var returning by remember { mutableStateOf(false) }
+    // 防连跳：退出动画 420ms 期间二次返回（连滑/连点返回箭头，箭头位置
+    // 与上一级重合）会把刚回到的关于页又弹掉、直达菜单（2026-12-19
+    // 用户实证概率触发）。550ms 内只认第一次返回，锁在 MineTab 层
+    // 保活，不随 key(page) 重建清零。
+    var lastBackAt by remember { mutableStateOf(0L) }
     val goBack: () -> Unit = {
-        returning = true
-        when {
-            selectedLicense != null -> selectedLicense = null
-            page == "license" -> page = "about"
-            else -> page = null
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now - lastBackAt >= 550L) {
+            lastBackAt = now
+            returning = true
+            when {
+                selectedLicense != null -> selectedLicense = null
+                page == "license" -> page = "about"
+                else -> page = null
+            }
         }
     }
 
@@ -196,15 +214,15 @@ fun MineTab(
         MineMenu(
             vm = vm,
             scrollState = menuScrollState,
-            onFootprints = { page = "footprints" },
-            onRules = { page = "rules" },
-            onStore = { page = "store" },
-            onBlocklist = { page = "blocklist" },
-            onAppearance = { page = "appearance" },
-            onBackup = { page = "backup" },
-            onSponsor = { page = "sponsor" },
-            onAbout = { page = "about" },
-            onUpdate = { page = "update" },
+            onFootprints = { openPage("footprints") },
+            onRules = { openPage("rules") },
+            onStore = { openPage("store") },
+            onBlocklist = { openPage("blocklist") },
+            onAppearance = { openPage("appearance") },
+            onBackup = { openPage("backup") },
+            onSponsor = { openPage("sponsor") },
+            onAbout = { openPage("about") },
+            onUpdate = { openPage("update") },
         )
         }
     }
@@ -247,14 +265,12 @@ fun MineTab(
     // 二级页进场轻滑淡入。enter 上提到许可详情 early-return 之前保活：
     // 详情打开时二级分支被卸载，返回时若 enter 重建为 0，许可列表会再滑入一次。
     // returning 时目标页直接到位不播进场，只保留当前页的退出动画一段。
-    var enter by remember { mutableFloatStateOf(1f) }
     LaunchedEffect(page) {
         if (page != null) {
             if (returning) {
                 enter = 1f
                 returning = false
             } else {
-                enter = 0f
                 animate(0f, 1f, animationSpec = SecondaryEnterSpec) { value, _ -> enter = value }
             }
         } else {
@@ -308,7 +324,7 @@ fun MineTab(
                 ) {
                     PredictiveBackPage(
                         predictive = vm.predictiveBack,
-                        onBack = { returning = true; selectedLicense = null },
+                        onBack = goBack,
                         onProgress = { backProgress = it },
                     ) {
                         SecondaryPageBackground(vm)
@@ -316,7 +332,7 @@ fun MineTab(
                         Box(modifier = Modifier.fillMaxSize()
                             .padding(top = statusTop)
                             .graphicsLayer { alpha = (detailEnter * 1.5f).coerceAtMost(1f) }) {
-                            MineSubPage(onBack = { returning = true; selectedLicense = null }) {
+                            MineSubPage(onBack = goBack) {
                                 LicenseDetailPage(entry = selectedLicense!!)
                             }
                         }
@@ -388,15 +404,15 @@ fun MineTab(
                             .padding(top = statusTop)
                             .graphicsLayer { alpha = (enter * 1.5f).coerceAtMost(1f) }) {
                         when (page) {
-                                "footprints" -> MineSubPage(onBack = { page = null }) { FootprintsTab(vm = vm) }
-                                "rules" -> MineSubPage(onBack = { page = null }) { ManageTab(vm = vm, onOpenStore = { page = "store" }) }
-                                "store" -> MineSubPage(onBack = { page = null }) { RuleStoreScreen(vm = vm) }
-                                "blocklist" -> MineSubPage(onBack = { page = null }) { BlocklistPage(vm = vm) }
-                                "appearance" -> MineSubPage(onBack = { page = null }) { AppearancePage(vm = vm) }
-                                "backup" -> MineSubPage(onBack = { page = null }) { BackupPage(vm = vm) }
-                                "sponsor" -> MineSubPage(onBack = { page = null }) { SponsorPage() }
-                                "about" -> MineSubPage(onBack = { page = null }) { AboutPage(vm = vm, onLicense = { page = "license" }) }
-                                "update" -> MineSubPage(onBack = { page = null }) { UpdatePage(vm = vm) }
+                                "footprints" -> MineSubPage(onBack = goBack) { FootprintsTab(vm = vm) }
+                                "rules" -> MineSubPage(onBack = goBack) { ManageTab(vm = vm, onOpenStore = { openPage("store") }) }
+                                "store" -> MineSubPage(onBack = goBack) { RuleStoreScreen(vm = vm) }
+                                "blocklist" -> MineSubPage(onBack = goBack) { BlocklistPage(vm = vm) }
+                                "appearance" -> MineSubPage(onBack = goBack) { AppearancePage(vm = vm) }
+                                "backup" -> MineSubPage(onBack = goBack) { BackupPage(vm = vm) }
+                                "sponsor" -> MineSubPage(onBack = goBack) { SponsorPage() }
+                                "about" -> MineSubPage(onBack = goBack) { AboutPage(vm = vm, onLicense = { openPage("license") }) }
+                                "update" -> MineSubPage(onBack = goBack) { UpdatePage(vm = vm) }
                                 "license" -> MineSubPage(onBack = goBack) {
                                     LicensePage(onEntryClick = { selectedLicense = it })
                                 }
