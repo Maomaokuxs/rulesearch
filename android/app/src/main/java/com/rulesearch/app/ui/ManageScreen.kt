@@ -91,9 +91,7 @@ fun ManageTab(vm: SearchViewModel, onOpenStore: () -> Unit = {}) {
     var selectedRules by remember { mutableStateOf<Set<String>>(emptySet()) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var batchDeleting by remember { mutableStateOf(false) }
-    var showDelistedConfirm by remember { mutableStateOf(false) }
     var pendingDeleteRule by remember { mutableStateOf<RuleUi?>(null) }
-    var deletingDelisted by remember { mutableStateOf(false) }
 
     // 进管理页对比一次商店清单：本地有、清单无的官方规则标已下线
     LaunchedEffect(Unit) {
@@ -345,50 +343,6 @@ fun ManageTab(vm: SearchViewModel, onOpenStore: () -> Unit = {}) {
                         }
                     },
                 )
-            }
-
-            // 已下线提示：商店已移除但本地还装着，可一键删除
-            val delisted = vm.rules.filter { it.name in vm.delistedRules }
-            if (delisted.isNotEmpty() && !multiSelect) {
-                Column(
-                    modifier = Modifier.fillMaxWidth()
-                        .padding(start = 16.dp, end = 16.dp, top = 12.dp)
-                        .clip(glassCardShape(16.dp))
-                        .background(cardBackground())
-                        .glassEdge(glassCardShape(16.dp))
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                ) {
-                    Text(
-                        text = "有 ${delisted.size} 条规则已下线",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 16.sp,
-                        color = MiuixTheme.colorScheme.error,
-                    )
-                    Text(
-                        text = delisted.joinToString("、") { it.name } +
-                            " 已从规则商店移除，不再更新，可删除。",
-                        fontSize = 13.sp,
-                        color = MiuixTheme.colorScheme.secondary,
-                        modifier = Modifier.padding(top = 6.dp),
-                    )
-                    Box(
-                        modifier = Modifier.padding(top = 12.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(MiuixTheme.colorScheme.primary)
-                            .clickable(enabled = !deletingDelisted) {
-                                showDelistedConfirm = true
-                            }
-                            .padding(horizontal = 20.dp, vertical = 10.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = if (deletingDelisted) "删除中…" else "一键删除已下线规则",
-                            color = MiuixTheme.colorScheme.onPrimary,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-                }
             }
 
             // 规则列表：按网盘/磁力分组，一组一张卡，卡内靠留白分行、无分割线
@@ -669,58 +623,6 @@ fun ManageTab(vm: SearchViewModel, onOpenStore: () -> Unit = {}) {
                         },
                         modifier = Modifier.weight(1f),
                     ) { Text("删除") }
-                }
-            }
-        }
-    }
-
-    // 已下线一键删除确认弹窗
-    if (showDelistedConfirm) {
-        Dialog(onDismissRequest = { showDelistedConfirm = false }) {
-            Card(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 28.dp),
-                insideMargin = PaddingValues(20.dp),
-                colors = glassCardColors(),
-            ) {
-                Text(
-                    text = "删除 ${vm.delistedRules.size} 条已下线规则？",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp,
-                )
-                Text(
-                    text = vm.delistedRules.joinToString("、") +
-                        " 已从规则商店移除，删除后无法恢复。",
-                    fontSize = 13.sp,
-                    color = MiuixTheme.colorScheme.secondary,
-                    modifier = Modifier.padding(top = 12.dp),
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Button(
-                        onClick = { showDelistedConfirm = false },
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Text("取消")
-                    }
-                    Button(
-                        onClick = {
-                            showDelistedConfirm = false
-                            scope.launch {
-                                deletingDelisted = true
-                                val (done, failed) = vm.deleteDelistedRules()
-                                deletingDelisted = false
-                                toast(
-                                    if (failed == 0) "已删除 $done 条已下线规则"
-                                    else "已删除 $done 条，$failed 条失败",
-                                )
-                            }
-                        },
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Text("删除")
-                    }
                 }
             }
         }

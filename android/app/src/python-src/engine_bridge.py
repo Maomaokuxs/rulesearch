@@ -124,17 +124,7 @@ def _load_blocklists():
     用户词表里历史残留的内置词也剔除，免得内置词借用户文件被计数。
     """
     strong, weak = _read_builtin_tiers()
-    # 内置词表可关：Kotlin 层把开关写 state/builtin_filter_enabled.txt
-    if _user_rules_dir:
-        flag = os.path.join(
-            os.path.dirname(_user_rules_dir), "state", "builtin_filter_enabled.txt"
-        )
-        try:
-            with open(flag, encoding="utf-8") as f:
-                if f.read().strip() == "0":
-                    strong, weak = [], []
-        except OSError:
-            pass
+    # 内置过滤始终强制生效，无开关
     builtin_lower = {w.lower() for w in strong + weak}
     user = [
         w

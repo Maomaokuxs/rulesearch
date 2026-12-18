@@ -214,28 +214,6 @@ fun BlocklistPage(vm: SearchViewModel) {
                 color = MiuixTheme.colorScheme.onSurface,
             )
         }
-        Row(
-            modifier = Modifier.fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, top = 8.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(cardBackground())
-                .clickable { vm.updateBuiltinFilterEnabled(!vm.builtinFilterEnabled) }
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = "内置过滤词表 · ${vm.builtinBlockedWords.size} 个",
-                fontSize = 13.sp,
-                color = MiuixTheme.colorScheme.secondary,
-            )
-            Text(
-                text = if (vm.builtinFilterEnabled) "已开启" else "已关闭",
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
-                color = MiuixTheme.colorScheme.primary,
-            )
-        }
         LazyColumn(
             modifier = Modifier.fillMaxSize().weight(1f),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp + LocalFloatingBarInset.current),
@@ -387,7 +365,7 @@ fun BlocklistPage(vm: SearchViewModel) {
             }
             item {
                 Text(
-                    text = "内置过滤词（只读，点上方开关可整体关闭）",
+                    text = "内置过滤词（只读，始终生效）",
                     fontSize = 13.sp,
                     color = MiuixTheme.colorScheme.secondary,
                     modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
