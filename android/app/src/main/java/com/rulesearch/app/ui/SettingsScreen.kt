@@ -363,29 +363,6 @@ fun BlocklistPage(vm: SearchViewModel) {
                     }
                 }
             }
-            item {
-                Text(
-                    text = "内置过滤词（只读，始终生效）",
-                    fontSize = 13.sp,
-                    color = MiuixTheme.colorScheme.secondary,
-                    modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
-                )
-            }
-            item {
-                Box(
-                    modifier = Modifier.fillMaxWidth()
-                        .clip(glassCardShape(16.dp))
-                        .background(cardBackground())
-                        .glassEdge(glassCardShape(16.dp))
-                        .padding(16.dp),
-                ) {
-                    Text(
-                        text = vm.builtinBlockedWords.joinToString("、"),
-                        fontSize = 13.sp,
-                        color = MiuixTheme.colorScheme.secondary,
-                    )
-                }
-            }
         }
     }
 
