@@ -336,7 +336,7 @@ internal fun ResultsView(
                                             keyword = keyword,
                                             modifier = Modifier
                                                 .animateItem(
-                                                    placementSpec = tween(220, easing = FastOutSlowInEasing),
+                                                    placementSpec = if (vm.loading) null else tween(220, easing = FastOutSlowInEasing),
                                                     fadeInSpec = null,
                                                     fadeOutSpec = tween(150),
                                                 )
@@ -529,7 +529,7 @@ private class EnterStagger {
         val now = SystemClock.uptimeMillis()
         if (now - lastMs > 120L) countInBatch = 0
         lastMs = now
-        val delay = minOf(countInBatch * 70, 560)
+        val delay = minOf(countInBatch * 35, 210)
         countInBatch++
         return delay
     }

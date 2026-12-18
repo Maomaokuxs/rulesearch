@@ -1279,6 +1279,21 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
                 val semaphore = Semaphore(8)
                 val seenUrls = mutableSetOf<String>()
                 var filteredSum = 0
+                // 结果合并刷新：多源并发回来时攒 100ms 一批再上屏，
+                // 避免每批都全量重组+列表 diff 打断入场动画
+                val pendingFresh = mutableListOf<SearchResultUi>()
+                var lastFlushMs = 0L
+                fun flushFresh(force: Boolean = false) {
+                    synchronized(pendingFresh) {
+                        val now = SystemClock.uptimeMillis()
+                        if (pendingFresh.isEmpty()) return
+                        if (!force && now - lastFlushMs < 100L) return
+                        lastFlushMs = now
+                        val batch = pendingFresh.toList()
+                        pendingFresh.clear()
+                        if (searchGen == gen) results = results + batch
+                    }
+                }
                 names.map { name ->
                     async {
                       try {
@@ -1316,7 +1331,10 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
                         }
                         val fresh = parseResultArray(o.optJSONArray("results"))
                             .filter { seenUrls.add(normalizeUrl(it.url)) }
-                        if (fresh.isNotEmpty()) results = results + fresh
+                        if (fresh.isNotEmpty()) {
+                            synchronized(pendingFresh) { pendingFresh.addAll(fresh) }
+                            flushFresh()
+                        }
                         val filteredDelta = o.optInt("filtered")
                         filteredSum += filteredDelta
                         filteredCount = filteredSum
@@ -1338,6 +1356,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
                       }
                     }
                 }.awaitAll()
+                flushFresh(force = true)
                 if (searchGen != gen) return@launch
                 searchElapsedSec = (SystemClock.uptimeMillis() - startMs) / 1000.0
                 // 全部规则都失败：明确报网络/来源错误，不装作没搜到
@@ -2681,8 +2700,10 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
             }
         return when (sortMode) {
             SortMode.DEFAULT -> {
+                // 搜索中不做相关性排序：新结果按到达顺序追加，不插队顶走
+                // 已入场卡片（位移动画反复重启是弹出卡顿主因）；搜完一次排序
                 val kw = searchedKeyword.trim()
-                if (kw.isEmpty()) list
+                if (kw.isEmpty() || loading) list
                 else list.sortedByDescending { relevanceScore(it.title, kw) }
             }
             SortMode.SIZE_DESC ->
