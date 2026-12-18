@@ -456,6 +456,60 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
     private val linkCheckCache = ConcurrentHashMap<String, Pair<LinkStatus, Long>>()
     private val linkStatusLock = Any()
     private var pendingLinkCheck = false
+
+    // 结果上屏队列：子 pager 滑动期间暂缓写入 results，
+    // 避免两页 LazyColumn 在切换动画中反复 diff/重组抢帧；停稳后一次上屏。
+    @Volatile private var resultPagerScrolling = false
+    private val pendingFreshLock = Any()
+    private val pendingFreshResults = mutableListOf<SearchResultUi>()
+    private var pendingFreshGen = -1
+    private var lastResultFlushMs = 0L
+    private var resultFlushScheduled = false
+
+    fun setResultPagerScrolling(scrolling: Boolean) {
+        resultPagerScrolling = scrolling
+        if (!scrolling) flushPendingResults(force = true)
+    }
+
+    private fun queueFreshResults(gen: Int, fresh: List<SearchResultUi>) {
+        synchronized(pendingFreshLock) {
+            if (pendingFreshGen != gen) {
+                pendingFreshResults.clear()
+                pendingFreshGen = gen
+                lastResultFlushMs = 0L
+            }
+            pendingFreshResults.addAll(fresh)
+        }
+        flushPendingResults()
+    }
+
+    private fun flushPendingResults(force: Boolean = false) {
+        var scheduleDelayMs = -1L
+        synchronized(pendingFreshLock) {
+            if (pendingFreshResults.isEmpty()) return
+            if (resultPagerScrolling) return
+            val now = SystemClock.uptimeMillis()
+            val waitMs = 200L - (now - lastResultFlushMs)
+            if (!force && waitMs > 0L) {
+                if (!resultFlushScheduled) {
+                    resultFlushScheduled = true
+                    scheduleDelayMs = waitMs
+                }
+                return
+            }
+            lastResultFlushMs = now
+            val batch = pendingFreshResults.toList()
+            pendingFreshResults.clear()
+            if (pendingFreshGen == searchGen) results = results + batch
+        }
+        if (scheduleDelayMs >= 0L) {
+            viewModelScope.launch {
+                delay(scheduleDelayMs)
+                synchronized(pendingFreshLock) { resultFlushScheduled = false }
+                flushPendingResults(force = true)
+            }
+        }
+    }
     /** 检测任务代号：旧检测收尾时不再动 checkingLinks，避免覆盖新检测的状态 */
     private var checkGen = 0
     /** 当前选中的 tab（按分组顺序：网盘在前，磁力在后） */
@@ -1166,6 +1220,11 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** 健康落盘走 IO：搜索涌现期在主线程写文件会直接掉帧。 */
+    private fun savePersistedHealthAsync(map: Map<String, RuleHealth>) {
+        viewModelScope.launch(Dispatchers.IO) { savePersistedHealth(map) }
+    }
+
     fun selectTab(i: Int) {
         selectedTab = i
     }
@@ -1197,7 +1256,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
     private fun clearHealth(name: String) {
         if (name in ruleHealth) {
             ruleHealth = ruleHealth - name
-            savePersistedHealth(ruleHealth)
+            savePersistedHealthAsync(ruleHealth)
         }
     }
 
@@ -1280,21 +1339,8 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
                 val semaphore = Semaphore(8)
                 val seenUrls = mutableSetOf<String>()
                 var filteredSum = 0
-                // 结果合并刷新：多源并发回来时攒 100ms 一批再上屏，
-                // 避免每批都全量重组+列表 diff 打断入场动画
-                val pendingFresh = mutableListOf<SearchResultUi>()
-                var lastFlushMs = 0L
-                fun flushFresh(force: Boolean = false) {
-                    synchronized(pendingFresh) {
-                        val now = SystemClock.uptimeMillis()
-                        if (pendingFresh.isEmpty()) return
-                        if (!force && now - lastFlushMs < 100L) return
-                        lastFlushMs = now
-                        val batch = pendingFresh.toList()
-                        pendingFresh.clear()
-                        if (searchGen == gen) results = results + batch
-                    }
-                }
+                // 结果合并刷新：攒 200ms 一批再上屏，子 pager 滑动期间
+                // 由 queueFreshResults 暂缓，停稳后一次上屏（见字段区）。
                 names.map { name ->
                     async {
                       try {
@@ -1307,9 +1353,17 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
                             }
                         }
                         if (searchGen != gen) return@async
-                        val o = JSONObject(jsonStr)
-                        val ruleError = if (o.isNull("error")) null
-                            else o.optString("error").ifEmpty { null }
+                        // JSON 解析/去重归一在 Default 线程：涌现期在主线程
+                        // 解析几百条会挤占子 pager 切换与卡片入场动画帧。
+                        val parsed = withContext(Dispatchers.Default) {
+                            val o = JSONObject(jsonStr)
+                            val err = if (o.isNull("error")) null
+                                else o.optString("error").ifEmpty { null }
+                            val freshParsed = parseResultArray(o.optJSONArray("results"))
+                                .filter { synchronized(seenUrls) { seenUrls.add(normalizeUrl(it.url)) } }
+                            Triple(err, freshParsed, o.optInt("filtered") to o.optInt("filtered_total"))
+                        }
+                        val ruleError = parsed.first
                         if (ruleError != null) {
                             searchFailedRules++
                             // 搜索成败回写健康：连续失败 2 次标失效，
@@ -1326,20 +1380,16 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
                                 version = ver,
                                 failStreak = streak,
                             ))
-                            savePersistedHealth(ruleHealth)
+                            savePersistedHealthAsync(ruleHealth)
                         } else if (ruleHealth[name]?.let { !it.ok || it.failStreak > 0 } == true) {
                             clearHealth(name)
                         }
-                        val fresh = parseResultArray(o.optJSONArray("results"))
-                            .filter { seenUrls.add(normalizeUrl(it.url)) }
-                        if (fresh.isNotEmpty()) {
-                            synchronized(pendingFresh) { pendingFresh.addAll(fresh) }
-                            flushFresh()
-                        }
-                        val filteredDelta = o.optInt("filtered")
+                        val fresh = parsed.second
+                        if (fresh.isNotEmpty()) queueFreshResults(gen, fresh)
+                        val filteredDelta = parsed.third.first
                         filteredSum += filteredDelta
                         filteredCount = filteredSum
-                        searchFilteredTotal += o.optInt("filtered_total")
+                        searchFilteredTotal += parsed.third.second
                         // 累计过滤数逐条累加落盘：流式搜索中途返回/取消时，
                         // 已拦截的条数也不能丢。口径只统计用户添加的过滤词，
                         // 内置词拦截由 Python 侧排除在 filtered 之外
@@ -1357,7 +1407,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
                       }
                     }
                 }.awaitAll()
-                flushFresh(force = true)
+                flushPendingResults(force = true)
                 if (searchGen != gen) return@launch
                 searchElapsedSec = (SystemClock.uptimeMillis() - startMs) / 1000.0
                 // 全部规则都失败：明确报网络/来源错误，不装作没搜到
@@ -2556,12 +2606,11 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
      * 两组恒定存在（可为空）：流式搜索中分段位置不跳、计数实时涨。
      */
     val groupedResults: List<Pair<String, List<SearchResultUi>>> by derivedStateOf {
-        val groups = results.groupBy { it.kind }
-        listOf(
-            // 未知 kind 归网盘：子 pager 固定两页，第三组会让分段与页面对不上
-            "网盘" to results.filter { it.kind != "magnet" },
-            "磁力" to (groups["magnet"] ?: emptyList()),
-        )
+        val pan = ArrayList<SearchResultUi>()
+        val magnet = ArrayList<SearchResultUi>()
+        // 未知 kind 归网盘：子 pager 固定两页，第三组会让分段与页面对不上
+        for (r in results) if (r.kind == "magnet") magnet.add(r) else pan.add(r)
+        listOf("网盘" to pan, "磁力" to magnet)
     }
 
     /** tab 标题（按实际有结果的分组） */
@@ -2679,46 +2728,37 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
     /** 当前 tab 的结果（含可访问筛选、网盘品牌筛选和排序） */
     /** 指定子页（网盘/磁力）的结果列表，子 pager 每页一份。 */
     fun tabResults(index: Int): List<SearchResultUi> {
-        val list = (groupedResults.getOrNull(index)?.second ?: emptyList())
-            // 只显示可访问：检测失效的隐藏，未检测/检测中/未测出/磁力保留
-            .filter {
-                // 只藏确认失效的；未检测/检测中/未测出保留（与注释口径一致）
-                !onlyReachable || linkStatus[it.url] != LinkStatus.Unreachable
-            }
-            // 网盘品牌筛选：非网盘链接（磁力等）不受影响
-            .filter { r ->
-                val brand = panBrandOf(r.url)
-                brand == null || brand !in hiddenPanBrands
-            }
-            // 文件大小筛选：无大小信息的不过滤
-            .filter { r ->
-                val bytes = parseSizeBytes(r.size)
-                bytes == null || when (sizeFilter) {
-                    SizeFilter.ALL -> true
-                    SizeFilter.SMALL -> bytes < 1L * 1024 * 1024 * 1024
-                    SizeFilter.MEDIUM -> bytes in (1L * 1024 * 1024 * 1024)..(5L * 1024 * 1024 * 1024)
-                    SizeFilter.LARGE -> bytes > 5L * 1024 * 1024 * 1024
-                }
-            }
-            // 更新时间筛选：解析失败的不过滤
-            .filter { r ->
-                val ms = parseTimeMs(r.time)
-                ms == null || when (timeFilter) {
-                    TimeFilter.ALL -> true
-                    TimeFilter.TODAY -> {
-                        val fmt = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault())
-                        fmt.format(java.util.Date(ms)) == fmt.format(java.util.Date())
+        val base = groupedResults.getOrNull(index)?.second ?: emptyList()
+        // 快路：无筛选且默认排序时直接用分组列表。旧实现每批结果都对
+        // 全量结果逐条解析品牌/大小/时间（正则+日期解析），涌现期
+        // 每 100ms 在主线程重算两页，是切页与入场卡顿的大头。
+        val noFilters = !onlyReachable && hiddenPanBrands.isEmpty() &&
+            sizeFilter == SizeFilter.ALL && timeFilter == TimeFilter.ALL
+        val list = if (noFilters) base else base.filter { r ->
+            (!onlyReachable || linkStatus[r.url] != LinkStatus.Unreachable) &&
+                (hiddenPanBrands.isEmpty() || panBrandOf(r.url)?.let { it !in hiddenPanBrands } != false) &&
+                (sizeFilter == SizeFilter.ALL || parseSizeBytes(r.size)?.let { bytes ->
+                    when (sizeFilter) {
+                        SizeFilter.ALL -> true
+                        SizeFilter.SMALL -> bytes < 1L * 1024 * 1024 * 1024
+                        SizeFilter.MEDIUM -> bytes in (1L * 1024 * 1024 * 1024)..(5L * 1024 * 1024 * 1024)
+                        SizeFilter.LARGE -> bytes > 5L * 1024 * 1024 * 1024
                     }
-                    TimeFilter.LAST_3_DAYS -> {
-                        val diff = System.currentTimeMillis() - ms
-                        diff in -86_400_000L..3L * 24 * 60 * 60 * 1000
+                } != false) &&
+                (timeFilter == TimeFilter.ALL || parseTimeMs(r.time)?.let { ms ->
+                    when (timeFilter) {
+                        TimeFilter.ALL -> true
+                        TimeFilter.TODAY -> {
+                            val fmt = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault())
+                            fmt.format(java.util.Date(ms)) == fmt.format(java.util.Date())
+                        }
+                        TimeFilter.LAST_3_DAYS ->
+                            System.currentTimeMillis() - ms in -86_400_000L..3L * 24 * 60 * 60 * 1000
+                        TimeFilter.LAST_7_DAYS ->
+                            System.currentTimeMillis() - ms in -86_400_000L..7L * 24 * 60 * 60 * 1000
                     }
-                    TimeFilter.LAST_7_DAYS -> {
-                        val diff = System.currentTimeMillis() - ms
-                        diff in -86_400_000L..7L * 24 * 60 * 60 * 1000
-                    }
-                }
-            }
+                } != false)
+        }
         return when (sortMode) {
             SortMode.DEFAULT -> {
                 // 搜索中不做相关性排序：新结果按到达顺序追加，不插队顶走
