@@ -39,6 +39,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -96,6 +98,16 @@ internal fun ResultsView(
         if (vm.selectedTab != subPagerState.currentPage) {
             vm.selectTab(subPagerState.currentPage)
         }
+    }
+    // 子 pager 滑动期间通知 VM 暂缓结果上屏，停稳后一次刷新，
+    // 避免涌现期切网盘/磁力时两页列表 diff 与切换动画抢帧。
+    LaunchedEffect(subPagerState) {
+        snapshotFlow { subPagerState.isScrollInProgress }.collect { scrolling ->
+            vm.setResultPagerScrolling(scrolling)
+        }
+    }
+    DisposableEffect(Unit) {
+        onDispose { vm.setResultPagerScrolling(false) }
     }
     LaunchedEffect(vm.selectedTab) {
         if (subPagerState.currentPage != vm.selectedTab &&
@@ -336,10 +348,16 @@ internal fun ResultsView(
                                             r = r,
                                             keyword = keyword,
                                             modifier = Modifier
-                                                .animateItem(
-                                                    placementSpec = if (vm.loading) null else tween(220, easing = FastOutSlowInEasing),
-                                                    fadeInSpec = null,
-                                                    fadeOutSpec = tween(150),
+                                                // 搜索涌现期不挂 animateItem：每批上屏
+                                                // 都要为可见卡片建位移/淡出动画对象，
+                                                // 与入场和切页动画叠加抢帧；搜完排序
+                                                // 时再启用一次滑动归位。
+                                                .then(
+                                                    if (vm.loading) Modifier else Modifier.animateItem(
+                                                        placementSpec = tween(220, easing = FastOutSlowInEasing),
+                                                        fadeInSpec = null,
+                                                        fadeOutSpec = tween(150),
+                                                    )
                                                 )
                                                 .graphicsLayer {
                                                     alpha = enterProgress
