@@ -253,7 +253,7 @@ fun ResultSheet(
                 )
                 SheetTextButton(label = "复制") {
                     clipboard.setText(AnnotatedString(result.url))
-                    toast("链接已复制")
+                    toast("复制成功")
                 }
             }
             // 提取码：单独大字展示，点按复制
@@ -265,7 +265,7 @@ fun ResultSheet(
                         .background(cardGray())
                         .clickable {
                             clipboard.setText(AnnotatedString(code))
-                            toast("提取码已复制")
+                            toast("复制成功")
                         }
                         .padding(vertical = 14.dp),
                 ) {

@@ -87,7 +87,7 @@ fun FavoritesTab(vm: SearchViewModel) {
     fun copySelected() {
         val text = selectedFavorites.joinToString("\n") { it.url }
         clipboard.setText(AnnotatedString(text))
-        Toast.makeText(context, "已复制 ${selectedFavorites.size} 条链接", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, "复制成功", Toast.LENGTH_SHORT).show()
     }
 
     fun shareSelected() {
@@ -317,47 +317,17 @@ fun FavoritesTab(vm: SearchViewModel) {
 
     // 删除确认（取消收藏，删前确认与规则管理删除一致）
     if (showDeleteConfirm) {
-        Dialog(onDismissRequest = { showDeleteConfirm = false }) {
-            Card(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 28.dp),
-                insideMargin = PaddingValues(20.dp),
-                colors = glassCardColors(),
-            ) {
-                Text(
-                    text = "删除 ${selectedUrls.size} 条收藏？",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp,
-                    color = MiuixTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = "删除后无法恢复",
-                    fontSize = 13.sp,
-                    color = MiuixTheme.colorScheme.secondary,
-                    modifier = Modifier.padding(top = 12.dp),
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Button(
-                        onClick = { showDeleteConfirm = false },
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Text("取消")
-                    }
-                    Button(
-                        onClick = {
-                            showDeleteConfirm = false
-                            selectedUrls.toList().forEach { vm.removeFavorite(it) }
-                            exitMultiSelect()
-                        },
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Text("删除")
-                    }
-                }
-            }
-        }
+        ConfirmDialog(
+            title = "删除 ${selectedUrls.size} 条收藏？",
+            message = "删除后无法恢复",
+            confirmText = "删除",
+            onDismiss = { showDeleteConfirm = false },
+            onConfirm = {
+                showDeleteConfirm = false
+                selectedUrls.toList().forEach { vm.removeFavorite(it) }
+                exitMultiSelect()
+            },
+        )
     }
 
     // 点收藏条目：同样走详情弹层（可复制/打开/取消收藏）

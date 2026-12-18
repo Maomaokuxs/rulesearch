@@ -120,7 +120,7 @@ internal fun ResultsView(
                 ) {
                     val text = vm.selectedResults().joinToString("\n") { it.url }
                     clipboard.setText(AnnotatedString(text))
-                    Toast.makeText(context, "已复制 ${vm.selectedUrls.size} 条链接", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "复制成功", Toast.LENGTH_SHORT).show()
                 },
                 CapsuleAction(
                     label = "分享",
@@ -483,7 +483,7 @@ private fun SelectionBar(vm: SearchViewModel) {
     fun copySelected() {
         val text = vm.selectedResults().joinToString("\n") { it.url }
         clipboard.setText(AnnotatedString(text))
-        Toast.makeText(context, "已复制 $count 条链接", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, "复制成功", Toast.LENGTH_SHORT).show()
     }
 
     fun shareSelected() {

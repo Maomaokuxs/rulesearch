@@ -166,8 +166,6 @@ fun AppRoot(
     initialKeyword: String? = null,
     onInitialKeywordConsumed: () -> Unit = {},
     autoOpenDialog: Boolean = false,
-    clipboardLink: String? = null,
-    onClipboardConsumed: () -> Unit = {},
 ) {
     // 0=搜索，1=收藏，2=我的
     val pagerState = rememberPagerState(pageCount = { 3 })
@@ -429,13 +427,6 @@ fun AppRoot(
         // 更新弹窗（根部宿主，启动自动检查命中时任何页面可弹）
         UpdateDialogHost(vm = vm)
 
-        // 剪贴板嗅探到链接：弹窗询问是否打开
-        if (clipboardLink != null) {
-            ClipboardLinkDialog(
-                link = clipboardLink,
-                onDismiss = onClipboardConsumed,
-            )
-        }
     }
 }
 
@@ -784,64 +775,3 @@ private fun CapsuleSelectionContent(sel: CapsuleSelection, liquid: Boolean, dark
     }
 }
 
-/** 剪贴板链接提示弹窗。 */
-@Composable
-private fun ClipboardLinkDialog(link: String, onDismiss: () -> Unit) {
-    val context = LocalContext.current
-    val isMagnet = link.startsWith("magnet:", ignoreCase = true)
-    var showNoDl by remember { mutableStateOf(false) }
-
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        Card(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 28.dp),
-            insideMargin = PaddingValues(20.dp),
-            colors = glassCardColors(),
-        ) {
-            Text(
-                text = "检测到剪贴板链接",
-                fontWeight = FontWeight.Medium,
-                fontSize = 16.sp,
-            )
-            Text(
-                text = link,
-                fontSize = 13.sp,
-                color = MiuixTheme.colorScheme.secondary,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 8.dp),
-            )
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
-            ) {
-                Button(
-                    onClick = onDismiss,
-                ) {
-                    Text("忽略")
-                }
-                Button(
-                    onClick = {
-                        if (openLink(context, link) { showNoDl = true }) {
-                            onDismiss()
-                        }
-                    },
-                ) {
-                    Text(if (isMagnet) "用下载器打开" else "打开链接")
-                }
-            }
-        }
-    }
-
-    if (showNoDl) {
-        NoDownloaderDialog(
-            link = link,
-            onDismiss = {
-                showNoDl = false
-                onDismiss()
-            },
-        )
-    }
-}
