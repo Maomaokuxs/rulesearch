@@ -3,6 +3,7 @@
 rules/ 目录与本文件同级（构建时由 gradle syncPython 任务从仓库根目录同步）。
 用户自建规则放在 Kotlin 层传入的 user_rules_dir，同名时覆盖内置规则。
 """
+import hashlib
 import json
 import os
 import re
@@ -123,6 +124,17 @@ def _load_blocklists():
     用户词表里历史残留的内置词也剔除，免得内置词借用户文件被计数。
     """
     strong, weak = _read_builtin_tiers()
+    # 内置词表可关：Kotlin 层把开关写 state/builtin_filter_enabled.txt
+    if _user_rules_dir:
+        flag = os.path.join(
+            os.path.dirname(_user_rules_dir), "state", "builtin_filter_enabled.txt"
+        )
+        try:
+            with open(flag, encoding="utf-8") as f:
+                if f.read().strip() == "0":
+                    strong, weak = [], []
+        except OSError:
+            pass
     builtin_lower = {w.lower() for w in strong + weak}
     user = [
         w
@@ -171,7 +183,14 @@ def _rules():
             names = {r.name for r in user_rules}
             # 同名用户规则覆盖内置规则
             rules = user_rules + [r for r in rules if r.name not in names]
-        _rules_cache = rules
+        # 同名只留一条（用户规则在前优先），防管理/搜索双条不一致
+        seen = set()
+        deduped = []
+        for r in rules:
+            if r.name not in seen:
+                seen.add(r.name)
+                deduped.append(r)
+        _rules_cache = deduped
     return _rules_cache
 
 
@@ -207,6 +226,7 @@ def list_rules():
                 "source": "user" if _is_user_rule(r) else "builtin",
                 "version": meta["version"],
                 "has_update_url": bool(meta["update_url"]),
+                "enabled": bool(getattr(r, "enabled", True)),
             }
         )
     return json.dumps(items, ensure_ascii=False)
@@ -251,6 +271,8 @@ def search_one(name, keyword):
         )
     builtin, user = _load_blocklists()
     _, weak = _read_builtin_tiers()
+    if not builtin:
+        weak = []
     strong = [w.strip().lower() for w in builtin + user if w.strip()]
     weak_words = [w.strip().lower() for w in weak if w.strip()]
     count_words = [w.strip().lower() for w in user if w.strip()]
@@ -340,6 +362,35 @@ def get_rule_yaml(name):
         return ""
 
 
+def _ver_key(v):
+    parts = []
+    for x in str(v or "").strip().lstrip("v").split("."):
+        try:
+            parts.append(int(x))
+        except ValueError:
+            parts.append(0)
+    return parts
+
+
+def _is_newer(new_ver, cur_ver):
+    """只认严格更新的版本，防清单回退导致降级覆盖。"""
+    if not new_ver:
+        return False
+    if not cur_ver:
+        return True
+    a, b = _ver_key(new_ver), _ver_key(cur_ver)
+    n = max(len(a), len(b))
+    return a + [0] * (n - len(a)) > b + [0] * (n - len(b))
+
+
+def _file_sha256(path):
+    try:
+        with open(path, "rb") as f:
+            return hashlib.sha256(f.read()).hexdigest()
+    except OSError:
+        return ""
+
+
 def _fetch_rule_yaml(url):
     """下载并校验一条规则，返回 (name, version, yaml_text)。"""
     text = _http_get_text(url)
@@ -370,12 +421,19 @@ def check_updates():
         filename = entry.get("file") or os.path.basename(url)
         if not name or not url:
             continue
-        # 先拿清单里的 version 比对，没变的不下载 yaml
+        # 先拿清单里的 version+hash 比对：同版同内容不下载；
+        # 同版内容变了（清单修内容/本地改过）也提示，可重装覆盖
         manifest_ver = str(entry.get("version") or "")
+        manifest_sha = str(entry.get("sha256") or "")
+        local_modified = False
         if name in local:
             current_ver = _rule_meta(local[name])["version"]
-            if manifest_ver and manifest_ver == current_ver:
-                continue
+            if manifest_ver and not _is_newer(manifest_ver, current_ver):
+                if manifest_ver != current_ver:
+                    continue  # 清单版本更旧，不降级
+                if not manifest_sha or manifest_sha == _file_sha256(local[name].path):
+                    continue
+                local_modified = True
         try:
             remote_name, new_ver, new_yaml = _fetch_rule_yaml(url)
             if remote_name != name:
@@ -394,7 +452,7 @@ def check_updates():
                 )
             else:
                 current_ver = _rule_meta(local[name])["version"]
-                if new_ver and new_ver != current_ver:
+                if _is_newer(new_ver, current_ver) or local_modified:
                     out.append(
                         {
                             "name": name,
@@ -403,6 +461,7 @@ def check_updates():
                             "new_yaml": new_yaml,
                             "file": filename,
                             "is_new": False,
+                            "local_modified": local_modified,
                         }
                     )
         except Exception:  # noqa: BLE001 —— 单条查不到就跳过
@@ -427,7 +486,7 @@ def _check_updates_legacy():
             remote_name, new_ver, new_yaml = _fetch_rule_yaml(url)
             if remote_name != r.name:
                 failed += 1
-            elif new_ver and new_ver != meta["version"]:
+            elif _is_newer(new_ver, meta["version"]):
                 out.append(
                     {
                         "name": r.name,
@@ -492,6 +551,46 @@ def _fetch_manifest():
     return entries
 
 
+def delisted_rules():
+    """本地已装、商店清单已无的官方规则（已下线）。
+
+    只认 update_url 指向官方仓库 rules/ 的用户规则：自建/导入的
+    第三方规则不在商店清单里是正常的，不能误报下线。清单拉不到
+    或为空时返回 error，Kotlin 层保留旧标记、不做任何删除提示。
+    """
+    try:
+        entries = _fetch_manifest()
+    except Exception:  # noqa: BLE001
+        return json.dumps(
+            [{"error": "清单拉取失败"}], ensure_ascii=False
+        )
+    names = {
+        e.get("name")
+        for e in entries
+        if isinstance(e, dict) and e.get("name")
+    }
+    if not names:
+        return json.dumps(
+            [{"error": "清单为空"}], ensure_ascii=False
+        )
+    official_prefix = _RAW_BASE + "rules/"
+    out = []
+    for rule in _rules():
+        if not _is_user_rule(rule) or rule.name in names:
+            continue
+        meta = _rule_meta(rule)
+        if meta["update_url"].startswith(official_prefix):
+            out.append(
+                {
+                    "name": rule.name,
+                    "type": rule.type,
+                    "version": meta["version"],
+                    "file": os.path.basename(rule.path),
+                }
+            )
+    return json.dumps(out, ensure_ascii=False)
+
+
 def fetch_store():
     """规则商店：拉清单并与本地比 version，返回每条的安装状态。
 
@@ -528,7 +627,7 @@ def fetch_store():
         if name in local:
             local_ver = _rule_meta(local[name])["version"]
             item["local_version"] = local_ver
-            item["status"] = "update" if (ver and ver != local_ver) else "installed"
+            item["status"] = "update" if _is_newer(ver, local_ver) else "installed"
         else:
             item["local_version"] = ""
             item["status"] = "new"
@@ -543,9 +642,10 @@ _MODULE_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 
 def _download_hook_if_missing(yaml_text):
-    """yaml 声明了 hook 且本地 hooks 目录没有对应模块时，一并下载。
+    """yaml 声明了 hook 时同步最新 hook（不只缺失时）。
 
-    已打包进 APK 的钩子不重复下载；下载的 py 先编译校验再写入。
+    下载的 py 先编译校验再写入用户目录；下载失败保留旧 hook 不报错，
+    规则本体更新不被 hook 网络问题拖死。
     """
     try:
         data = yaml.safe_load(yaml_text) or {}
@@ -557,17 +657,24 @@ def _download_hook_if_missing(yaml_text):
     module = hook.split(":", 1)[0].strip()
     if not _MODULE_RE.match(module):
         return
-    # 内置 hook 目录（APK 自带）与用户 hook 目录（商店下载）都认；
-    # 新下载的 hook 写用户目录，升级重装也不会丢
-    for d in (os.path.join(_HERE, "hooks"), _user_hooks_dir()):
-        if d and os.path.exists(os.path.join(d, module + ".py")):
-            return
-    text = _http_get_text(_HOOKS_URL_BASE + module + ".py")
-    compile(text, module + ".py", "exec")
+    try:
+        text = _http_get_text(_HOOKS_URL_BASE + module + ".py")
+        compile(text, module + ".py", "exec")
+    except Exception:  # noqa: BLE001 —— 拉不到就用现有 hook
+        return
     hooks_dir = _user_hooks_dir() or os.path.join(_HERE, "hooks")
     os.makedirs(hooks_dir, exist_ok=True)
-    with open(os.path.join(hooks_dir, module + ".py"), "w", encoding="utf-8") as f:
+    target = os.path.join(hooks_dir, module + ".py")
+    try:
+        with open(target, encoding="utf-8") as f:
+            if f.read() == text:
+                return
+    except OSError:
+        pass
+    with open(target, "w", encoding="utf-8") as f:
         f.write(text)
+    # 已加载的旧模块失效，下次搜索用新 hook
+    sys.modules.pop(module, None)
 
 
 def _install_one(entry):
@@ -666,5 +773,6 @@ def apply_rule_update(name, new_yaml, filename=""):
             f.write(new_yaml)
     except Exception:  # noqa: BLE001
         return False
+    _download_hook_if_missing(new_yaml)
     reload_rules()
     return True

@@ -1942,13 +1942,15 @@ fun UpdateDialogHost(vm: SearchViewModel) {
                                                 .background(MiuixTheme.colorScheme.primary)
                                                 .clickable {
                                                     when {
-                                                        download is com.rulesearch.app.DownloadState.Done ->
+                                                        download is com.rulesearch.app.DownloadState.Done &&
+                                                            download.version == updateState.latest ->
                                                             installApk(context, download.filePath)
                                                         updateState.apkUrl.isNotBlank() ->
                                                             vm.startDownload(
                                                                 updateState.apkUrl,
                                                                 updateState.apkName,
                                                                 updateState.apkSize,
+                                                                updateState.latest,
                                                             )
                                                         else -> {
                                                             vm.resetUpdateState()
@@ -1966,7 +1968,8 @@ fun UpdateDialogHost(vm: SearchViewModel) {
                                         ) {
                                             Text(
                                                 text = when {
-                                                    download is com.rulesearch.app.DownloadState.Done ->
+                                                    download is com.rulesearch.app.DownloadState.Done &&
+                                                        download.version == updateState.latest ->
                                                         "立即安装"
                                                     download is com.rulesearch.app.DownloadState.Error ->
                                                         "重试"
@@ -3051,7 +3054,8 @@ private fun BackupSection(vm: SearchViewModel, hyper: Boolean) {
         }
     }
     if (showRestart) {
-        Dialog(onDismissRequest = { showRestart = false }) {
+        // 恢复后必须重启：旧内存状态继续用会把恢复数据覆盖回去，不给稍后
+        Dialog(onDismissRequest = { }) {
             SheetWindowBlur()
             top.yukonga.miuix.kmp.basic.Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -3072,13 +3076,6 @@ private fun BackupSection(vm: SearchViewModel, hyper: Boolean) {
                     )
                     Spacer(modifier = Modifier.height(18.dp))
                     Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
-                        Text(
-                            text = "稍后",
-                            fontSize = 15.sp,
-                            color = MiuixTheme.colorScheme.secondary,
-                            modifier = Modifier.clickable { showRestart = false }
-                                .padding(horizontal = 14.dp, vertical = 8.dp),
-                        )
                         Text(
                             text = "立即重启",
                             fontSize = 15.sp,

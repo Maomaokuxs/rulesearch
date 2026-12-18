@@ -41,7 +41,13 @@ import top.yukonga.miuix.kmp.theme.lightColorScheme
 class MainActivity : ComponentActivity() {
     /** 剪贴板嗅探到的链接（回到前台时检查一次） */
     private var clipboardLink by mutableStateOf<String?>(null)
-    private var lastPromptedLink: String? = null
+    private var lastPromptedLink: String?
+        get() = getSharedPreferences("rulesearch", Context.MODE_PRIVATE)
+            .getString("clipboard_prompted_link", null)
+        set(v) {
+            getSharedPreferences("rulesearch", Context.MODE_PRIVATE)
+                .edit().putString("clipboard_prompted_link", v).apply()
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -246,6 +252,16 @@ class MainActivity : ComponentActivity() {
             text.startsWith("magnet:", ignoreCase = true) -> text
             else -> Regex("""https?://\S+""").find(text)?.value
         } ?: return
+        // 只认磁力与已知网盘链接，普通网址不弹窗打扰
+        if (!link.startsWith("magnet:", ignoreCase = true) &&
+            panBrandOf(link) == null
+        ) return
+        // 本 App 里收藏/足迹过的链接多半是自己刚复制的，不回头弹窗
+        val prefs = getSharedPreferences("rulesearch", Context.MODE_PRIVATE)
+        val own = listOf("favorites", "footprints").any { key ->
+            prefs.getString(key, "")?.contains(link) == true
+        }
+        if (own) return
         if (link != lastPromptedLink) {
             lastPromptedLink = link
             clipboardLink = link
