@@ -14,4 +14,4 @@ def parse(html, keyword, rule):
     ...
 ```
 
-`hooks/` 会被自动加入 `sys.path`（见 `engine/loader.py`），Android 构建时也会同步进 APK。
+`hooks/` 会被自动加入 `sys.path`（见 `engine/loader.py`）。Android 端不打包 hooks：商店安装/更新规则时按模块名从仓库 `hooks/` 下载到用户目录，zip 导入也可带 .py。hook 模块只能放在 hooks 目录里，规则不能借 hook 调用任意 Python 模块。

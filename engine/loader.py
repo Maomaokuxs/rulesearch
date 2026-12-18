@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import glob
 import os
+import re
 import sys
 
 import yaml
@@ -26,25 +27,36 @@ def validate(data: dict, path: str) -> Rule:
     for key in _REQUIRED_TOP:
         if key not in data:
             raise ValueError(f"缺少必要字段: {key}")
+    if not isinstance(data["name"], str) or not data["name"].strip():
+        raise ValueError("name 必须是非空字符串")
     req = data["request"]
-    if "url" not in req:
-        raise ValueError("request.url 必填")
+    if not isinstance(req, dict) or not isinstance(req.get("url"), str):
+        raise ValueError("request.url 必填且必须是字符串")
     if "{keyword}" not in req["url"]:
         raise ValueError("request.url 必须包含 {keyword} 占位符")
     parse = data["parse"]
-    if "list" not in parse or "fields" not in parse:
+    if not isinstance(parse, dict) or "list" not in parse or "fields" not in parse:
         raise ValueError("parse.list / parse.fields 必填")
     fields = parse["fields"]
-    if "title" not in fields or "url" not in fields:
+    if not isinstance(fields, dict) or "title" not in fields or "url" not in fields:
         raise ValueError("parse.fields 必须定义 title 和 url")
+    hook = data.get("hook")
+    if hook is not None and not (
+        isinstance(hook, str)
+        and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*:[A-Za-z_][A-Za-z0-9_]*", hook)
+    ):
+        raise ValueError("hook 必须是 模块名:函数名 格式")
+    enabled = data.get("enabled", True)
+    if isinstance(enabled, str):
+        enabled = enabled.strip().lower() not in ("false", "0", "no", "off", "")
     return Rule(
-        name=data["name"],
+        name=data["name"].strip(),
         # type 只认 magnet，其余归网盘，避免结果进看不见的第三组
         type="magnet" if str(data.get("type", "pan")).lower() == "magnet" else "pan",
-        enabled=data.get("enabled", True),
+        enabled=bool(enabled),
         request=req,
         parse=parse,
-        hook=data.get("hook"),
+        hook=hook,
         path=path,
     )
 

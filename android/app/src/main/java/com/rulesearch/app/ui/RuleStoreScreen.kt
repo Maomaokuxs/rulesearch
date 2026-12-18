@@ -81,7 +81,11 @@ fun RuleStoreScreen(vm: SearchViewModel) {
     fun toast(msg: String) =
         Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
 
+    var refreshing by remember { mutableStateOf(false) }
     suspend fun refresh() {
+        if (refreshing) return
+        refreshing = true
+        try {
         val (list, err) = vm.fetchStore()
         if (err != null) {
             loadFailed = true
@@ -91,6 +95,9 @@ fun RuleStoreScreen(vm: SearchViewModel) {
             items = list
             loadFailed = false
             loadError = null
+        }
+        } finally {
+            refreshing = false
         }
     }
 
@@ -104,16 +111,16 @@ fun RuleStoreScreen(vm: SearchViewModel) {
     }
 
     // 多选模式下系统返回先退出多选，不直接回规则管理
-    BackHandler(enabled = multiSelect) {
+    BackHandler(enabled = LocalPageActive.current && multiSelect) {
         multiSelect = false
         selected = emptySet()
     }
 
     val all = items.orEmpty()
-    val panCount = all.count { it.type == "pan" }
+    val panCount = all.count { it.type != "magnet" }
     val magnetCount = all.count { it.type == "magnet" }
     val visible = when (filter) {
-        "pan" -> all.filter { it.type == "pan" }
+        "pan" -> all.filter { it.type != "magnet" }
         "magnet" -> all.filter { it.type == "magnet" }
         else -> all
     }
@@ -127,7 +134,7 @@ fun RuleStoreScreen(vm: SearchViewModel) {
     }
 
     fun installOne(item: StoreRule) {
-        if (item.name in installing) return
+        if (item.name in installing || batchInstalling || multiSelect) return
         scope.launch {
             installing += item.name
             val (installed, failed) = vm.installStoreRules(listOf(item.name))
@@ -155,7 +162,8 @@ fun RuleStoreScreen(vm: SearchViewModel) {
                     if (it.name in done) it.copy(status = "installed", localVersion = it.version) else it
                 }
             }
-            exitMultiSelect()
+            if (failed == 0) exitMultiSelect()
+            else selected = selected - installed.toSet()
             toast(
                 if (failed == 0) "已安装 ${installed.size} 条规则"
                 else "已安装 ${installed.size} 条，$failed 条失败",
@@ -233,9 +241,9 @@ fun RuleStoreScreen(vm: SearchViewModel) {
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            StoreFilterChip("全部", all.size, selected = filter == "all") { filter = "all" }
-            StoreFilterChip("网盘", panCount, selected = filter == "pan") { filter = "pan" }
-            StoreFilterChip("磁力", magnetCount, selected = filter == "magnet") { filter = "magnet" }
+            StoreFilterChip("全部", all.size, selected = filter == "all") { filter = "all"; selected = emptySet() }
+            StoreFilterChip("网盘", panCount, selected = filter == "pan") { filter = "pan"; selected = emptySet() }
+            StoreFilterChip("磁力", magnetCount, selected = filter == "magnet") { filter = "magnet"; selected = emptySet() }
         }
 
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
@@ -297,7 +305,7 @@ fun RuleStoreScreen(vm: SearchViewModel) {
                         ),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        items(visible, key = { it.name }) { item ->
+                        items(visible, key = { it.name + "|" + it.file }) { item ->
                             StoreRuleCard(
                                 modifier = Modifier
                                     .animateItem(

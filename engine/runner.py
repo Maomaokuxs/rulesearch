@@ -2,10 +2,12 @@
 from __future__ import annotations
 
 import importlib
+import importlib.util
+import os
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from urllib.parse import quote_plus, urljoin
+from urllib.parse import quote, quote_plus, urljoin, urlparse
 
 from bs4 import BeautifulSoup
 
@@ -14,7 +16,30 @@ from .models import Rule, SearchResult
 
 
 def build_url(rule: Rule, keyword: str) -> str:
-    return rule.request["url"].replace("{keyword}", quote_plus(keyword))
+    # 路径段里空格必须 %20（quote_plus 的 + 在路径里是字面加号），
+    # 查询串里才用 + 表示空格
+    url = rule.request["url"]
+    path, sep, query = url.partition("?")
+    path = path.replace("{keyword}", quote(keyword, safe=""))
+    if sep:
+        query = query.replace("{keyword}", quote_plus(keyword))
+        return path + "?" + query
+    return path
+
+
+def _subst_keyword(value, keyword: str):
+    """params/data 里的 {keyword} 占位符替换（requests 会再编码，给原文）。"""
+    if isinstance(value, str):
+        return value.replace("{keyword}", keyword)
+    if isinstance(value, dict):
+        return {k: _subst_keyword(v, keyword) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_subst_keyword(v, keyword) for v in value]
+    return value
+
+
+def _url_ok(url: str) -> bool:
+    return urlparse(url).scheme.lower() in ("http", "https", "magnet")
 
 
 def _extract_field(item, spec: dict) -> str:
@@ -39,8 +64,9 @@ def _parse_html(rule: Rule, html: str) -> list[SearchResult]:
             url = _extract_field(el, fields["url"])
             if not title or not url:
                 continue
-            if base:
-                url = urljoin(base, url)
+            url = urljoin(base or rule.request["url"], url)
+            if not _url_ok(url):
+                continue
             results.append(
                 SearchResult(
                     title=title,
@@ -58,6 +84,11 @@ def _parse_html(rule: Rule, html: str) -> list[SearchResult]:
 
 def _run_hook(rule: Rule, html: str, keyword: str, deadline=None) -> list[SearchResult]:
     mod_name, func_name = rule.hook.split(":")
+    # 只允许 hooks 目录里的模块：yaml-only 规则不能借 hook 调任意模块
+    spec = importlib.util.find_spec(mod_name)
+    origin = os.path.abspath(spec.origin) if spec and spec.origin else ""
+    if os.path.basename(os.path.dirname(origin)) != "hooks":
+        raise ValueError(f"hook 模块不在 hooks 目录: {mod_name}")
     fn = getattr(importlib.import_module(mod_name), func_name)
     # hook 可能逐条跟详情页串行请求：放守护线程跑，总时限到了就放弃等待，
     # 不让一条慢规则无限拖住整搜（线程本身无法强杀，但不再阻塞聚合）
@@ -80,16 +111,21 @@ def _run_hook(rule: Rule, html: str, keyword: str, deadline=None) -> list[Search
     if "error" in box:
         raise box["error"]
     out: list[SearchResult] = []
-    for d in box.get("rows", []):
+    rows = box.get("rows", [])
+    if not isinstance(rows, list):
+        return out
+    for d in rows:
+        if not isinstance(d, dict):
+            continue
         r = SearchResult(
-            title=d.get("title", ""),
-            url=d.get("url", ""),
-            size=d.get("size", ""),
-            time=d.get("time", ""),
+            title=str(d.get("title") or "").strip(),
+            url=str(d.get("url") or "").strip(),
+            size=str(d.get("size") or "").strip(),
+            time=str(d.get("time") or "").strip(),
             source=rule.name,
             kind=rule.type,
         )
-        if r.title and r.url:
+        if r.title and r.url and _url_ok(r.url):
             out.append(r)
     return out
 
@@ -100,31 +136,41 @@ def run_rule(rule: Rule, keyword: str) -> tuple[list[SearchResult], str | None]:
         req = rule.request
         # 每条规则都有总时限（默认 35 秒，规则可调 total_timeout）：
         # 读不活动超时兜不住慢滴流，流式读取并按总时长截断
-        total_timeout = float(req.get("total_timeout") or 35)
+        total_timeout = min(120.0, max(1.0, float(req.get("total_timeout") or 35)))
         deadline = time.monotonic() + total_timeout
+        # 规则里写的 timeout 是读超时（此前写死 5 秒、字段形同虚设）
+        read_timeout = min(60.0, max(1.0, float(req.get("timeout") or 20)))
         resp = new_session(req.get("headers")).request(
-            req.get("method", "GET").upper(),
+            str(req.get("method", "GET")).upper(),
             build_url(rule, keyword),
-            timeout=(5, 5),
-            params=req.get("params"),
-            data=req.get("data"),
+            timeout=(5, read_timeout),
+            params=_subst_keyword(req.get("params"), keyword),
+            data=_subst_keyword(req.get("data"), keyword),
             stream=True,
         )
         resp.raise_for_status()
-        encoding = req.get("encoding") or "utf-8"
         chunks = []
+        size = 0
         for chunk in resp.iter_content(chunk_size=8192):
             if time.monotonic() > deadline:
                 resp.close()
                 raise TimeoutError(f"total_timeout {total_timeout}s exceeded")
+            size += len(chunk)
+            if size > 8 * 1024 * 1024:
+                resp.close()
+                raise ValueError("响应体超过 8MB 上限")
             chunks.append(chunk)
         content = b"".join(chunks)
-        html = content.decode(encoding, errors="replace")
-        if not req.get("encoding") and html.count("\ufffd") > 20:
-            # 无声明编码的中文站常是 GBK：乱码多时回退 gb18030
-            alt = content.decode("gb18030", errors="replace")
-            if alt.count("\ufffd") < html.count("\ufffd"):
-                html = alt
+        declared = req.get("encoding") or (
+            resp.encoding if resp.encoding and resp.encoding.lower() != "iso-8859-1" else None
+        )
+        html = content.decode(declared or "utf-8", errors="replace")
+        if html.count("\ufffd") > 2:
+            # 中文站常是 GBK：乱码时在 utf-8/gb18030 里挑乱码少的
+            for enc in ("utf-8", "gb18030"):
+                alt = content.decode(enc, errors="replace")
+                if alt.count("\ufffd") < html.count("\ufffd"):
+                    html = alt
         if rule.hook:
             return _run_hook(rule, html, keyword, deadline), None
         return _parse_html(rule, html), None
@@ -167,13 +213,24 @@ def search_all(
     uniq: list[dict] = []
     filtered = 0
     for r in results:
+        key = _dedup_key(r.url)
+        if key in seen:
+            continue
+        seen.add(key)
         if blocked and is_blocked(r.title):
             if count_words is None or any(
                 w in r.title.lower() for w in count_words
             ):
                 filtered += 1
             continue
-        if r.url not in seen:
-            seen.add(r.url)
-            uniq.append(r.to_dict())
+        uniq.append(r.to_dict())
     return uniq, errors, filtered
+
+
+def _dedup_key(url: str) -> str:
+    """磁力按 xt 归一（dn/tr 参数不同算同一条），其余按原文。"""
+    if url.lower().startswith("magnet:"):
+        for part in url.split("?", 1)[-1].split("&"):
+            if part.lower().startswith("xt="):
+                return "magnet:" + part[3:].lower()
+    return url

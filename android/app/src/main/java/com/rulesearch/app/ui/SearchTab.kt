@@ -26,6 +26,7 @@ private enum class SearchTabScreen { HOME, SEARCH, RESULTS }
 fun SearchTab(
     vm: SearchViewModel,
     initialKeyword: String? = null,
+    onInitialKeywordConsumed: () -> Unit = {},
     autoOpenDialog: Boolean = false,
 ) {
     var selectedResult by remember { mutableStateOf<SearchResultUi?>(null) }
@@ -37,6 +38,8 @@ fun SearchTab(
         if (!initialKeyword.isNullOrBlank()) {
             vm.keyword = initialKeyword
             vm.search()
+            // 消费掉：旋转/重建不再重跑深链搜索
+            onInitialKeywordConsumed()
         }
     }
 
@@ -62,7 +65,7 @@ fun SearchTab(
     }
     // 结果页不是二级页：不套二级页横移/缩放动画，返回只清结果回首页，
     // 切换走淡入淡出 + 搜索框共享元素（2026-12-15 用户指出覆盖错位）
-    BackHandler(enabled = vm.searched && !searchPageOpen) { vm.clearResults() }
+    BackHandler(enabled = LocalPageActive.current && vm.searched && !searchPageOpen) { vm.clearResults() }
     SharedTransitionLayout {
         val sharedTransitionScope = this
         AnimatedContent(

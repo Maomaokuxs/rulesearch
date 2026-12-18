@@ -59,15 +59,15 @@ def _builtin_blocklist_path():
 
 def _user_blocklist_path():
     """用户自建过滤词表（内容过滤页增删）。"""
-    if _user_rules_dir:
-        state_path = os.path.join(
+    if not _user_rules_dir:
+        return None
+    state_path = os.path.join(
         os.path.dirname(_user_rules_dir), "state", "blocked_words.txt"
     )
     if os.path.exists(state_path):
         return state_path
     # 兼容旧路径：filesDir 根目录散放的同名文件（Kotlin 层会迁移）
     return os.path.join(os.path.dirname(_user_rules_dir), "blocked_words.txt")
-    return None
 
 
 def _read_blocklist(path):
@@ -118,7 +118,7 @@ def _read_builtin_tiers():
 
 
 def _load_blocklists():
-    """返回 (内置强拦截词, 用户词)；弱拦截词走 _read_builtin_tiers。
+    """返回 (内置强拦截词, 用户词, 内置弱拦截词)。
 
     计数口径只认用户词——内置命中照常拦截、不计入累计过滤数。
     用户词表里历史残留的内置词也剔除，免得内置词借用户文件被计数。
@@ -141,7 +141,7 @@ def _load_blocklists():
         for w in _read_blocklist(_user_blocklist_path())
         if w.lower() not in builtin_lower
     ]
-    return strong, user
+    return strong, user, weak
 
 
 def _is_blocked(title_lower, strong_words, weak_words):
@@ -168,9 +168,16 @@ def get_builtin_blocklist():
 
 
 def reload_rules():
-    """导入/删除/更新规则后调用，清空缓存。"""
+    """导入/删除/更新规则后调用，清空缓存并失效已加载的用户 hook。"""
     global _rules_cache
     _rules_cache = None
+    hooks_dir = _user_hooks_dir()
+    if hooks_dir:
+        prefix = os.path.abspath(hooks_dir) + os.sep
+        for mod_name, mod in list(sys.modules.items()):
+            origin = getattr(mod, "__file__", "") or ""
+            if os.path.abspath(origin).startswith(prefix):
+                sys.modules.pop(mod_name, None)
     return list_rules()
 
 
@@ -242,13 +249,20 @@ def search(keyword, only_names_json=None):
     if only_names_json:
         names = set(json.loads(only_names_json))
         rules = [r for r in rules if r.name in names]
-    builtin, user = _load_blocklists()
+    builtin, user, weak = _load_blocklists()
     results, errors, filtered = search_all(
         keyword,
         rules,
         blocked_words=builtin + user,
         count_blocked_words=user,
     )
+    # 弱拦截须与引流特征同现才拦，与 search_one 口径一致
+    weak_words = [w.strip().lower() for w in weak if w.strip()]
+    if weak_words:
+        results = [
+            r for r in results
+            if not _is_blocked(str(r.get("title", "")).lower(), [], weak_words)
+        ]
     return json.dumps(
         {"results": results, "errors": errors, "filtered": filtered},
         ensure_ascii=False,
@@ -269,10 +283,7 @@ def search_one(name, keyword):
             {"results": [], "error": "找不到规则", "filtered": 0},
             ensure_ascii=False,
         )
-    builtin, user = _load_blocklists()
-    _, weak = _read_builtin_tiers()
-    if not builtin:
-        weak = []
+    builtin, user, weak = _load_blocklists()
     strong = [w.strip().lower() for w in builtin + user if w.strip()]
     weak_words = [w.strip().lower() for w in weak if w.strip()]
     count_words = [w.strip().lower() for w in user if w.strip()]
@@ -318,7 +329,8 @@ def test_rule(name, keyword):
     t0 = time.time()
     results, error = run_rule(rule, keyword)
     retried = False
-    if error:
+    transient = ("Timeout", "Connection", "502", "503", "504", "429", "reset")
+    if error and any(t in error for t in transient):
         time.sleep(2)
         results, error = run_rule(rule, keyword)
         retried = True
@@ -337,6 +349,8 @@ def test_rule(name, keyword):
 def validate_rule(yaml_text):
     """导入前校验 YAML，返回 {ok, name, type} 或 {ok:false, error}。"""
     try:
+        if len(yaml_text or "") > 512 * 1024:
+            raise ValueError("规则文件过大")
         data = yaml.safe_load(yaml_text)
         rule = validate(data, "<import>")
         return json.dumps(
@@ -391,9 +405,15 @@ def _file_sha256(path):
         return ""
 
 
-def _fetch_rule_yaml(url):
-    """下载并校验一条规则，返回 (name, version, yaml_text)。"""
-    text = _http_get_text(url)
+def _fetch_rule_yaml(url, expected_sha=""):
+    """下载并校验一条规则，返回 (name, version, yaml_text)。
+
+    清单给了 sha256 就验下载内容本身，防镜像陈旧/串话/篡改。
+    """
+    raw = _http_get_bytes(url)
+    if expected_sha and hashlib.sha256(raw).hexdigest() != expected_sha:
+        raise ValueError("下载内容与清单 sha256 不一致")
+    text = raw.decode("utf-8")
     data = yaml.safe_load(text)
     rule = validate(data, "<update>")
     return rule.name, str(data.get("version") or ""), text
@@ -435,7 +455,7 @@ def check_updates():
                     continue
                 local_modified = True
         try:
-            remote_name, new_ver, new_yaml = _fetch_rule_yaml(url)
+            remote_name, new_ver, new_yaml = _fetch_rule_yaml(url, manifest_sha)
             if remote_name != name:
                 failed += 1
                 continue
@@ -520,26 +540,42 @@ _SOURCES = [
 _last_source = ""
 
 
-def _http_get_text(url, timeout=15):
-    """GET text；raw.githubusercontent 地址按源顺序尝试并记录实际走的源。"""
+def _read_capped(resp, cap=2 * 1024 * 1024):
+    chunks, size = [], 0
+    for chunk in resp.iter_content(chunk_size=8192):
+        size += len(chunk)
+        if size > cap:
+            resp.close()
+            raise ValueError("下载内容超过大小上限")
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
+def _http_get_bytes(url, timeout=15):
+    """GET bytes（2MB 上限）；raw.githubusercontent 地址按源顺序尝试。"""
     global _last_source
     if not url.startswith(_RAW_BASE):
-        resp = new_session().get(url, timeout=timeout)
+        resp = new_session().get(url, timeout=(5, timeout), stream=True)
         resp.raise_for_status()
-        return resp.text
+        return _read_capped(resp)
     rel = url[len(_RAW_BASE):]
     last_err = None
     for name, base_url in _SOURCES:
         if not base_url:
             continue
         try:
-            resp = new_session().get(base_url + rel, timeout=timeout)
+            resp = new_session().get(base_url + rel, timeout=(5, timeout), stream=True)
             resp.raise_for_status()
+            raw = _read_capped(resp)
             _last_source = name
-            return resp.text
+            return raw
         except Exception as e:  # noqa: BLE001
             last_err = e
     raise last_err
+
+
+def _http_get_text(url, timeout=15):
+    return _http_get_bytes(url, timeout).decode("utf-8", errors="replace")
 
 
 def _fetch_manifest():
@@ -627,7 +663,13 @@ def fetch_store():
         if name in local:
             local_ver = _rule_meta(local[name])["version"]
             item["local_version"] = local_ver
-            item["status"] = "update" if _is_newer(ver, local_ver) else "installed"
+            sha = str(entry.get("sha256") or "")
+            same_content = not sha or sha == _file_sha256(local[name].path)
+            item["status"] = (
+                "update"
+                if _is_newer(ver, local_ver) or (ver == local_ver and not same_content)
+                else "installed"
+            )
         else:
             item["local_version"] = ""
             item["status"] = "new"
@@ -685,7 +727,9 @@ def _install_one(entry):
     if not name or not url:
         return False, "没有下载地址"
     try:
-        remote_name, _new_ver, new_yaml = _fetch_rule_yaml(url)
+        remote_name, _new_ver, new_yaml = _fetch_rule_yaml(
+            url, str(entry.get("sha256") or "")
+        )
         if remote_name != name:
             return False, "规则名不匹配"
         _download_hook_if_missing(new_yaml)
@@ -738,10 +782,24 @@ def delete_user_rule(name):
     rule = next((r for r in _rules() if r.name == name), None)
     if rule is None or not _is_user_rule(rule):
         return False
+    hook = getattr(rule, "hook", None)
     try:
         os.remove(rule.path)
     except OSError:
         return False
+    # 没有其他规则再用这个 hook 就一并删，免得残留被日后同名规则复用
+    if hook and ":" in hook:
+        module = hook.split(":", 1)[0]
+        still_used = any(
+            (getattr(r, "hook", "") or "").split(":", 1)[0] == module
+            for r in _rules() if r.name != name
+        )
+        hooks_dir = _user_hooks_dir()
+        if not still_used and hooks_dir and _MODULE_RE.match(module):
+            try:
+                os.remove(os.path.join(hooks_dir, module + ".py"))
+            except OSError:
+                pass
     reload_rules()
     return True
 
@@ -762,15 +820,26 @@ def apply_rule_update(name, new_yaml, filename=""):
             path = rule.path
         else:
             safe = os.path.basename(filename or "")
-            if not safe.endswith((".yaml", ".yml")):
+            if not safe.endswith((".yaml", ".yml")) or safe.startswith("."):
                 # 没给可用文件名时，沿用本地同名规则的文件名
                 safe = os.path.basename(rule.path) if rule is not None else ""
-            if not safe.endswith((".yaml", ".yml")) or not _user_rules_dir:
+            if not safe.endswith((".yaml", ".yml")) or safe.startswith(".") or not _user_rules_dir:
                 return False
             os.makedirs(_user_rules_dir, exist_ok=True)
             path = os.path.join(_user_rules_dir, safe)
-        with open(path, "w", encoding="utf-8") as f:
+            # 文件名与另一条已有规则撞了：换名落盘，不静默覆盖对方
+            owner = next(
+                (r for r in _rules()
+                 if os.path.abspath(r.path) == os.path.abspath(path) and r.name != name),
+                None,
+            )
+            if owner is not None:
+                stem, ext = os.path.splitext(safe)
+                path = os.path.join(_user_rules_dir, f"{stem}-2{ext}")
+        tmp = path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
             f.write(new_yaml)
+        os.replace(tmp, path)
     except Exception:  # noqa: BLE001
         return False
     _download_hook_if_missing(new_yaml)

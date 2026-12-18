@@ -86,7 +86,7 @@ internal fun ResultsView(
     val clipboard = LocalClipboardManager.current
 
     // 多选时按返回：先退出多选，不退出结果页（两种样式都生效）
-    BackHandler(enabled = vm.selectionMode) { vm.toggleSelectionMode() }
+    BackHandler(enabled = LocalPageActive.current && vm.selectionMode) { vm.toggleSelectionMode() }
 
     // 网盘/磁力子 pager：左滑先切子页，到磁力再左滑才交给外层标签 pager；
     // 分段控件点击与滑动双向同步
@@ -188,8 +188,16 @@ internal fun ResultsView(
             }
         }
 
+        if (vm.error != null && vm.results.isNotEmpty()) {
+            Text(
+                text = vm.error.orEmpty(),
+                color = MiuixTheme.colorScheme.secondary,
+                fontSize = 13.sp,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+        }
         when {
-            vm.error != null -> {
+            vm.error != null && vm.results.isEmpty() -> {
                 Column(modifier = Modifier.weight(1f).fillMaxWidth()) {
                     if (vm.results.isNotEmpty()) {
                         SegmentedControl(

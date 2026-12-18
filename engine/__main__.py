@@ -29,7 +29,8 @@ def main() -> None:
 
     args = ap.parse_args()
     rules, load_errors = load_rules(args.rules)
-    results, errors, filtered = search_all(args.keyword, rules, max_workers=args.workers)
+    enabled = [r for r in rules if r.enabled]
+    results, errors, filtered = search_all(args.keyword, enabled, max_workers=args.workers)
     print(
         json.dumps(
             {

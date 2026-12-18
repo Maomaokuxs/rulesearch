@@ -74,9 +74,11 @@ private fun extractMonet(path: String, dark: Boolean): MonetPalette? {
     seed = if (dark) lerp(seed, Color.White, 0.25f) else lerp(seed, Color.Black, 0.18f)
     val container = if (dark) lerp(seed, Color.Black, 0.65f)
         else lerp(seed, Color.White, 0.82f)
+    val luminance = 0.299f * seed.red + 0.587f * seed.green + 0.114f * seed.blue
     return MonetPalette(
         primary = seed,
-        onPrimary = Color.White,
+        // 浅色种子（浅黄/浅绿）配黑字保对比度
+        onPrimary = if (luminance > 0.62f) Color(0xFF111111) else Color.White,
         secondary = lerp(seed, Color.Gray, 0.45f),
         tertiary = lerp(seed, if (dark) Color.White else Color.Black, 0.35f),
         primaryContainer = container,

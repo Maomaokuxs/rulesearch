@@ -46,21 +46,36 @@ fun magnetHandlers(context: Context) =
  * 普通链接直接走浏览器。返回是否真正打开了。
  */
 fun openLink(context: Context, url: String, onNoDownloader: () -> Unit): Boolean {
-    if (url.startsWith("magnet:")) {
-        if (magnetHandlers(context).isEmpty()) {
-            onNoDownloader()
-            return false
+    return try {
+        if (url.startsWith("magnet:", ignoreCase = true)) {
+            if (magnetHandlers(context).isEmpty()) {
+                onNoDownloader()
+                return false
+            }
+            val excluded = context.packageManager.queryIntentActivities(
+                Intent(Intent.ACTION_VIEW, "magnet:?xt=urn:btih:0".toUri()),
+                PackageManager.MATCH_DEFAULT_ONLY,
+            ).filter {
+                it.activityInfo.packageName == SYS_DL_UI ||
+                    it.activityInfo.packageName == SYS_DL
+            }.map {
+                android.content.ComponentName(it.activityInfo.packageName, it.activityInfo.name)
+            }.toTypedArray()
+            val chooser = Intent.createChooser(
+                Intent(Intent.ACTION_VIEW, url.toUri()), "用下载器打开",
+            )
+            if (excluded.isNotEmpty()) {
+                chooser.putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, excluded)
+            }
+            context.startActivity(chooser)
+        } else {
+            context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
         }
-        context.startActivity(
-            Intent.createChooser(
-                Intent(Intent.ACTION_VIEW, url.toUri()),
-                "用下载器打开",
-            ),
-        )
-    } else {
-        context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
+        true
+    } catch (e: Exception) {
+        Toast.makeText(context, "没有可打开此链接的应用", Toast.LENGTH_SHORT).show()
+        false
     }
-    return true
 }
 
 /** 没有磁力下载工具时的提示弹窗：复制磁力 / 去装迅雷。 */
@@ -108,12 +123,16 @@ fun NoDownloaderDialog(link: String, onDismiss: () -> Unit) {
                                     ),
                                 )
                             } catch (e: Exception) {
-                                context.startActivity(
-                                    Intent(
-                                        Intent.ACTION_VIEW,
-                                        "https://www.xunlei.com/".toUri(),
-                                    ),
-                                )
+                                try {
+                                    context.startActivity(
+                                        Intent(
+                                            Intent.ACTION_VIEW,
+                                            "https://www.xunlei.com/".toUri(),
+                                        ),
+                                    )
+                                } catch (_: Exception) {
+                                    Toast.makeText(context, "无法打开浏览器", Toast.LENGTH_SHORT).show()
+                                }
                             }
                             onDismiss()
                         },

@@ -81,7 +81,7 @@ internal fun HomeView(
                     // 历史搜索
                     if (vm.history.isNotEmpty()) {
                         var histEdit by remember { mutableStateOf(false) }
-                        BackHandler(enabled = histEdit) { histEdit = false }
+                        BackHandler(enabled = com.rulesearch.app.ui.LocalPageActive.current && histEdit) { histEdit = false }
                         SmallTitle(
                             text = "历史搜索",
                             insideMargin = PaddingValues(start = 20.dp, top = 8.dp, bottom = 4.dp),
@@ -163,7 +163,7 @@ internal fun HomeView(
             // 历史搜索：下拉已删，胶囊不再被盖
             if (vm.history.isNotEmpty()) {
                 var histEdit by remember { mutableStateOf(false) }
-                BackHandler(enabled = histEdit) { histEdit = false }
+                BackHandler(enabled = com.rulesearch.app.ui.LocalPageActive.current && histEdit) { histEdit = false }
                 HistoryFlow(
                     history = vm.history,
                     editMode = histEdit,

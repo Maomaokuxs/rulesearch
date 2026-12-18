@@ -164,6 +164,7 @@ fun MineTab(
     // 首页零规则提示请求打开规则商店：直接进商店子页
     LaunchedEffect(vm.openStoreRequest) {
         if (vm.openStoreRequest > 0) {
+            selectedLicense = null
             page = "store"
             // 消费掉这次请求：不然下次进“我的”页 effect 重跑又跳商店
             vm.consumeOpenStoreRequest()
@@ -1383,7 +1384,19 @@ private fun AppIconGroup() {
         )
     }
     val prefs = remember { context.getSharedPreferences("rulesearch", Context.MODE_PRIVATE) }
-    var selected by remember { mutableStateOf(prefs.getString("app_icon", "IconMain") ?: "IconMain") }
+    var selected by remember {
+        mutableStateOf(
+            // 以系统实际启用的 alias 为准（备份恢复后 prefs 可能与系统脱节）
+            options.firstOrNull { o ->
+                val state = context.packageManager.getComponentEnabledSetting(
+                    ComponentName(context, "com.rulesearch.app." + o.alias),
+                )
+                state == PackageManager.COMPONENT_ENABLED_STATE_ENABLED ||
+                    (o.alias == "IconMain" &&
+                        state == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT)
+            }?.alias ?: prefs.getString("app_icon", "IconMain") ?: "IconMain",
+        )
+    }
     androidx.compose.foundation.layout.FlowRow(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -1395,7 +1408,8 @@ private fun AppIconGroup() {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.clip(RoundedCornerShape(14.dp))
                     .clickable {
-                        if (!isSelected) {
+                        // 已选中也允许重apply：prefs 与系统脱节时点得回来
+                        run {
                             val pm = context.packageManager
                             // 先启用目标再禁用其余，避免瞬间没有桌面入口
                             (listOf(option) + options.filter { it.alias != option.alias }).forEach { o ->
@@ -1601,7 +1615,11 @@ private fun AppearanceHyper(vm: SearchViewModel) {
 private fun AboutPage(vm: SearchViewModel, onLicense: () -> Unit) {
     val context = LocalContext.current
     val hyper = LocalUiStyle.current == UiStyle.HYPER
-    Column(modifier = Modifier.fillMaxSize()) {
+    // 小屏/大字体可滚动；内容至少一屏高，标语仍贴底
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+    val minContentHeight = maxHeight
+    Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+    Column(modifier = Modifier.heightIn(min = minContentHeight)) {
         if (hyper) {
             // D 居中版 + 融合 A：头图与图标同渐变，图标前景无框直接融入
             AboutGradientHeader()
@@ -1662,12 +1680,16 @@ private fun AboutPage(vm: SearchViewModel, onLicense: () -> Unit) {
                     )
                 },
                 onClick = {
-                    context.startActivity(
-                        Intent(
-                            Intent.ACTION_VIEW,
-                            "https://github.com/Maomaokuxs/rulesearch".toUri(),
-                        ),
-                    )
+                    try {
+                        context.startActivity(
+                            Intent(
+                                Intent.ACTION_VIEW,
+                                "https://github.com/Maomaokuxs/rulesearch".toUri(),
+                            ),
+                        )
+                    } catch (_: Exception) {
+                        Toast.makeText(context, "无法打开浏览器", Toast.LENGTH_SHORT).show()
+                    }
                 },
             )
             Box(
@@ -1703,6 +1725,8 @@ private fun AboutPage(vm: SearchViewModel, onLicense: () -> Unit) {
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().padding(bottom = 28.dp),
         )
+    }
+    }
     }
 }
 
@@ -2065,7 +2089,7 @@ private fun UpdatePage(vm: SearchViewModel) {
                     modifier = Modifier.fillMaxWidth()
                         .clip(RoundedCornerShape(16.dp))
                         .background(MiuixTheme.colorScheme.onPrimary)
-                        .clickable(enabled = !checking) { vm.checkForUpdate() }
+                        .clickable(enabled = !checking) { vm.checkForUpdate(); vm.loadChangelog() }
                         .padding(vertical = 14.dp),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -2153,9 +2177,8 @@ private fun UpdatePage(vm: SearchViewModel) {
                         modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
                     )
                     else -> {
-                        var expandedTag by remember { mutableStateOf<String?>(null) }
-                        LaunchedEffect(changelog) {
-                            if (expandedTag == null) expandedTag = changelog.first().tag
+                        var expandedTag by remember(changelog.first().tag) {
+                            mutableStateOf<String?>(changelog.first().tag)
                         }
                         changelog.forEachIndexed { index, release ->
                             if (index > 0) {
@@ -2612,7 +2635,7 @@ private fun LicensePage(onEntryClick: (LicenseEntry) -> Unit) {
             verticalArrangement = Arrangement.spacedBy(16.dp),
             contentPadding = PaddingValues(bottom = 24.dp + LocalFloatingBarInset.current),
         ) {
-            for (license in order) {
+            for (license in order + (groups.keys - order.toSet())) {
                 val entries = groups[license] ?: continue
                 item {
                 Column {
@@ -2807,9 +2830,15 @@ private fun saveSponsorImage(context: Context): SponsorSaveResult {
             val uri = context.contentResolver.insert(
                 MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values,
             ) ?: return SponsorSaveResult.FAILED
-            val out = context.contentResolver.openOutputStream(uri)
-                ?: return SponsorSaveResult.FAILED
-            out.use { it.write(bytes) }
+            try {
+                val out = context.contentResolver.openOutputStream(uri)
+                    ?: throw IllegalStateException("openOutputStream null")
+                out.use { it.write(bytes) }
+            } catch (e: Exception) {
+                // 写失败删掉 pending 条目，不在相册留残留
+                try { context.contentResolver.delete(uri, null, null) } catch (_: Exception) {}
+                throw e
+            }
             values.clear()
             values.put(MediaStore.Images.Media.IS_PENDING, 0)
             context.contentResolver.update(uri, values, null, null)
@@ -2847,7 +2876,9 @@ private fun parseReleaseNotes(notes: String): List<String> {
         .map { it.trim() }
         .filter { it.isNotEmpty() && !it.startsWith("#") }
         .map { line ->
-            line.removePrefix("- ").removePrefix("* ")
+            line.replace(Regex("^\\d+[.、)]\\s*"), "")
+                .removePrefix("- ").removePrefix("* ")
+                .replace(Regex("\\[([^]]+)]\\([^)]+\\)"), "$1")
                 .replace("`", "")
                 .replace("**", "")
                 .trim()
@@ -2873,16 +2904,20 @@ private fun installApk(context: Context, filePath: String) {
         )
         return
     }
-    val uri = FileProvider.getUriForFile(
-        context,
-        "${context.packageName}.fileprovider",
-        File(filePath),
-    )
-    context.startActivity(
-        Intent(Intent.ACTION_VIEW)
-            .setDataAndType(uri, "application/vnd.android.package-archive")
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK),
-    )
+    try {
+        val uri = FileProvider.getUriForFile(
+            context,
+            "${context.packageName}.fileprovider",
+            File(filePath),
+        )
+        context.startActivity(
+            Intent(Intent.ACTION_VIEW)
+                .setDataAndType(uri, "application/vnd.android.package-archive")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+    } catch (e: Exception) {
+        Toast.makeText(context, "安装包打开失败，请重新下载", Toast.LENGTH_SHORT).show()
+    }
 }
 
 /**

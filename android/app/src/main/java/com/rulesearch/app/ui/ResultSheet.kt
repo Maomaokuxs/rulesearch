@@ -56,11 +56,15 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** 从标题里抠提取码：「提取码：8x4k」「密码 1234」这类常见写法。 */
-fun extractCode(title: String): String? =
-    Regex("(提取码|访问码|密码|取件码|code)[：:\\s]*([A-Za-z0-9]{4,8})", RegexOption.IGNORE_CASE)
-        .find(title)
-        ?.groupValues?.getOrNull(2)
-        ?.takeIf { it.any(Char::isDigit) || it.length >= 4 }
+fun extractCode(title: String, url: String = ""): String? {
+    Regex("[?&](?:pwd|password|code)=([A-Za-z0-9]{4,8})", RegexOption.IGNORE_CASE)
+        .find(url)?.groupValues?.getOrNull(1)?.let { return it }
+    // 要求分隔符，防「密码学 2024」误抠；支持【ab12】写法
+    return Regex(
+        "(提取码|访问码|密码|取件码|code)[：:\\s【\\[（(]+([A-Za-z0-9]{4,8})",
+        RegexOption.IGNORE_CASE,
+    ).find(title)?.groupValues?.getOrNull(2)
+}
 
 /** 标题关键词高亮：keyword 在标题中的出现处染主色。 */
 @Composable
@@ -106,7 +110,7 @@ fun ResultSheet(
     var checking by remember(result) { mutableStateOf(false) }
     var showNoDl by remember { mutableStateOf(false) }
     val isMagnet = linkType == LinkTypes.MAGNET
-    val code = remember(result) { extractCode(result.title) }
+    val code = remember(result) { extractCode(result.title, result.url) }
     val primary = MiuixTheme.colorScheme.primary
 
     fun toast(msg: String) =
@@ -131,7 +135,7 @@ fun ResultSheet(
         }
     }
 
-    val keyword = vm?.keyword?.trim().orEmpty()
+    val keyword = vm?.searchedKeyword?.trim().orEmpty()
     val titleAnnotated = highlightedTitle(result.title, keyword)
     val isReachable = status == LinkStatus.Reachable && !checking && !isMagnet
     val secondaryBtnBg = if (LocalIsDark.current) Color(0xFF5A5A5A) else Color(0xFFE9E9EB)
@@ -180,19 +184,28 @@ fun ResultSheet(
                     }
                 }
             }
-            // 状态标签：只有检测有效时显示（绿点 + 链接有效）
-            if (isReachable) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+            // 状态标签：各状态都明示，失效/未测出可点按重测
+            if (!isMagnet) {
+                val (dotColor, label) = when {
+                    checking || status == LinkStatus.Checking ->
+                        MiuixTheme.colorScheme.secondary to "检测中…"
+                    status == LinkStatus.Reachable -> COLOR_REACHABLE to "链接有效"
+                    status == LinkStatus.Unreachable ->
+                        MiuixTheme.colorScheme.secondary to "链接已失效 · 点按重测"
+                    else -> MiuixTheme.colorScheme.secondary to "未测出 · 点按重测"
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.clip(RoundedCornerShape(8.dp))
+                        .clickable(enabled = !checking) { recheck() }
+                        .padding(horizontal = 4.dp, vertical = 4.dp),
+                ) {
                     Box(
                         modifier = Modifier.size(6.dp).clip(CircleShape)
-                            .background(COLOR_REACHABLE),
+                            .background(dotColor),
                     )
                     Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = "链接有效",
-                        fontSize = 12.sp,
-                        color = COLOR_REACHABLE,
-                    )
+                    Text(text = label, fontSize = 12.sp, color = dotColor)
                 }
             }
             // 元信息：网盘徽章 + 大小/时间 · 来源
@@ -301,7 +314,11 @@ fun ResultSheet(
                             type = "text/plain"
                             putExtra(Intent.EXTRA_TEXT, text)
                         }
-                        context.startActivity(Intent.createChooser(intent, "分享"))
+                        try {
+                            context.startActivity(Intent.createChooser(intent, "分享"))
+                        } catch (_: Exception) {
+                            toast("没有可用的分享应用")
+                        }
                     },
                 contentAlignment = Alignment.Center,
             ) {
