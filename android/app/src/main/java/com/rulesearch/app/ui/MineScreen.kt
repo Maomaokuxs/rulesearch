@@ -1146,6 +1146,9 @@ private fun ThemeModeDropdown(vm: SearchViewModel) {
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun AccentColorRow(vm: SearchViewModel) {
+    // 色点尺寸按屏宽适配：360dp 基准，窄屏缩、宽屏放，封顶防过大
+    val accentScale = (LocalConfiguration.current.screenWidthDp / 360f)
+        .coerceIn(0.9f, 1.3f)
     Column(modifier = Modifier.fillMaxWidth()) {
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
             val context = androidx.compose.ui.platform.LocalContext.current
@@ -1203,7 +1206,7 @@ private fun AccentColorRow(vm: SearchViewModel) {
                     )
                 }.forEach { c ->
                     Box(
-                        modifier = Modifier.size(26.dp).clip(CircleShape)
+                        modifier = Modifier.size((26 * accentScale).dp).clip(CircleShape)
                             .background(c)
                             .border(1.dp, MiuixTheme.colorScheme.outline, CircleShape),
                     )
@@ -1241,8 +1244,8 @@ private fun AccentColorRow(vm: SearchViewModel) {
         )
         androidx.compose.foundation.layout.FlowRow(
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(18.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy((18 * accentScale).dp),
+            verticalArrangement = Arrangement.spacedBy((12 * accentScale).dp),
         ) {
             AccentColor.entries.filter { it != AccentColor.MONET }.forEach { accent ->
                 val selected = vm.accentColor == accent
@@ -1253,7 +1256,7 @@ private fun AccentColorRow(vm: SearchViewModel) {
                         .padding(horizontal = 4.dp, vertical = 4.dp),
                 ) {
                     Box(
-                        modifier = Modifier.size(46.dp)
+                        modifier = Modifier.size((46 * accentScale).dp)
                             .border(
                                 2.5.dp,
                                 if (selected) {
@@ -1266,7 +1269,7 @@ private fun AccentColorRow(vm: SearchViewModel) {
                         contentAlignment = Alignment.Center,
                     ) {
                         Box(
-                            modifier = Modifier.size(36.dp)
+                            modifier = Modifier.size((36 * accentScale).dp)
                                 .clip(CircleShape)
                                 .background(
                                     accent.colorArgb?.let { Color(it) }
@@ -1419,10 +1422,14 @@ private fun AppIconGroup() {
             }?.alias ?: prefs.getString("app_icon", "IconMain") ?: "IconMain",
         )
     }
+    // 图标尺寸按屏宽适配：360dp 基准 54dp，窄屏缩、宽屏放，封顶防过大
+    val iconScale = (LocalConfiguration.current.screenWidthDp / 360f)
+        .coerceIn(0.9f, 1.3f)
+    val iconSize = (54 * iconScale).dp
     androidx.compose.foundation.layout.FlowRow(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy((14 * iconScale).dp),
+        verticalArrangement = Arrangement.spacedBy((12 * iconScale).dp),
     ) {
         options.forEach { option ->
             val isSelected = selected == option.alias
@@ -1453,12 +1460,12 @@ private fun AppIconGroup() {
                     .padding(4.dp),
             ) {
                 Box(
-                    modifier = Modifier.size(54.dp)
-                        .clip(RoundedCornerShape(15.dp))
+                    modifier = Modifier.size(iconSize)
+                        .clip(RoundedCornerShape((15 * iconScale).dp))
                         .border(
                             2.5.dp,
                             if (isSelected) MiuixTheme.colorScheme.primary else Color.Transparent,
-                            RoundedCornerShape(15.dp),
+                            RoundedCornerShape((15 * iconScale).dp),
                         ),
                 ) {
                     Image(
@@ -1733,7 +1740,7 @@ private fun AboutPage(vm: SearchViewModel, onLicense: () -> Unit) {
                     clipboard.setPrimaryClip(
                         android.content.ClipData.newPlainText("email", "biyuanh@qq.com"),
                     )
-                    Toast.makeText(context, "已复制", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "复制成功", Toast.LENGTH_SHORT).show()
                 },
             )
         }
