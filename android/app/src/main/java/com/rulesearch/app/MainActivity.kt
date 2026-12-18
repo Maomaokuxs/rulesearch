@@ -1,6 +1,5 @@
 package com.rulesearch.app
 
-import android.content.ClipboardManager
 import android.content.Intent
 import android.content.Context
 import android.os.Build
@@ -40,17 +39,8 @@ import top.yukonga.miuix.kmp.theme.darkColorScheme
 import top.yukonga.miuix.kmp.theme.lightColorScheme
 
 class MainActivity : ComponentActivity() {
-    /** 剪贴板嗅探到的链接（回到前台时检查一次） */
-    private var clipboardLink by mutableStateOf<String?>(null)
     private var deepLinkKeyword by mutableStateOf<String?>(null)
     private var deepLinkOpenDialog by mutableStateOf(false)
-    private var lastPromptedLink: String?
-        get() = getSharedPreferences("rulesearch", Context.MODE_PRIVATE)
-            .getString("clipboard_prompted_link", null)
-        set(v) {
-            getSharedPreferences("rulesearch", Context.MODE_PRIVATE)
-                .edit().putString("clipboard_prompted_link", v).apply()
-        }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -239,8 +229,6 @@ class MainActivity : ComponentActivity() {
                     onInitialKeywordConsumed = { deepLinkKeyword = null },
                     // 调试用：搜出结果后自动弹出第一条的详情弹窗
                     autoOpenDialog = deepLinkOpenDialog,
-                    clipboardLink = clipboardLink,
-                    onClipboardConsumed = { clipboardLink = null },
                 )
             }
             }
@@ -248,47 +236,5 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun onResume() {
-        super.onResume()
-        sniffClipboard()
-    }
 
-    /** 嗅探剪贴板里的磁力链/http 链接，换了新链接才弹窗一次。 */
-    private fun sniffClipboard() {
-        val text = try {
-            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-            cm.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString()?.trim()
-        } catch (e: Exception) {
-            null
-        } ?: return
-        // 多条链接（多选复制）不弹窗；单条提取并去掉尾随标点，
-        // 带前缀文案的分享口令也能认
-        val magnets = Regex("""magnet:\?[^\s]+""", RegexOption.IGNORE_CASE)
-            .findAll(text).map { it.value }.toList()
-        val https = Regex("""https?://[^\s]+""").findAll(text)
-            .map { it.value.trimEnd(')', '）', '】', '。', '；', ';', ',', '，', '"', '\'') }
-            .toList()
-        if (magnets.size + https.size != 1) return
-        val link = (magnets + https).first()
-        // 只认磁力与已知网盘链接，普通网址不弹窗打扰
-        if (!link.startsWith("magnet:", ignoreCase = true) &&
-            panBrandOf(link) == null
-        ) return
-        // 本 App 里收藏/足迹过的链接多半是自己刚复制的，不回头弹窗
-        val prefs = getSharedPreferences("rulesearch", Context.MODE_PRIVATE)
-        val own = listOf("favorites", "footprints").any { key ->
-            prefs.getString(key, "")?.contains(link) == true
-        }
-        if (own) return
-        val prompted = (prefs.getStringSet("clipboard_prompted_links", emptySet())
-            ?: emptySet()).toMutableSet()
-        if (link !in prompted && link != lastPromptedLink) {
-            prompted += link
-            prefs.edit()
-                .putStringSet("clipboard_prompted_links", prompted.toList().takeLast(20).toSet())
-                .apply()
-            lastPromptedLink = link
-            clipboardLink = link
-        }
-    }
 }

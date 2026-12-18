@@ -106,7 +106,7 @@ fun NoDownloaderDialog(link: String, onDismiss: () -> Unit) {
                     Button(
                         onClick = {
                             clipboard.setText(AnnotatedString(link))
-                            Toast.makeText(context, "磁力链接已复制", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, "复制成功", Toast.LENGTH_SHORT).show()
                             onDismiss()
                         },
                     ) {
