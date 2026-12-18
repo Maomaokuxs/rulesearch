@@ -1,0 +1,18 @@
+name: "Knaben"
+type: magnet
+enabled: true
+version: 1
+update_url: "https://raw.githubusercontent.com/Maomaokuxs/rulesearch/main/rules/magnet-knaben.yaml"
+
+request:
+  url: "https://knaben.org/search/{keyword}/0/1/seeders"
+  method: GET
+  timeout: 20
+  total_timeout: 25
+
+# 磁力聚合站，服务端渲染表格；标题链接即 magnet
+parse:
+  list: "table tr"
+  fields:
+    title: {select: 'a[href^="magnet:"]', attr: text}
+    url: {select: 'a[href^="magnet:"]', attr: href}

@@ -1,0 +1,19 @@
+name: "SubsPlease"
+type: magnet
+enabled: true
+version: 1
+update_url: "https://raw.githubusercontent.com/Maomaokuxs/rulesearch/main/rules/magnet-subsplease.yaml"
+
+request:
+  url: "https://subsplease.org/api/?f=search&tz=Asia/Shanghai&s={keyword}"
+  method: GET
+  timeout: 20
+
+# JSON API，用 Python 钩子解析（见 hooks/subsplease.py）
+hook: "subsplease:parse"
+
+parse:
+  list: "body"
+  fields:
+    title: {attr: text}
+    url: {attr: text}
