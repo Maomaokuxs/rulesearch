@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import datetime
 import glob
+import hashlib
 import json
 import os
 import sys
@@ -52,6 +53,8 @@ def build_manifest() -> dict:
                 "version": str(data.get("version") or ""),
                 "update_url": data.get("update_url") or "",
                 "file": os.path.basename(path),
+                # 内容哈希：同版本修内容也能被 App 发现并重装
+                "sha256": hashlib.sha256(open(path, "rb").read()).hexdigest(),
             }
         )
     return {

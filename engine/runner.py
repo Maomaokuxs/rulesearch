@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import importlib
+import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import quote_plus, urljoin
 
@@ -54,11 +56,31 @@ def _parse_html(rule: Rule, html: str) -> list[SearchResult]:
     return results
 
 
-def _run_hook(rule: Rule, html: str, keyword: str) -> list[SearchResult]:
+def _run_hook(rule: Rule, html: str, keyword: str, deadline=None) -> list[SearchResult]:
     mod_name, func_name = rule.hook.split(":")
     fn = getattr(importlib.import_module(mod_name), func_name)
+    # hook 可能逐条跟详情页串行请求：放守护线程跑，总时限到了就放弃等待，
+    # 不让一条慢规则无限拖住整搜（线程本身无法强杀，但不再阻塞聚合）
+    box = {}
+
+    def _call():
+        try:
+            box["rows"] = fn(html, keyword, rule) or []
+        except Exception as e:  # noqa: BLE001
+            box["error"] = e
+
+    t = threading.Thread(target=_call, daemon=True)
+    t.start()
+    wait = None
+    if deadline is not None:
+        wait = max(0.1, deadline - time.monotonic())
+    t.join(wait)
+    if t.is_alive():
+        raise TimeoutError("hook total_timeout exceeded")
+    if "error" in box:
+        raise box["error"]
     out: list[SearchResult] = []
-    for d in fn(html, keyword, rule) or []:
+    for d in box.get("rows", []):
         r = SearchResult(
             title=d.get("title", ""),
             url=d.get("url", ""),
@@ -76,18 +98,35 @@ def run_rule(rule: Rule, keyword: str) -> tuple[list[SearchResult], str | None]:
     """执行单条规则，返回 (结果, 错误信息)。永不抛异常。"""
     try:
         req = rule.request
+        # 每条规则都有总时限（默认 35 秒，规则可调 total_timeout）：
+        # 读不活动超时兜不住慢滴流，流式读取并按总时长截断
+        total_timeout = float(req.get("total_timeout") or 35)
+        deadline = time.monotonic() + total_timeout
         resp = new_session(req.get("headers")).request(
             req.get("method", "GET").upper(),
             build_url(rule, keyword),
-            timeout=req.get("timeout", 15),
+            timeout=(5, 5),
             params=req.get("params"),
             data=req.get("data"),
+            stream=True,
         )
         resp.raise_for_status()
-        encoding = req.get("encoding") or resp.apparent_encoding or "utf-8"
-        html = resp.content.decode(encoding, errors="replace")
+        encoding = req.get("encoding") or "utf-8"
+        chunks = []
+        for chunk in resp.iter_content(chunk_size=8192):
+            if time.monotonic() > deadline:
+                resp.close()
+                raise TimeoutError(f"total_timeout {total_timeout}s exceeded")
+            chunks.append(chunk)
+        content = b"".join(chunks)
+        html = content.decode(encoding, errors="replace")
+        if not req.get("encoding") and html.count("\ufffd") > 20:
+            # 无声明编码的中文站常是 GBK：乱码多时回退 gb18030
+            alt = content.decode("gb18030", errors="replace")
+            if alt.count("\ufffd") < html.count("\ufffd"):
+                html = alt
         if rule.hook:
-            return _run_hook(rule, html, keyword), None
+            return _run_hook(rule, html, keyword, deadline), None
         return _parse_html(rule, html), None
     except Exception as e:  # noqa: BLE001
         return [], f"{rule.name}: {type(e).__name__}: {e}"
