@@ -249,8 +249,8 @@ fun MineTab(
                         enter = v
                     }
                 }
-                doBack()
                 exiting = false
+                doBack()
             }
         }
     }
@@ -417,12 +417,14 @@ fun MineTab(
     Box(modifier = Modifier.fillMaxSize()) {
         // 菜单恒定单份组合垫底：license 时也不卸载，返回不再换槽
         // 重挂载闪烁；无二级页时不挂 blur 层，免半径 0 仍建渲染层
-        // 恒定同一组合槽：page null/非 null 换槽会重挂载菜单、快速返回闪烁
-        Box(modifier = Modifier.fillMaxSize().blur(
-            radius = if (page == null) 0.dp else
-                (14f * enter * (1f - ((backProgress / 0.35f).coerceIn(0f, 1f).let { it * it * (3f - 2f * it) }))).dp,
-            edgeTreatment = BlurredEdgeTreatment.Unbounded,
-        )) { Menu() }
+        if (page == null) {
+            Menu()
+        } else {
+            Box(modifier = Modifier.fillMaxSize().blur(
+                radius = (14f * enter * (1f - ((backProgress / 0.35f).coerceIn(0f, 1f).let { it * it * (3f - 2f * it) }))).dp,
+                edgeTreatment = BlurredEdgeTreatment.Unbounded,
+            )) { Menu() }
+        }
         // 下层预览页：license 的上层是关于，其余二级页上层是我的菜单
         if (page != null) {
             // 下层像真被盖住：整层阴影暗罩 + 模糊，随滑入加深。
@@ -1213,9 +1215,11 @@ private fun ThemeModeDropdown(vm: SearchViewModel) {
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun AccentColorRow(vm: SearchViewModel) {
-    // 色点尺寸按屏宽适配：360dp 基准，窄屏缩、宽屏放，封顶防过大
-    val accentScale = (LocalConfiguration.current.screenWidthDp / 360f)
-        .coerceIn(0.9f, 1.3f)
+    // 色点两套尺寸：小屏 46/36、大屏 54/42（外圈/内点），不连续缩放
+    val largeScreen = LocalConfiguration.current.screenWidthDp >= 400
+    val accentOuter = if (largeScreen) 54.dp else 46.dp
+    val accentInner = if (largeScreen) 42.dp else 36.dp
+    val accentScale = if (largeScreen) 1.17f else 1f
     Column(modifier = Modifier.fillMaxWidth()) {
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
             val context = androidx.compose.ui.platform.LocalContext.current
@@ -1309,21 +1313,24 @@ private fun AccentColorRow(vm: SearchViewModel) {
             fontWeight = FontWeight.Bold,
             color = MiuixTheme.colorScheme.secondary,
         )
-        androidx.compose.foundation.layout.FlowRow(
+        // 整体与背景框分散对齐：固定 4 列等分填满框宽，按原顺序排列，
+        // 末行占左列与上行对齐，不居中不挤左
+        Column(
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy((18 * accentScale).dp),
             verticalArrangement = Arrangement.spacedBy((12 * accentScale).dp),
         ) {
-            AccentColor.entries.filter { it != AccentColor.MONET }.forEach { accent ->
+          AccentColor.entries.filter { it != AccentColor.MONET }.chunked(4).forEach { rowAccents ->
+            Row(modifier = Modifier.fillMaxWidth()) {
+            rowAccents.forEach { accent ->
                 val selected = vm.accentColor == accent
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.clip(RoundedCornerShape(12.dp))
+                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
                         .clickable { vm.setAccent(accent) }
                         .padding(horizontal = 4.dp, vertical = 4.dp),
                 ) {
                     Box(
-                        modifier = Modifier.size((46 * accentScale).dp)
+                        modifier = Modifier.size(accentOuter)
                             .border(
                                 2.5.dp,
                                 if (selected) {
@@ -1336,7 +1343,7 @@ private fun AccentColorRow(vm: SearchViewModel) {
                         contentAlignment = Alignment.Center,
                     ) {
                         Box(
-                            modifier = Modifier.size((36 * accentScale).dp)
+                            modifier = Modifier.size(accentInner)
                                 .clip(CircleShape)
                                 .background(
                                     accent.colorArgb?.let { Color(it) }
@@ -1358,6 +1365,9 @@ private fun AccentColorRow(vm: SearchViewModel) {
                     )
                 }
             }
+            repeat(4 - rowAccents.size) { Spacer(modifier = Modifier.weight(1f)) }
+            }
+          }
         }
     }
 }
@@ -1489,24 +1499,22 @@ private fun AppIconGroup() {
             }?.alias ?: prefs.getString("app_icon", "IconMain") ?: "IconMain",
         )
     }
-    // 按背景框内宽算格宽：5 列填满、行居中，图标=格宽-内边距
-    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-    val columns = 5
-    val spacing = (maxWidth * 0.03f).coerceIn(8.dp, 16.dp)
-    val cellWidth = ((maxWidth - spacing * (columns - 1)) / columns)
-        .coerceAtMost(76.dp)
-    val iconSize = cellWidth - 8.dp
+    // 图标两套尺寸：小屏 54、大屏 64；整体与背景框分散对齐：
+    // 固定 4 列等分填满框宽，按原顺序排列，末行占左列与上行对齐
+    val largeScreen = LocalConfiguration.current.screenWidthDp >= 400
+    val iconSize = if (largeScreen) 64.dp else 54.dp
     val iconScale = iconSize.value / 54f
-    androidx.compose.foundation.layout.FlowRow(
+    Column(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(spacing, Alignment.CenterHorizontally),
         verticalArrangement = Arrangement.spacedBy((12 * iconScale).dp),
     ) {
-        options.forEach { option ->
+      options.chunked(4).forEach { rowOptions ->
+        Row(modifier = Modifier.fillMaxWidth()) {
+        rowOptions.forEach { option ->
             val isSelected = selected == option.alias
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.width(cellWidth).clip(RoundedCornerShape(14.dp))
+                modifier = Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
                     .clickable {
                         // 已选中也允许重apply：prefs 与系统脱节时点得回来
                         run {
@@ -1563,7 +1571,9 @@ private fun AppIconGroup() {
                 )
             }
         }
-    }
+        repeat(4 - rowOptions.size) { Spacer(modifier = Modifier.weight(1f)) }
+        }
+      }
     }
 }
 
