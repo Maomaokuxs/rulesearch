@@ -254,6 +254,22 @@ fun MineTab(
             }
         }
     }
+    // 手势进度统一处理：与箭头路对齐——回菜单时底栏在退出动画
+    // 开始就同步滑入，而不是退出结束切页时才突然出现闪一下
+    // （2026-12-19 用户实证箭头不闪、手势闪，两路差异在此）。
+    // 预测开时预览期底栏同步露出，取消（进度回 0）再恢复隐藏。
+    val onGestureProgress: (Float) -> Unit = { v ->
+        backProgress = v
+        if (v > 0f) {
+            onTransitionChange(true)
+            if (selectedLicense == null && page != "license") {
+                onSecondaryChange(false)
+            }
+        } else {
+            onSecondaryChange(page != null || selectedLicense != null)
+            if (!exiting) onTransitionChange(false)
+        }
+    }
     val goBackGesture: (Long) -> Boolean = { gestureStart ->
         when {
             // 箭头退出动画中手势返回已被消费，算已执行防容器弹回
@@ -353,7 +369,8 @@ fun MineTab(
     if (selectedLicense != null) {
         Box(modifier = Modifier.fillMaxSize()) {
             // 下层像真被盖住：整层阴影暗罩 + 模糊。开/关预测返回都提前消失（35% 前退完、不残留）
-            val previewT = (backProgress / 0.35f).coerceIn(0f, 1f)
+            val previewT = (if (vm.predictiveBack) backProgress / 0.35f else backProgress)
+                .coerceIn(0f, 1f)
             val preview = previewT * previewT * (3f - 2f * previewT)
             // 下层同样垫状态栏高度：不垫时下层返回箭头顶进通知栏，
             // 滑入/手势预览时可见（2026-12-15 用户实证，关于->许可同理）
@@ -395,7 +412,7 @@ fun MineTab(
                     PredictiveBackPage(
                         predictive = vm.predictiveBack,
                         onBack = goBackGesture,
-                        onProgress = { backProgress = it; if (it > 0f) onTransitionChange(true) },
+                        onProgress = onGestureProgress,
                     ) {
                         SecondaryPageBackground(vm)
                         // 内容只垫真实状态栏高度，返回键/标题落在图标下方
@@ -420,8 +437,12 @@ fun MineTab(
         if (page == null) {
             Menu()
         } else {
+            // 预测关时模糊随退出进度同步消退（同箭头 enter 路）：
+            // 原 35% 前退完，页面才移出一点下层就突然变清晰闪一下
+            val gestureT = (if (vm.predictiveBack) backProgress / 0.35f else backProgress)
+                .coerceIn(0f, 1f)
             Box(modifier = Modifier.fillMaxSize().blur(
-                radius = (14f * enter * (1f - ((backProgress / 0.35f).coerceIn(0f, 1f).let { it * it * (3f - 2f * it) }))).dp,
+                radius = (14f * enter * (1f - gestureT.let { it * it * (3f - 2f * it) })).dp,
                 edgeTreatment = BlurredEdgeTreatment.Unbounded,
             )) { Menu() }
         }
@@ -429,7 +450,8 @@ fun MineTab(
         if (page != null) {
             // 下层像真被盖住：整层阴影暗罩 + 模糊，随滑入加深。
             // 开/关预测返回都提前消失（35% 前退完、不残留）。静止全盖免模糊省性能
-            val previewT = (backProgress / 0.35f).coerceIn(0f, 1f)
+            val previewT = (if (vm.predictiveBack) backProgress / 0.35f else backProgress)
+                .coerceIn(0f, 1f)
             val preview = previewT * previewT * (3f - 2f * previewT)
             // 模糊半径连续变化：原 enter<0.999 阈值在退出起步瞬间
             // 模糊 0->14dp 跳变，下层边缘闪一下（返回闪烁根因之一）
@@ -471,7 +493,7 @@ fun MineTab(
                             clip = true
                         },
                 ) {
-                    PredictiveBackPage(onBack = goBackGesture, predictive = vm.predictiveBack, onProgress = { backProgress = it; if (it > 0f) onTransitionChange(true) }) {
+                    PredictiveBackPage(onBack = goBackGesture, predictive = vm.predictiveBack, onProgress = onGestureProgress) {
                         SecondaryPageBackground(vm)
                         // 内容层淡入：背景已不透明盖住一级，淡入只作用内容，
                         // 滑入不顿挫、也不会透出一级菜单（2026-12-15 用户要求）
