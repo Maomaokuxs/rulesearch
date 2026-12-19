@@ -59,6 +59,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
@@ -176,7 +177,16 @@ fun AppRoot(
     var pageOffsetX by remember { mutableStateOf(0f) }
     val slidePx = with(LocalDensity.current) { 28.dp.toPx() }
     var fadeJob by remember { mutableStateOf<Job?>(null) }
+    // 二级页打开期间锁一级 Pager：mineSecondaryOpen 会在退出动画开始就
+    // 提前置 false 让底栏同步滑入，不能拿它当锁（动画中途横滑/点底栏
+    // 就能切到收藏/搜索，二级页还挂在我的页上）。锁状态只认页面本身
+    // 是否还在：进二级页上锁，真正回到菜单才解锁。搜索页同理。
+    var minePagerLocked by remember { mutableStateOf(false) }
+    var searchPageOpen by remember { mutableStateOf(false) }
+    val secondaryLocked = minePagerLocked || searchPageOpen
     fun goTab(i: Int) {
+        // 二级页打开时禁止切一级标签（底栏退出动画中途已露出，点按也挡）
+        if (minePagerLocked || searchPageOpen) return
         if (pagerState.currentPage == i) return
         fadeJob?.cancel()
         // 方向约定：目标索引更大 → 新页从右侧滑入（旧页向左滑出）；目标索引更小 → 新页从左侧滑入（旧页向右滑出）
@@ -198,7 +208,9 @@ fun AppRoot(
     }
 
     // 非搜索页按返回：回到搜索页
-    BackHandler(enabled = pagerState.currentPage != 0) {
+    // 二级页打开时返回归二级页自己处理，这里不抢（否则退出动画中途
+    // 内层 handler 失效的一帧会把人送回搜索页）
+    BackHandler(enabled = pagerState.currentPage != 0 && !minePagerLocked && !searchPageOpen) {
         // 只回搜索页不清结果：结果还在，点底栏“搜索”才清（既定口径）
         goTab(0)
     }
@@ -225,6 +237,14 @@ fun AppRoot(
     // 液态玻璃：折射着色器要 Android 13+（AGSL），以下自动回退毛玻璃
     val liquidGlass = floatingBar && vm.glassEffect == GlassEffect.LIQUID &&
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+    // 玻璃采样冻结：仅搜索 loading 期冻结（结果涌现抢帧，底栏走压层）。
+    // 切页淡出期液态/高斯都不冻结：液态冻结会从真折射（tint 约 14%）
+    // 跳成 45-50% 平压层再跳回、点标签必闪；高斯冻结压层 alpha 虽与
+    // tint 同档（底栏 0.72/0.82），但真采样是 tint 叠在模糊内容+噪点
+    // 之上，冻结平压层叠的是页面底色，收藏→我的时胶囊下内容不同，
+    // 有效透明度照样跳变（均为 2026-12-19 用户实证）。切页保持真采样
+    // （同我的二级页进/退口径），220ms 过渡不省这点帧。
+    val samplingFrozen = vm.loading
     val pageBg = pageBackground()
     val liquidBackdrop = rememberLayerBackdrop {
         drawRect(pageBg)
@@ -233,16 +253,35 @@ fun AppRoot(
     val navBottom = with(LocalDensity.current) {
         WindowInsets.navigationBars.getBottom(this).toDp()
     }
-    // 贴底实心栏的实测高度：内容区底部 padding 避开它（悬浮时为 0，内容从栏下滚过）
-    var solidBarHeightPx by remember { mutableIntStateOf(0) }
-    val solidBarHeight = with(LocalDensity.current) { solidBarHeightPx.toDp() }
+    // 贴底实心栏的实测高度：内容区底部 padding 避开它（悬浮时为 0，内容从栏下滚过）。
+    // 初值按 NavigationBar 固定高 64dp + 导航栏估算，启动贴底模式时内容
+    // padding 不从 0 跳到实测值（整体闪一下）；实测回来只微调。
+    val density0 = LocalDensity.current
+    var solidBarHeightPx by remember {
+        mutableIntStateOf(with(density0) { (64.5.dp + navBottom).roundToPx() })
+    }
+    val solidBarHeight = with(density0) { solidBarHeightPx.toDp() }
+    // 悬浮/贴底切换时底部 inset 动画过渡，不瞬跳：瞬跳会让锚底的搜索框、
+    // 列表底部留白整块跳位，看着像底栏整体闪烁（2026-12-19 用户实证：
+    // 开关页不显示底栏感知不到，直接切换/刚启动就闪）。两路同规格同
+    // 时长，总底部留白平滑增减；启动时初值即目标，不播动画。
+    val floatingInset by animateDpAsState(
+        targetValue = if (floatingBar) 110.dp + navBottom else 0.dp,
+        animationSpec = tween(300, easing = FastOutSlowInEasing),
+        label = "floatingInset",
+    )
+    val solidInset by animateDpAsState(
+        targetValue = if (floatingBar) 0.dp else solidBarHeight,
+        animationSpec = tween(300, easing = FastOutSlowInEasing),
+        label = "solidInset",
+    )
 
     // 统一骨架：两种底栏形态共用同一组合结构，只换底栏组件与内容 padding，
     // 切换玻璃效果/样式时页面组合不销毁，当前标签与二级页状态不重置。
     // 默认文字色统一在根部提供：MiuixTheme(colors=) 重载不提供 LocalContentColor，
     // 以前靠 Scaffold 内部 Surface 提供，去掉 Scaffold 后没设 color 的 Text 深色下变黑。
     CompositionLocalProvider(
-        LocalFloatingBarInset provides if (floatingBar) 110.dp + navBottom else 0.dp,
+        LocalFloatingBarInset provides floatingInset,
         LocalCapsuleBar provides capsuleState,
         // 全局玻璃适配：仅 Miuix 提供采样源；经典与开关关闭时组件回原实心
         LocalGlass provides if (hyper) {
@@ -251,7 +290,7 @@ fun AppRoot(
                 global = vm.glassGlobal,
                 hazeState = hazeState,
                 backdrop = liquidBackdrop,
-                frozen = pageAlpha < 0.99f || vm.loading,
+                frozen = samplingFrozen,
             )
         } else {
             GlassState()
@@ -266,12 +305,13 @@ fun AppRoot(
                     // 页面内容作为玻璃的采样源：毛玻璃走 Haze，液态走 Backdrop 录制层
                     .then(
                         when {
-                            // 切页/搜索期间冻结玻璃采样（实证采样是切页慢
-                            // 主因），动画结束恢复。我的二级页进/退不冻结：
-                            // 冻结时胶囊切 20% 透明压层，底栏按钮还在、
-                            // 背景像没了（2026-12-19 用户实证），保持真
-                            // 采样让胶囊背景随按钮一起进出。
-                            pageAlpha < 0.99f || vm.loading -> Modifier
+                            // 冻结期摘采样源（口径见 samplingFrozen 定义）：
+                            // 仅搜索 loading 冻结，切页淡出液态/高斯都
+                            // 保持真采样防标签点击闪烁/透明度跳变。
+                            // 我的二级页进/退不冻结：冻结时胶囊切透明
+                            // 压层，底栏按钮还在、背景像没了（2026-12-19
+                            // 用户实证），保持真采样随按钮一起进出。
+                            samplingFrozen -> Modifier
                             liquidGlass -> Modifier.layerBackdrop(liquidBackdrop)
                             floatingBar -> Modifier.hazeSource(hazeState)
                             else -> Modifier
@@ -322,6 +362,7 @@ fun AppRoot(
                     // 结果页网盘子页时锁外层，左滑先切磁力子页，到磁力再
                     // 左滑才切标签（去掉搜索页动画容器后外层抢走横滑）
                     userScrollEnabled = capsuleState.selection == null &&
+                        !secondaryLocked &&
                         !(vm.searched && vm.selectedTab == 0),
                     modifier = Modifier.fillMaxSize()
                         .graphicsLayer { alpha = pageAlpha; translationX = pageOffsetX },
@@ -333,10 +374,11 @@ fun AppRoot(
                         0 -> Box(
                             modifier = Modifier.fillMaxSize()
                                 .statusBarsPadding()
-                                .padding(bottom = if (floatingBar) 0.dp else solidBarHeight),
+                                .padding(bottom = solidInset),
                         ) {
                             SearchTab(
                                 vm = vm,
+                                onSearchPageChange = { searchPageOpen = it },
                                 initialKeyword = initialKeyword,
                                 onInitialKeywordConsumed = onInitialKeywordConsumed,
                                 autoOpenDialog = autoOpenDialog,
@@ -345,15 +387,16 @@ fun AppRoot(
                         1 -> Box(
                             modifier = Modifier.fillMaxSize()
                                 .statusBarsPadding()
-                                .padding(bottom = if (floatingBar) 0.dp else solidBarHeight),
+                                .padding(bottom = solidInset),
                         ) {
                             FavoritesTab(vm = vm)
                         }
                         // 我的：菜单在内部垫 insets，二级页整页盖满含状态栏区
                         else -> MineTab(
                             vm = vm,
-                            bottomInset = if (floatingBar) 0.dp else solidBarHeight,
+                            bottomInset = solidInset,
                             onSecondaryChange = { mineSecondaryOpen = it },
+                            onPagerLockChange = { minePagerLocked = it },
                             onTransitionChange = { mineTransitioning = it },
                         )
                     }
@@ -372,12 +415,14 @@ fun AppRoot(
                     hazeState = hazeState,
                     liquidBackdrop = liquidBackdrop,
                     liquid = liquidGlass,
-                    glassFrozen = pageAlpha < 0.99f || vm.loading,
+                    glassFrozen = samplingFrozen,
                     selected = pagerState.currentPage,
                     selection = capsuleState.selection,
                     onSelect = { i ->
-                        if (i == 0) vm.clearResults()
-                        goTab(i)
+                        if (!secondaryLocked) {
+                            if (i == 0) vm.clearResults()
+                            goTab(i)
+                        }
                     },
                 )
             } else {
@@ -406,7 +451,7 @@ fun AppRoot(
                         )
                         NavigationBarItem(
                             selected = pagerState.currentPage == 0,
-                            onClick = { vm.clearResults(); goTab(0) },
+                            onClick = { if (!secondaryLocked) { vm.clearResults(); goTab(0) } },
                             icon = if (hyper) MiuixIcons.Demibold.Search else Icons.Filled.Search,
                             label = "搜索",
                             colors = navColors,
@@ -508,6 +553,22 @@ private fun FloatingCapsuleBar(
         animationSpec = capsuleSpring,
         label = "capsuleHeight",
     )
+    // 材质垫层：胶囊刚挂载（启动/贴底切悬浮）或高斯↔液态互切时，
+    // 采样源首帧还没录制完，玻璃面先露空/只剩 tint，下一帧内容采样
+    // 补上，整条胶囊闪一下（2026-12-19 用户实证）。垫一层同档压层
+    // 盖住首帧，等两帧采样录好再 350ms 淡出，材质平滑显现不闪。
+    val underlay = remember { Animatable(1f) }
+    LaunchedEffect(liquid) {
+        underlay.snapTo(1f)
+        withFrameNanos { }
+        withFrameNanos { }
+        underlay.animateTo(0f, tween(350, easing = FastOutSlowInEasing))
+    }
+    val underlayAlpha = underlay.value
+    // 标签错峰入场只在多选借用胶囊返回三标签时播；启动/形态切换重挂载
+    // 时不播，否则三标签逐个 alpha 0 弹入，整条栏像闪烁（同上实证）。
+    var hadSelection by remember { mutableStateOf(false) }
+    if (selection != null) hadSelection = true
     Box(
         modifier = modifier
             .navigationBarsPadding()
@@ -579,9 +640,25 @@ private fun FloatingCapsuleBar(
                             shape = CircleShape,
                         )
                 },
-            )
-            .padding(8.dp),
+            ),
     ) {
+        if (underlayAlpha > 0.01f) {
+            Box(
+                modifier = Modifier.fillMaxSize()
+                    .padding(1.dp)
+                    .clip(CircleShape)
+                    .background(
+                        cardBg.copy(
+                            alpha = (if (liquid) {
+                                if (dark) 0.50f else 0.45f
+                            } else {
+                                if (dark) 0.72f else 0.82f
+                            }) * underlayAlpha,
+                        ),
+                    ),
+            )
+        }
+        Box(modifier = Modifier.fillMaxSize().padding(8.dp)) {
         // 多选借用胶囊：内容切换为多选功能栏，退出恢复三标签（淡入 + 轻缩放）
         var lastSelection by remember { mutableStateOf<CapsuleSelection?>(null) }
         if (selection != null) lastSelection = selection
@@ -639,7 +716,7 @@ private fun FloatingCapsuleBar(
                 )
                 Column(
                     modifier = Modifier
-                        .capsuleStaggerIn(i)
+                        .capsuleStaggerIn(i, hadSelection)
                         .width(tabWidth)
                         .height(52.dp)
                         .clip(CircleShape)
@@ -668,6 +745,7 @@ private fun FloatingCapsuleBar(
                 }
             }
         }
+        }
     }
 }
 
@@ -677,15 +755,20 @@ private fun FloatingCapsuleBar(
  * 只动 graphicsLayer，过渡中点击不丢；进多选与回三标签共用。
  */
 @Composable
-private fun Modifier.capsuleStaggerIn(index: Int): Modifier {
-    val progress = remember { Animatable(0f) }
+private fun Modifier.capsuleStaggerIn(index: Int, enabled: Boolean = true): Modifier {
+    // enabled 在挂载时定格：启动/形态切换挂载为 false 直接到位不播；
+    // 多选返回三标签时新挂载为 true 才错峰。已挂载项 enabled 后变
+    // true（进多选时退场中的三标签）不重播，避免退场闪一下。
+    val progress = remember { Animatable(if (enabled) 0f else 1f) }
     val risePx = with(LocalDensity.current) { 10.dp.toPx() }
     LaunchedEffect(Unit) {
-        delay(index * 40L)
-        progress.animateTo(
-            1f,
-            spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMedium),
-        )
+        if (enabled) {
+            delay(index * 40L)
+            progress.animateTo(
+                1f,
+                spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMedium),
+            )
+        }
     }
     val p = progress.value
     return this.graphicsLayer {
