@@ -28,6 +28,8 @@ fun SearchTab(
     initialKeyword: String? = null,
     onInitialKeywordConsumed: () -> Unit = {},
     autoOpenDialog: Boolean = false,
+    // 搜索页是二级页：打开期间上层锁一级 Pager 横滑与底栏切页
+    onSearchPageChange: (Boolean) -> Unit = {},
 ) {
     var selectedResult by remember { mutableStateOf<SearchResultUi?>(null) }
     var searchPageOpen by remember { mutableStateOf(false) }
@@ -80,7 +82,7 @@ fun SearchTab(
                     vm = vm,
                     onSearchBoxClick = {
                         searchPageInitialText = ""
-                        searchPageOpen = true
+                        searchPageOpen = true; onSearchPageChange(true)
                     },
                     sharedTransitionScope = sharedTransitionScope,
                     animatedVisibilityScope = this@AnimatedContent,
@@ -88,7 +90,7 @@ fun SearchTab(
                 SearchTabScreen.SEARCH -> SearchPage(
                     vm = vm,
                     initialText = searchPageInitialText,
-                    onClose = { searchPageOpen = false },
+                    onClose = { searchPageOpen = false; onSearchPageChange(false) },
                     sharedTransitionScope = sharedTransitionScope,
                     animatedVisibilityScope = this@AnimatedContent,
                 )
@@ -96,7 +98,7 @@ fun SearchTab(
                     vm = vm,
                     onSearchBoxClick = {
                         searchPageInitialText = vm.keyword
-                        searchPageOpen = true
+                        searchPageOpen = true; onSearchPageChange(true)
                     },
                     sharedTransitionScope = sharedTransitionScope,
                     animatedVisibilityScope = this@AnimatedContent,

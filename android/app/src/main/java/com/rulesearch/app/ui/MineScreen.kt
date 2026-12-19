@@ -149,6 +149,9 @@ fun MineTab(
     vm: SearchViewModel,
     bottomInset: Dp = 0.dp,
     onSecondaryChange: (Boolean) -> Unit = {},
+    // 一级 Pager 锁：只认二级页是否真实打开，进页上锁、回菜单解锁；
+    // 与 onSecondaryChange 分开，后者在退出动画开始就提前放底栏出来
+    onPagerLockChange: (Boolean) -> Unit = {},
     // 二级页进/退/手势过渡中：上层冻结底栏玻璃采样，防采样层
     // 随整页滑动每帧重录、胶囊闪烁（返回闪烁根因之一）
     onTransitionChange: (Boolean) -> Unit = {},
@@ -163,7 +166,7 @@ fun MineTab(
     // 底栏显隐同步通知：LaunchedEffect 事后通知会晚一帧，
     // 底栏与页面动画错位闪烁；改在 openPage/doBack/goBack 同步调用
     androidx.compose.runtime.DisposableEffect(Unit) {
-        onDispose { onSecondaryChange(false); onTransitionChange(false) }
+        onDispose { onSecondaryChange(false); onPagerLockChange(false); onTransitionChange(false) }
     }
 
     // 二级页进场进度。前进导航必须在切 page 前同步置 0：靠
@@ -187,6 +190,7 @@ fun MineTab(
         enter = 0f
         page = target
         onSecondaryChange(true)
+        onPagerLockChange(true)
     }
 
     // 首页零规则提示请求打开规则商店：直接进商店子页
@@ -225,6 +229,7 @@ fun MineTab(
             else -> page = null
         }
         onSecondaryChange(page != null || selectedLicense != null)
+        onPagerLockChange(page != null || selectedLicense != null)
     }
     // 箭头返回补退出动画：此前点箭头直接切页，二级页瞬间消失、
     // 下层模糊暗罩瞬间变清晰菜单，返回闪烁（2026-12-19 用户实证）。
@@ -1497,12 +1502,12 @@ private fun AppIconGroup() {
     val options = remember {
         listOf(
             AppIconOption("IconMain", "浅蓝", R.drawable.ic_launcher_main_foreground, R.drawable.ic_launcher_main_background),
-            AppIconOption("IconBlackgold", "黑灰金", R.drawable.ic_launcher_blackgold_foreground, R.drawable.ic_launcher_blackgold_background),
-            AppIconOption("IconBluepurple", "蓝紫拼", R.drawable.ic_launcher_bluepurple_foreground, R.drawable.ic_launcher_bluepurple_background),
+            AppIconOption("IconBlackgold", "黑金", R.drawable.ic_launcher_blackgold_foreground, R.drawable.ic_launcher_blackgold_background),
+            AppIconOption("IconBluepurple", "蓝紫", R.drawable.ic_launcher_bluepurple_foreground, R.drawable.ic_launcher_bluepurple_background),
             AppIconOption("IconLightred", "浅红", R.drawable.ic_launcher_lightred_foreground, R.drawable.ic_launcher_lightred_background),
-            AppIconOption("IconMint", "薄荷", R.drawable.ic_launcher_mint_foreground, R.drawable.ic_launcher_mint_background),
+            AppIconOption("IconMint", "薄荷绿", R.drawable.ic_launcher_mint_foreground, R.drawable.ic_launcher_mint_background),
             AppIconOption("IconLightyellow", "浅黄", R.drawable.ic_launcher_lightyellow_foreground, R.drawable.ic_launcher_lightyellow_background),
-            AppIconOption("IconLightblue", "浅蓝白腿", R.drawable.ic_launcher_lightblue_foreground, R.drawable.ic_launcher_lightblue_background),
+            AppIconOption("IconLightblue", "深蓝", R.drawable.ic_launcher_lightblue_foreground, R.drawable.ic_launcher_lightblue_background),
             AppIconOption("IconLightgray", "浅灰", R.drawable.ic_launcher_lightgray_foreground, R.drawable.ic_launcher_lightgray_background),
             AppIconOption("IconLightrose", "浅玫红", R.drawable.ic_launcher_lightrose_foreground, R.drawable.ic_launcher_lightrose_background),
         )
