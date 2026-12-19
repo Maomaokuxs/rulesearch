@@ -96,6 +96,26 @@ check("floating-bar-no-flicker",
       and "capsuleStaggerIn(i, hadSelection)" in app,
       "悬浮底栏防闪口径被改回（inset 瞬跳/无垫层/错峰重播）")
 
+# 8. 更新下载自动切镜像（2026-12-19 实证：主源慢速滴流不报错，
+# 只等报错切源永远切不过去；须有速度看门狗，自动档失败/过慢切镜像）
+check("update-download-mirror-switch",
+      "本源过慢，切换下一源" in vm
+      and "UpdateSourceMode.MIRROR_ONLY" in vm
+      and "download.source" in mine,
+      "更新下载缺速度看门狗/更新源模式门控/源显示，切镜像会复发")
+
+# 9. 更新源下拉两档（2026-12-19 用户定：自动=GitHub 为主慢切镜像 /
+# 仅镜像源，没有仅 GitHub 档；商店开关只管规则，两者互相独立）
+check("update-source-dropdown",
+      "update_source_mode" in vm
+      and '"自动"' in vm and '"仅镜像源"' in vm
+      and "vm.updateSourceMode" in mine
+      and "WindowDropdownPreference" in mine
+      and "updateSourceMode" not in store
+      and "规则镜像源" in store
+      and "已关闭，只走 GitHub 主源" not in mine,
+      "更新源不是自动/仅镜像源下拉两档，或商店开关仍管更新")
+
 print()
 if failures:
     print(f"UI 审核未过：{len(failures)} 项 {failures}")
