@@ -370,9 +370,8 @@ if (showAddSheet) {
         ModalBottomSheet(
             onDismissRequest = { showAddSheet = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = glassContainerColor(cardBackground()),
+            containerColor = cardBackground(),
         ) {
-            SheetWindowBlur()
             Column(
                 modifier = Modifier.fillMaxWidth()
                     .imePadding()
