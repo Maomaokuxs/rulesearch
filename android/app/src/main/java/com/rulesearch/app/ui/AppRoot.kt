@@ -251,6 +251,7 @@ fun AppRoot(
                 global = vm.glassGlobal,
                 hazeState = hazeState,
                 backdrop = liquidBackdrop,
+                frozen = pageAlpha < 0.99f || vm.loading,
             )
         } else {
             GlassState()
@@ -265,9 +266,12 @@ fun AppRoot(
                     // 页面内容作为玻璃的采样源：毛玻璃走 Haze，液态走 Backdrop 录制层
                     .then(
                         when {
-                            // 切页动画期间冻结玻璃采样（实证采样是切页慢主因，
-                            // 液态>高斯>无悬浮），动画结束恢复，胶囊同期走实心
-                            pageAlpha < 0.99f || vm.loading || mineTransitioning -> Modifier
+                            // 切页/搜索期间冻结玻璃采样（实证采样是切页慢
+                            // 主因），动画结束恢复。我的二级页进/退不冻结：
+                            // 冻结时胶囊切 20% 透明压层，底栏按钮还在、
+                            // 背景像没了（2026-12-19 用户实证），保持真
+                            // 采样让胶囊背景随按钮一起进出。
+                            pageAlpha < 0.99f || vm.loading -> Modifier
                             liquidGlass -> Modifier.layerBackdrop(liquidBackdrop)
                             floatingBar -> Modifier.hazeSource(hazeState)
                             else -> Modifier
@@ -368,7 +372,7 @@ fun AppRoot(
                     hazeState = hazeState,
                     liquidBackdrop = liquidBackdrop,
                     liquid = liquidGlass,
-                    glassFrozen = pageAlpha < 0.99f || vm.loading || mineTransitioning,
+                    glassFrozen = pageAlpha < 0.99f || vm.loading,
                     selected = pagerState.currentPage,
                     selection = capsuleState.selection,
                     onSelect = { i ->
@@ -512,13 +516,21 @@ private fun FloatingCapsuleBar(
             .height(capsuleHeight)
             .then(
                 if (glassFrozen) {
-                    // 切页动画期间冻结采样：实心压层顶替，动画结束恢复玻璃
+                    // 切页/搜索冻结采样：压层模拟液态。液态压层不能太透，
+                    // 20% 时按钮还在背景像没了（2026-12-19 用户实证），
+                    // 提到约五成 + 高光描边，解冻切回真折射。
                     Modifier
+                        .shadow(
+                            elevation = 24.dp,
+                            shape = CircleShape,
+                            ambientColor = Color.Black.copy(alpha = 0.1f),
+                            spotColor = Color.Black.copy(alpha = 0.1f),
+                        )
                         .clip(CircleShape)
                         .background(
                             cardBg.copy(
                                 alpha = if (liquid) {
-                                    if (dark) 0.24f else 0.20f
+                                    if (dark) 0.50f else 0.45f
                                 } else {
                                     if (dark) 0.72f else 0.82f
                                 }

@@ -90,11 +90,11 @@ internal fun SegmentedControl(
     val innerShape = if (hyper) RoundedCornerShape(50) else RoundedCornerShape(8.dp)
     BoxWithConstraints(
         modifier = modifier
-            // 标签底色不走全局玻璃适配：适配后底色比原本更透明
-            // （2026-12-19 用户实证），回退为原本实心 track，不随
-            // 全局适配开关变化
-            .clip(outerShape)
-            .background(track)
+            // 全局适配液态玻璃下标签容器用液态样式（2026-12-19
+            // 用户定）：内容层内走开放模拟（调透压层+边缘高光），
+            // 高斯真采样、冻结期压层兜底，关闭/经典回实心 track。
+            // 选中指示器保持 primary 实心保文字清晰。
+            .glassSurface(outerShape, track)
             .padding(pad),
     ) {
         val count = tabs.size.coerceAtLeast(1)
