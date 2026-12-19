@@ -409,13 +409,14 @@ def _fetch_rule_yaml(url, expected_sha=""):
     return rule.name, str(data.get("version") or ""), text
 
 
-def check_updates():
+def check_updates(mirror_enabled=True):
     """先拉 rules/manifest.json 再按需下载，返回 [{name, current_version,
     new_version, new_yaml, file, is_new} | {name, error}]。
 
     清单里有、本地没有的是新规则；清单里 version 比本地新的是更新；
     清单里没有、本地有的不动。清单拉不到时回落到旧的逐条 update_url 检查。
     """
+    _set_mirror_enabled(mirror_enabled)
     try:
         entries = _fetch_manifest()
     except Exception:  # noqa: BLE001 —— 清单拉不到时回落旧逻辑
@@ -528,6 +529,13 @@ _SOURCES = [
     ("国内镜像", _DOMESTIC_BASE),
 ]
 _last_source = ""
+# 镜像源开关（默认启用）：关时只走 GitHub 主源，不试 jsdelivr/国内镜像。
+_mirror_enabled = True
+
+
+def _set_mirror_enabled(enabled):
+    global _mirror_enabled
+    _mirror_enabled = bool(enabled)
 
 
 def _read_capped(resp, cap=2 * 1024 * 1024):
@@ -550,7 +558,7 @@ def _http_get_bytes(url, timeout=15):
         return _read_capped(resp)
     rel = url[len(_RAW_BASE):]
     last_err = None
-    for name, base_url in _SOURCES:
+    for name, base_url in (_SOURCES if _mirror_enabled else _SOURCES[:1]):
         if not base_url:
             continue
         try:
@@ -577,13 +585,14 @@ def _fetch_manifest():
     return entries
 
 
-def delisted_rules():
+def delisted_rules(mirror_enabled=True):
     """本地已装、商店清单已无的官方规则（已下线）。
 
     只认 update_url 指向官方仓库 rules/ 的用户规则：自建/导入的
     第三方规则不在商店清单里是正常的，不能误报下线。清单拉不到
     或为空时返回 error，Kotlin 层保留旧标记、不做任何删除提示。
     """
+    _set_mirror_enabled(mirror_enabled)
     try:
         entries = _fetch_manifest()
     except Exception:  # noqa: BLE001
@@ -617,17 +626,18 @@ def delisted_rules():
     return json.dumps(out, ensure_ascii=False)
 
 
-def fetch_store():
+def fetch_store(mirror_enabled=True):
     """规则商店：拉清单并与本地比 version，返回每条的安装状态。
 
     status: installed=已装且最新 / update=有新版 / new=清单有、本地没有。
-    清单拉不到时返回 [{"error": ...}]，Kotlin 层弹 Toast。
+    清单拉不到时返回 [{"error": ...}]，Kotlin 层只在页面内显示、不弹气泡。
     """
+    _set_mirror_enabled(mirror_enabled)
     try:
         entries = _fetch_manifest()
     except requests.exceptions.RequestException:
         return json.dumps(
-            [{"error": "网络连接失败，请检查网络或 Clash 代理后重试"}],
+            [{"error": "网络连接失败，请检查网络后重试"}],
             ensure_ascii=False,
         )
     except Exception:  # noqa: BLE001
@@ -730,8 +740,9 @@ def _install_one(entry):
         return False, str(e)
 
 
-def install_store_rules(names_json):
+def install_store_rules(names_json, mirror_enabled=True):
     """规则商店批量安装：清单只拉一次，返回 {"installed": [...], "failed": {name: error}}。"""
+    _set_mirror_enabled(mirror_enabled)
     try:
         names = json.loads(names_json)
     except Exception:  # noqa: BLE001
