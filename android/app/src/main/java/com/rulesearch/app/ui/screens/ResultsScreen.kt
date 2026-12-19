@@ -14,10 +14,8 @@ import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -63,6 +61,8 @@ import com.rulesearch.app.SearchResultUi
 import com.rulesearch.app.SearchViewModel
 import com.rulesearch.app.SortMode
 import com.rulesearch.app.UiStyle
+import java.util.Locale
+import kotlinx.coroutines.delay
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
@@ -149,6 +149,7 @@ internal fun ResultsView(
         ),
     )
 
+    Box(modifier = Modifier.fillMaxSize()) {
     Column(
         modifier = Modifier.fillMaxSize()
     ) {
@@ -169,8 +170,6 @@ internal fun ResultsView(
             sharedTransitionScope = sharedTransitionScope,
             animatedVisibilityScope = animatedVisibilityScope,
         )
-        // 搜索进度条：按已完成规则比例增长，搜完淡出收起（两套样式共用）
-        SearchProgressBar(vm)
         // 多选模式指示行：已选 N 17sp 加粗 + 右取消 15sp 主色（悬浮时胶囊已显示，不重复）
         if (vm.selectionMode && !floating) {
             Row(
@@ -241,14 +240,14 @@ internal fun ResultsView(
                         .padding(horizontal = 16.dp)
                         .padding(top = 12.dp),
                 )
-                // 状态行不显示：搜索中说明与搜完汇总都不上屏
-                // （2026-12-19 用户定），检查逻辑保留在 ViewModel
+                // 状态行：搜索中报已找到条数，搜完变汇总（0.2.1 格式）
+                SearchStatusLine(vm)
                 // 卡片入场记账：已入场过的 url 不重播（滚动回收/切分段/筛选重现都不播），
                 // 新搜索代际变化时清空；同批到达的卡片按序号错开入场
                 val seenUrls = remember(vm.searchGen) { mutableSetOf<String>() }
                 val enterStagger = remember(vm.searchGen) { EnterStagger() }
                 when {
-                    // 搜索中列表还空：只靠进度条，不显示空态文案
+                    // 搜索中列表还空：只靠进度条与状态行，不显示空态文案
                     vm.loading && vm.results.isEmpty() -> {
                         Box(modifier = Modifier.weight(1f).fillMaxWidth())
                     }
@@ -393,6 +392,10 @@ internal fun ResultsView(
         }
     }
 
+    // 进度条悬浮在搜索框下方空隙，不占布局：搜完淡出不推挤结果上移
+    SearchProgressBar(vm, modifier = Modifier.align(Alignment.TopCenter).padding(top = 61.dp))
+    }
+
     // 筛选 bottom sheet：排序 + 网盘品牌 + 仅看有效链接
     if (showFilterSheet) {
         FilterSheet(vm = vm, onDismiss = { showFilterSheet = false })
@@ -401,11 +404,12 @@ internal fun ResultsView(
 
 /** 搜索进度条：3dp，轨道灰、填充 primary 按已完成规则比例，搜完淡出收起。 */
 @Composable
-private fun SearchProgressBar(vm: SearchViewModel) {
+private fun SearchProgressBar(vm: SearchViewModel, modifier: Modifier = Modifier) {
     AnimatedVisibility(
         visible = vm.loading,
-        enter = fadeIn(tween(200)) + expandVertically(tween(200)),
-        exit = fadeOut(tween(300)) + shrinkVertically(tween(300)),
+        modifier = modifier,
+        enter = fadeIn(tween(200)),
+        exit = fadeOut(tween(300)),
     ) {
         val fraction by animateFloatAsState(
             targetValue = if (vm.searchTotalRules > 0) {
@@ -426,7 +430,6 @@ private fun SearchProgressBar(vm: SearchViewModel) {
         Box(
             modifier = Modifier.fillMaxWidth()
                 .padding(horizontal = 16.dp)
-                .padding(top = 10.dp)
                 .height(3.dp)
                 .clip(RoundedCornerShape(50))
                 .background(track),
@@ -438,6 +441,47 @@ private fun SearchProgressBar(vm: SearchViewModel) {
                     .background(MiuixTheme.colorScheme.primary),
             )
         }
+    }
+}
+
+/**
+ * 状态行：搜索中「正在搜索 · 已找到 N 条」（省略号逐个出现），
+ * 搜完「共 N 条 · M 个来源 · 用时 X.X 秒」。两套样式同文案，
+ * Miuix 用 SmallTitle，经典用次级色小字。（0.2.1 原格式）
+ */
+@Composable
+private fun SearchStatusLine(vm: SearchViewModel) {
+    var dots by remember { mutableIntStateOf(0) }
+    LaunchedEffect(vm.loading) {
+        if (vm.loading) {
+            dots = 0
+            while (true) {
+                delay(400)
+                dots = (dots + 1) % 4
+            }
+        }
+    }
+    val text = when {
+        vm.loading -> "正在搜索 · 已找到 ${vm.results.size} 条" + "·".repeat(dots)
+        vm.searchTotalRules > 0 -> {
+            val sources = vm.results.map { it.source }.distinct().size
+            val elapsed = String.format(Locale.US, "%.1f", vm.searchElapsedSec)
+            "共 ${vm.results.size} 条 · $sources 个来源 · 用时 $elapsed 秒"
+        }
+        else -> return
+    }
+    if (LocalUiStyle.current == UiStyle.HYPER) {
+        SmallTitle(
+            text = text,
+            insideMargin = PaddingValues(start = 20.dp, top = 12.dp, bottom = 2.dp),
+        )
+    } else {
+        Text(
+            text = text,
+            fontSize = 12.sp,
+            color = MiuixTheme.colorScheme.secondary,
+            modifier = Modifier.padding(start = 20.dp, end = 16.dp, top = 10.dp, bottom = 2.dp),
+        )
     }
 }
 
