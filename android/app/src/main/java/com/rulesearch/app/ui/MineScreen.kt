@@ -156,12 +156,8 @@ fun MineTab(
     val menuScrollState = rememberScrollState()
     // 箭头返回退出动画进行中：挡重复点击与手势返回，防连跳两级
     var exiting by remember { mutableStateOf(false) }
-    LaunchedEffect(page, selectedLicense, exiting) {
-        // 箭头返回滑出期间就让底栏滑入，与页面滑出同步，
-        // 不等切页后底栏再单独弹出闪烁
-        val exitingToMenu = exiting && selectedLicense == null && page != "license"
-        onSecondaryChange((page != null || selectedLicense != null) && !exitingToMenu)
-    }
+    // 底栏显隐同步通知：LaunchedEffect 事后通知会晚一帧，
+    // 底栏与页面动画错位闪烁；改在 openPage/doBack/goBack 同步调用
     androidx.compose.runtime.DisposableEffect(Unit) {
         onDispose { onSecondaryChange(false) }
     }
@@ -180,6 +176,7 @@ fun MineTab(
     val openPage: (String) -> Unit = { target ->
         enter = 0f
         page = target
+        onSecondaryChange(true)
     }
 
     // 首页零规则提示请求打开规则商店：直接进商店子页
@@ -216,6 +213,7 @@ fun MineTab(
             page == "license" -> page = "about"
             else -> page = null
         }
+        onSecondaryChange(page != null || selectedLicense != null)
     }
     // 箭头返回补退出动画：此前点箭头直接切页，二级页瞬间消失、
     // 下层模糊暗罩瞬间变清晰菜单，返回闪烁（2026-12-19 用户实证）。
@@ -225,6 +223,7 @@ fun MineTab(
             android.os.SystemClock.uptimeMillis() - lastBackAt >= 550L
         ) {
             exiting = true
+            if (selectedLicense == null && page != "license") onSecondaryChange(false)
             val fromDetail = selectedLicense != null
             scope.launch {
                 if (fromDetail) {
@@ -364,11 +363,9 @@ fun MineTab(
                         .graphicsLayer {
                             translationX = (1f - detailEnter) * size.width
                             // 左缘投影：滑入时在下层上投下影子
-                            if (detailEnter < 0.999f) {
-                                shadowElevation = 48f * detailEnter * (1f - detailEnter * 0.85f)
-                                shape = RoundedCornerShape(topStart = screenCorner, bottomStart = screenCorner)
-                                clip = true
-                            }
+                            shadowElevation = 36f * (1f - detailEnter)
+                            shape = RoundedCornerShape(topStart = screenCorner, bottomStart = screenCorner)
+                            clip = true
                         },
                 ) {
                     PredictiveBackPage(
@@ -380,7 +377,7 @@ fun MineTab(
                         // 内容只垫真实状态栏高度，返回键/标题落在图标下方
                         Box(modifier = Modifier.fillMaxSize()
                             .padding(top = statusTop)
-                            .graphicsLayer { alpha = (detailEnter * 1.5f).coerceAtMost(1f) }) {
+                            .graphicsLayer { alpha = if (exiting) 1f else (detailEnter * 1.5f).coerceAtMost(1f) }) {
                             MineSubPage(onBack = goBack) {
                                 LicenseDetailPage(entry = selectedLicense!!)
                             }
@@ -394,28 +391,31 @@ fun MineTab(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
+        // 菜单恒定单份组合垫底：返回时不再换槽重挂载闪烁
+        if (page != "license") {
+            Box(modifier = Modifier.fillMaxSize().blur(
+                radius = if (page == null) 0.dp else (14f * enter * (1f - ((backProgress / 0.35f).coerceIn(0f, 1f).let { it * it * (3f - 2f * it) }))).dp,
+                edgeTreatment = BlurredEdgeTreatment.Unbounded,
+            )) { Menu() }
+        }
         // 下层预览页：license 的上层是关于，其余二级页上层是我的菜单
         if (page != null) {
             // 下层像真被盖住：整层阴影暗罩 + 模糊，随滑入加深。
             // 开/关预测返回都提前消失（35% 前退完、不残留）。静止全盖免模糊省性能
             val previewT = (backProgress / 0.35f).coerceIn(0f, 1f)
             val preview = previewT * previewT * (3f - 2f * previewT)
-            val underBlur = if (enter < 0.999f || backProgress > 0f) {
-                (14f * enter * (1f - preview)).dp
-            } else {
-                0.dp
-            }
-            Box(modifier = Modifier.fillMaxSize().blur(
-                radius = underBlur,
-                edgeTreatment = BlurredEdgeTreatment.Unbounded,
-            )) {
-                if (page == "license") {
+            // 模糊半径连续变化：原 enter<0.999 阈值在退出起步瞬间
+            // 模糊 0->14dp 跳变，下层边缘闪一下（返回闪烁根因之一）
+            val underBlur = (14f * enter * (1f - preview)).dp
+            if (page == "license") {
+                Box(modifier = Modifier.fillMaxSize().blur(
+                    radius = underBlur,
+                    edgeTreatment = BlurredEdgeTreatment.Unbounded,
+                )) {
                     // 下层关于页垫状态栏：否则其返回箭头顶进通知栏
                     Box(modifier = Modifier.fillMaxSize().padding(top = statusTop)) {
                         MineSubPage(onBack = {}) { AboutPage(vm = vm, onLicense = {}) }
                     }
-                } else {
-                    Menu()
                 }
             }
             Box(modifier = Modifier.fillMaxWidth()
@@ -425,9 +425,7 @@ fun MineTab(
             BlockTouches()
             if (exiting) BlockTouches()
         }
-        if (page == null) {
-            Menu()
-        } else {
+        if (page != null) {
             key(page) {
                 BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                 Box(
@@ -439,11 +437,9 @@ fun MineTab(
                             // 整页不做 alpha 淡入：透明会露出下层一级菜单；淡入只加在内容层
                             translationX = (1f - enter) * size.width
                             // 左缘投影：整屏滑入时影子扫过一级页，更立体
-                            if (enter < 0.999f) {
-                                shadowElevation = 48f * enter * (1f - enter * 0.85f)
-                                shape = RoundedCornerShape(topStart = screenCorner, bottomStart = screenCorner)
-                                clip = true
-                            }
+                            shadowElevation = 36f * (1f - enter)
+                            shape = RoundedCornerShape(topStart = screenCorner, bottomStart = screenCorner)
+                            clip = true
                         },
                 ) {
                     PredictiveBackPage(onBack = goBackGesture, predictive = vm.predictiveBack, onProgress = { backProgress = it }) {
@@ -452,7 +448,7 @@ fun MineTab(
                         // 滑入不顿挫、也不会透出一级菜单（2026-12-15 用户要求）
                         Box(modifier = Modifier.fillMaxSize()
                             .padding(top = statusTop)
-                            .graphicsLayer { alpha = (enter * 1.5f).coerceAtMost(1f) }) {
+                            .graphicsLayer { alpha = if (exiting) 1f else (enter * 1.5f).coerceAtMost(1f) }) {
                         when (page) {
                                 "footprints" -> MineSubPage(onBack = goBack) { FootprintsTab(vm = vm) }
                                 "rules" -> MineSubPage(onBack = goBack) { ManageTab(vm = vm, onOpenStore = { openPage("store") }) }
