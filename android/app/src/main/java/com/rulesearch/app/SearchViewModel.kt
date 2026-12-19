@@ -2761,10 +2761,13 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         }
         return when (sortMode) {
             SortMode.DEFAULT -> {
-                // 搜索中不做相关性排序：新结果按到达顺序追加，不插队顶走
-                // 已入场卡片（位移动画反复重启是弹出卡顿主因）；搜完一次排序
+                // 相关性排序随每批结果增量进行（0.2.1 口径）：旧改法搜索中
+                // 按到达顺序、搜完才一次排序，且同帧启用 animateItem，
+                // 5 条全可见时整列重排上移（2026-12-19 用户实证）。
+                // 现在上屏已 200ms 合并、切页暂缓、解析移后台，增量排序
+                // 把位移摊到各批，搜完顺序不再变化。
                 val kw = searchedKeyword.trim()
-                if (kw.isEmpty() || loading) list
+                if (kw.isEmpty()) list
                 else list.sortedByDescending { relevanceScore(it.title, kw) }
             }
             SortMode.SIZE_DESC ->

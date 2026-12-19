@@ -345,12 +345,12 @@ internal fun ResultsView(
                                             r = r,
                                             keyword = keyword,
                                             modifier = Modifier
-                                                // 搜索涌现期不挂 animateItem：每批上屏
-                                                // 都要为可见卡片建位移/淡出动画对象，
-                                                // 与入场和切页动画叠加抢帧；搜完排序
-                                                // 时再启用一次滑动归位。
+                                                // 相关性增量排序的位移靠 animateItem 平滑；
+                                                // 只挂当前页，预载页不建动画对象防双页抢帧。
+                                                // 旧改法搜完才启用，与一次排序同帧冲突，
+                                                // 整列上移（2026-12-19 用户实证）。
                                                 .then(
-                                                    if (vm.loading) Modifier else Modifier.animateItem(
+                                                    if (!isCurrentPage) Modifier else Modifier.animateItem(
                                                         placementSpec = tween(220, easing = FastOutSlowInEasing),
                                                         fadeInSpec = null,
                                                         fadeOutSpec = tween(150),
