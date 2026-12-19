@@ -46,6 +46,9 @@ data class GlassState(
     val global: Boolean = false,
     val hazeState: HazeState? = null,
     val backdrop: Backdrop? = null,
+    // 采样冻结期（切页/搜索中）：采样源已摘除，高斯真采样无源会
+    // 变透明露空（标签底色实证），此时走同档压层模拟不透空。
+    val frozen: Boolean = false,
 ) {
     /** 全局适配实际生效：开关开且效果非关闭。经典样式由调用方保证不提供。 */
     val active: Boolean get() = global && effect != GlassEffect.OFF
@@ -86,6 +89,20 @@ fun Modifier.glassSurface(
         this.clip(shape)
             .background(solid.copy(alpha = when { emphasis && dark -> 0.26f; emphasis -> 0.34f; dark -> 0.24f; else -> 0.20f }))
             .glassEdge(shape, strong = emphasis)
+    } else if (glass.frozen) {
+        // 冻结期高斯模拟：与真采样同档 tint 压层 + 描边，
+        // 背景不消失，解冻后切回真毛玻璃无跳变感
+        this.clip(shape)
+            .background(
+                solid.copy(
+                    alpha = if (emphasis) 0.90f else if (dark) 0.80f else 0.85f,
+                ),
+            )
+            .border(
+                width = 1.dp,
+                color = Color.White.copy(alpha = if (dark) 0.16f else 0.65f),
+                shape = shape,
+            )
     } else if (glass.hazeState != null) {
         val style = remember(dark, solid, emphasis) {
             HazeBlurStyle {
