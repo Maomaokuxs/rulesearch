@@ -90,16 +90,11 @@ internal fun SegmentedControl(
     val innerShape = if (hyper) RoundedCornerShape(50) else RoundedCornerShape(8.dp)
     BoxWithConstraints(
         modifier = modifier
-            // 底色不透明度恢复 0.2.1：搜索中冻结玻璃采样后 haze tint
-            // 无源变透明（用户实证比 0.2.1 更透），改同 alpha 实心压层
+            // 标签底色不走全局玻璃适配：适配后底色比原本更透明
+            // （2026-12-19 用户实证），回退为原本实心 track，不随
+            // 全局适配开关变化
             .clip(outerShape)
-            .background(
-                if (LocalGlass.current.active) {
-                    track.copy(alpha = if (dark) 0.80f else 0.85f)
-                } else {
-                    track
-                }
-            )
+            .background(track)
             .padding(pad),
     ) {
         val count = tabs.size.coerceAtLeast(1)
