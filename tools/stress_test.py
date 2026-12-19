@@ -9,9 +9,11 @@ rulesearch://search?stress=1 触发，钩子在应用内循环切换全部设置
 
 用法：python3 tools/stress_test.py [adb序列号]
 默认设备 <device>（目标设备）；目标设备 传 <device>。
-覆盖：页面/设置循环、已下线提示、失效解封（过期/版本变化）、
+覆盖：全部页面/菜单项点击进出（我的 9 个二级页、关于->许可->详情抽测一条、
+搜索页、结果详情弹层、收藏/足迹增删、镜像开关、品牌筛选，HYPER+经典各一轮）、
+页面/设置循环、已下线提示、失效解封（过期/版本变化）、
 备份恢复（坏包拒绝+往返）、更新下载校验、搜索改词打断、
-零规则导入入口的导入路径、内置过滤词开关等新逻辑。
+零规则导入入口的导入路径、内置过滤强制生效等新逻辑。
 """
 import os
 import shutil
@@ -27,12 +29,24 @@ PKG = "com.rulesearch.app"
 VM = ROOT / "android/app/src/main/java/com/rulesearch/app/SearchViewModel.kt"
 APP_ROOT = ROOT / "android/app/src/main/java/com/rulesearch/app/ui/AppRoot.kt"
 MAIN = ROOT / "android/app/src/main/java/com/rulesearch/app/MainActivity.kt"
+MINE = ROOT / "android/app/src/main/java/com/rulesearch/app/ui/MineScreen.kt"
+SEARCH_TAB = ROOT / "android/app/src/main/java/com/rulesearch/app/ui/SearchTab.kt"
 APK = ROOT / "android/app/build/outputs/apk/release/app-release.apk"
 GRADLE = Path.home() / "tools/gradle-9.8.0/bin/gradle"
 
 HARNESS = r'''
     // ===== 压力测试钩子（tools/stress_test.py 临时打入，测完撤掉，不进正式版）=====
+    private var stressRunning = false
+    // 全页面点击钩子状态：MineTab/SearchTab 临时钩子读写，测完随钩子撤掉
+    var stressNavRequest by mutableStateOf<String?>(null)
+    var stressNavCurrent by mutableStateOf<String?>(null)
+    var stressLicenseTotal by mutableIntStateOf(0)
+    var stressSearchToggle by mutableIntStateOf(0)
+    var stressSearchOpen by mutableStateOf(false)
+    var stressSheetRequest by mutableIntStateOf(0)
     fun runStressTest(goTab: (Int) -> Unit) {
+        if (stressRunning) return
+        stressRunning = true
         viewModelScope.launch {
             val tag = "RSSTRESS"
             var pass = 0
@@ -54,11 +68,106 @@ HARNESS = r'''
             val oOnly = onlyReachable; val oKeyword = keyword; val oHistory = history
             val oDisabled = disabledRules
             val oHealth = ruleHealth; val oDelisted = delistedRules
+            val oMirror = mirrorSourceEnabled; val oHiddenBrands = hiddenPanBrands
             android.util.Log.i(tag, "BEGIN theme=$oTheme style=$oStyle glass=$oGlass global=$oGlobal pred=$oPred rules=${rules.size}")
             delay(800)
             step("pages") { repeat(10) { for (i in 0..2) { goTab(i); delay(320) } }; "30 switches" }
+
+            // ---- 全页面点击进出：走 MineTab 真实 openPage/goBack 回调 ----
+            suspend fun waitNav(target: String?, what: String) {
+                var waited = 0
+                while (stressNavCurrent != target && waited < 60) { delay(100); waited++ }
+                check(stressNavCurrent == target) { "$what 未到位 current=$stressNavCurrent target=$target" }
+            }
+            suspend fun openMine(page: String) {
+                stressNavRequest = page
+                waitNav(page, "打开$page")
+                delay(650) // 等 380ms 进场动画走完，页面真组合渲染
+            }
+            suspend fun backMine(target: String?) {
+                stressNavRequest = "back"
+                waitNav(target, "返回到$target")
+                delay(750) // 过 goBack 550ms 防连跳锁，下一次返回才不被吞
+            }
+            val minePages = listOf("footprints", "rules", "store", "blocklist",
+                "appearance", "backup", "sponsor", "update", "about")
+            suspend fun tourMinePages(tag: String): String {
+                goTab(2); delay(600)
+                for (page in minePages) { openMine(page); backMine(null) }
+                return "$tag ${minePages.size} pages in/out"
+            }
+            step("minePages") { tourMinePages("hyper") }
+            step("aboutLicense") {
+                goTab(2); delay(500)
+                openMine("about")
+                openMine("license")
+                val total = stressLicenseTotal
+                check(total > 0) { "许可条目数为 0" }
+                // 2026-12-19 用户定：许可详情只抽测一条，逐条太慢没必要
+                run {
+                    val i = 0
+                    stressNavRequest = "license:$i"
+                    var waited = 0
+                    while (stressNavCurrent?.startsWith("licenseDetail:") != true && waited < 60) {
+                        delay(100); waited++
+                    }
+                    check(stressNavCurrent?.startsWith("licenseDetail:") == true) {
+                        "许可详情 $i 未打开 current=$stressNavCurrent"
+                    }
+                    delay(600)
+                    backMine("license")
+                }
+                backMine("about")
+                backMine(null)
+                "license sampled=1/$total"
+            }
+            step("searchPage") {
+                goTab(0); delay(600)
+                stressSearchToggle++
+                var waited = 0
+                while (!stressSearchOpen && waited < 60) { delay(100); waited++ }
+                check(stressSearchOpen) { "搜索页未打开" }
+                delay(700)
+                stressSearchToggle++
+                waited = 0
+                while (stressSearchOpen && waited < 60) { delay(100); waited++ }
+                check(!stressSearchOpen) { "搜索页未关闭" }
+                delay(500)
+                "search page in/out"
+            }
+            step("favoritesFootprints") {
+                goTab(1); delay(600)
+                val favBefore = favorites.size; val fpBefore = footprints.size
+                val r = SearchResultUi("压力测试足迹", "magnet:?xt=urn:btih:STRESSFP", "1GB", "", "stress", "magnet")
+                toggleFavorite(r); delay(300)
+                check(favorites.size == favBefore + 1) { "收藏页加收藏失败" }
+                removeFavorite(r.url); delay(300)
+                check(favorites.size == favBefore) { "收藏页删收藏失败" }
+                addFootprint(r); delay(300)
+                check(footprints.size == fpBefore + 1 || footprints.any { it.url == r.url }) { "足迹未记录" }
+                removeFootprint(r.url); delay(300)
+                check(footprints.none { it.url == r.url }) { "足迹未删除" }
+                goTab(0); delay(500)
+                "fav/fp add-remove restored"
+            }
+            step("mirrorToggle") {
+                updateMirrorSource(false); delay(250)
+                check(!mirrorSourceEnabled) { "镜像源关不掉" }
+                updateMirrorSource(true); delay(250)
+                check(mirrorSourceEnabled) { "镜像源开不回" }
+                if (mirrorSourceEnabled != oMirror) updateMirrorSource(oMirror)
+                "mirror off/on restored=$oMirror"
+            }
+            step("panBrands") {
+                val brands = listOf("夸克", "百度", "阿里", "迅雷", "UC", "天翼", "移动", "123")
+                for (b in brands) { togglePanBrandHidden(b); delay(120) }
+                for (b in brands) { togglePanBrandHidden(b); delay(120) }
+                check(hiddenPanBrands == oHiddenBrands) { "品牌筛选未恢复 $hiddenPanBrands vs $oHiddenBrands" }
+                "brands=${brands.size} toggle restored"
+            }
             step("theme") { repeat(10) { for (m in ThemeMode.entries) { setTheme(m); delay(220) } }; "30" }
             step("style") { repeat(10) { setStyle(UiStyle.CLASSIC); delay(300); setStyle(UiStyle.HYPER); delay(300) }; "20" }
+            step("minePagesClassic") { setStyle(UiStyle.CLASSIC); delay(400); val r = tourMinePages("classic"); setStyle(UiStyle.HYPER); delay(400); goTab(0); delay(500); r }
             step("glass") { setStyle(UiStyle.HYPER); repeat(10) { for (g in GlassEffect.entries) { setGlass(g); delay(280) } }; "30" }
             step("glassGlobal") { repeat(20) { updateGlassGlobal(it % 2 == 0); delay(180) }; "20" }
             step("accent") { repeat(3) { for (a in AccentColor.entries) { setAccent(a); delay(200) } }; "24" }
@@ -256,11 +365,24 @@ HARNESS = r'''
                 "results=${results.size} waited=${waited}s failed=$searchFailedRules err=$error"
             }
             step("onlyReachable") { setOnlyReachableFilter(true); delay(1500); setOnlyReachableFilter(false); "on/off" }
+            step("resultSheet") {
+                if (results.isEmpty()) {
+                    "skip no results"
+                } else {
+                    goTab(0); delay(500)
+                    stressSheetRequest = 1; delay(900)
+                    stressSheetRequest = 2; delay(700)
+                    stressSheetRequest = 0
+                    "result sheet open/close results=${results.size}"
+                }
+            }
             // 先恢复设置再做备份往返，备份里就是用户原设置
             setTheme(oTheme); setStyle(oStyle); setAccent(oAccent); setGlass(oGlass)
             updateGlassGlobal(oGlobal); updatePredictiveBack(oPred); setFont(oFont)
             updateBackgroundMask(oMask); updateAutoCheck(oAuto)
-            updateBuiltinFilterEnabled(oBuiltin); ruleHealth = oHealth
+            if (mirrorSourceEnabled != oMirror) updateMirrorSource(oMirror)
+            hiddenPanBrands = oHiddenBrands
+            ruleHealth = oHealth
             if (onlyReachable != oOnly) setOnlyReachableFilter(oOnly)
             step("backupReject") {
                 // 备份恢复校验：坏包/版本不兼容拒绝且不伤现有数据
@@ -339,26 +461,81 @@ def patch_in():
     VM.write_text(vm.replace(anchor, HARNESS + anchor, 1))
 
     ar = APP_ROOT.read_text()
-    ar = ar.replace("    onClipboardConsumed: () -> Unit = {},\n)",
-                    "    onClipboardConsumed: () -> Unit = {},\n    stressTest: Boolean = false,\n)", 1)
+    ar = ar.replace("    autoOpenDialog: Boolean = false,\n)",
+                    "    autoOpenDialog: Boolean = false,\n    stressTest: Boolean = false,\n)", 1)
     anchor2 = "    // 启动时静默自动检查更新"
     assert anchor2 in ar
     ar = ar.replace(anchor2,
                     "    LaunchedEffect(stressTest) { if (stressTest) vm.runStressTest { goTab(it) } }\n\n" + anchor2, 1)
     APP_ROOT.write_text(ar)
 
+    mine = MINE.read_text()
+    anchor_m = "    // 预测性返回预览时下层页面只作背景"
+    assert anchor_m in mine
+    mine_hook = """    // 压力测试钩子（tools/stress_test.py 临时打入，测完撤掉）
+    LaunchedEffect(page, selectedLicense) {
+        vm.stressLicenseTotal = licenseEntries().size
+        vm.stressNavCurrent = selectedLicense?.let { "licenseDetail:" + it.name } ?: page
+    }
+    LaunchedEffect(vm.stressNavRequest) {
+        val req = vm.stressNavRequest ?: return@LaunchedEffect
+        vm.stressNavRequest = null
+        when {
+            req == "back" -> goBack()
+            req.startsWith("license:") -> {
+                val e = licenseEntries().getOrNull(req.removePrefix("license:").toIntOrNull() ?: -1)
+                if (e != null) {
+                    detailEnterJob?.cancel(); onTransitionChange(true)
+                    detailEnter = 0f; selectedLicense = e
+                }
+            }
+            else -> openPage(req)
+        }
+    }
+
+"""
+    MINE.write_text(mine.replace(anchor_m, mine_hook + anchor_m, 1))
+
+    st = SEARCH_TAB.read_text()
+    anchor_s = "    // 结果页按返回：回到首页"
+    assert anchor_s in st
+    st_hook = """    // 压力测试钩子（tools/stress_test.py 临时打入，测完撤掉）
+    LaunchedEffect(vm.stressSearchToggle) {
+        if (vm.stressSearchToggle > 0) {
+            searchPageOpen = !searchPageOpen
+            onSearchPageChange(searchPageOpen)
+            vm.stressSearchOpen = searchPageOpen
+        }
+    }
+    LaunchedEffect(vm.stressSheetRequest) {
+        when (vm.stressSheetRequest) {
+            1 -> selectedResult = vm.currentTabResults.firstOrNull() ?: vm.results.firstOrNull()
+            2 -> selectedResult = null
+        }
+    }
+
+"""
+    SEARCH_TAB.write_text(st.replace(anchor_s, st_hook + anchor_s, 1))
+
     ma = MAIN.read_text()
     anchor3 = "autoOpenDialog = deepLinkOpenDialog," 
     assert anchor3 in ma
     ma = ma.replace(anchor3, anchor3 +
                     '\n                    stressTest = intent?.data?.getQueryParameter("stress") == "1",', 1)
+    # 息屏时动画帧时钟停、进出动画走不完：钩子版亮屏+常亮，干净包恢复后无此标志
+    anchor4 = "        super.onCreate(savedInstanceState)\n"
+    assert anchor4 in ma
+    ma = ma.replace(anchor4, anchor4 +
+                    "        setTurnScreenOn(true); setShowWhenLocked(true)\n" +
+                    "        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or\n" +
+                    "            android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)\n", 1)
     MAIN.write_text(ma)
 
 
 def main():
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     backup = Path.home() / "backup" / f"{stamp}_压力测试钩子"
-    for f in (VM, APP_ROOT, MAIN):
+    for f in (VM, APP_ROOT, MAIN, MINE, SEARCH_TAB):
         dest = backup / f.relative_to(Path.home())
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(f, dest)
@@ -407,7 +584,7 @@ def main():
         print(adb("shell", "dumpsys", "meminfo", PKG).stdout[:800])
     finally:
         # 撤钩子、装回干净包（数据保留，设置已由钩子恢复）
-        for f in (VM, APP_ROOT, MAIN):
+        for f in (VM, APP_ROOT, MAIN, MINE, SEARCH_TAB):
             shutil.copy2(backup / f.relative_to(Path.home()), f)
         print("钩子已撤，重建干净包...")
         build()
