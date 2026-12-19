@@ -220,6 +220,8 @@ fun AppRoot(
     // Mine secondary/tertiary page open: bottom bar only on primary pages.
     // Multi-select capsule actions still show (selection != null).
     var mineSecondaryOpen by remember { mutableStateOf(false) }
+    // 我的二级页进/退过渡中冻结底栏玻璃采样（同切页/搜索口径）
+    var mineTransitioning by remember { mutableStateOf(false) }
     // 液态玻璃：折射着色器要 Android 13+（AGSL），以下自动回退毛玻璃
     val liquidGlass = floatingBar && vm.glassEffect == GlassEffect.LIQUID &&
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
@@ -265,7 +267,7 @@ fun AppRoot(
                         when {
                             // 切页动画期间冻结玻璃采样（实证采样是切页慢主因，
                             // 液态>高斯>无悬浮），动画结束恢复，胶囊同期走实心
-                            pageAlpha < 0.99f || vm.loading -> Modifier
+                            pageAlpha < 0.99f || vm.loading || mineTransitioning -> Modifier
                             liquidGlass -> Modifier.layerBackdrop(liquidBackdrop)
                             floatingBar -> Modifier.hazeSource(hazeState)
                             else -> Modifier
@@ -348,6 +350,7 @@ fun AppRoot(
                             vm = vm,
                             bottomInset = if (floatingBar) 0.dp else solidBarHeight,
                             onSecondaryChange = { mineSecondaryOpen = it },
+                            onTransitionChange = { mineTransitioning = it },
                         )
                     }
                   }
@@ -365,7 +368,7 @@ fun AppRoot(
                     hazeState = hazeState,
                     liquidBackdrop = liquidBackdrop,
                     liquid = liquidGlass,
-                    glassFrozen = pageAlpha < 0.99f || vm.loading,
+                    glassFrozen = pageAlpha < 0.99f || vm.loading || mineTransitioning,
                     selected = pagerState.currentPage,
                     selection = capsuleState.selection,
                     onSelect = { i ->

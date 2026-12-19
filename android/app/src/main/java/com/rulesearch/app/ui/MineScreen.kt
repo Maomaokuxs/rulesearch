@@ -112,6 +112,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Card
@@ -148,6 +149,9 @@ fun MineTab(
     vm: SearchViewModel,
     bottomInset: Dp = 0.dp,
     onSecondaryChange: (Boolean) -> Unit = {},
+    // 二级页进/退/手势过渡中：上层冻结底栏玻璃采样，防采样层
+    // 随整页滑动每帧重录、胶囊闪烁（返回闪烁根因之一）
+    onTransitionChange: (Boolean) -> Unit = {},
 ) {
     var page by remember { mutableStateOf<String?>(null) } // null=菜单
     var selectedLicense by remember { mutableStateOf<LicenseEntry?>(null) }
@@ -159,7 +163,7 @@ fun MineTab(
     // 底栏显隐同步通知：LaunchedEffect 事后通知会晚一帧，
     // 底栏与页面动画错位闪烁；改在 openPage/doBack/goBack 同步调用
     androidx.compose.runtime.DisposableEffect(Unit) {
-        onDispose { onSecondaryChange(false) }
+        onDispose { onSecondaryChange(false); onTransitionChange(false) }
     }
 
     // 二级页进场进度。前进导航必须在切 page 前同步置 0：靠
@@ -173,7 +177,13 @@ fun MineTab(
     // 返回切页同一帧清零，不等退出容器先清零弹回一帧
     var backProgress by remember { mutableFloatStateOf(0f) }
     val scope = rememberCoroutineScope()
+    // 进场动画任务：返回/再前进时先取消，防与退出动画同写 enter
+    // 互相抢帧闪烁（进场修复后返回仍闪的竞态之一）
+    var enterJob by remember { mutableStateOf<Job?>(null) }
+    var detailEnterJob by remember { mutableStateOf<Job?>(null) }
     val openPage: (String) -> Unit = { target ->
+        enterJob?.cancel()
+        onTransitionChange(true)
         enter = 0f
         page = target
         onSecondaryChange(true)
@@ -208,6 +218,7 @@ fun MineTab(
         // 弹回一帧，目标页也不靠 LaunchedEffect 事后置 enter=1 闪现
         backProgress = 0f
         enter = 1f
+        onTransitionChange(false)
         when {
             selectedLicense != null -> selectedLicense = null
             page == "license" -> page = "about"
@@ -223,6 +234,9 @@ fun MineTab(
             android.os.SystemClock.uptimeMillis() - lastBackAt >= 550L
         ) {
             exiting = true
+            enterJob?.cancel()
+            detailEnterJob?.cancel()
+            onTransitionChange(true)
             if (selectedLicense == null && page != "license") onSecondaryChange(false)
             val fromDetail = selectedLicense != null
             scope.launch {
@@ -318,8 +332,13 @@ fun MineTab(
             if (returning) {
                 enter = 1f
                 returning = false
+                onTransitionChange(false)
             } else {
-                animate(0f, 1f, animationSpec = SecondaryEnterSpec) { value, _ -> enter = value }
+                enterJob?.cancel()
+                enterJob = scope.launch {
+                    animate(0f, 1f, animationSpec = SecondaryEnterSpec) { value, _ -> enter = value }
+                    if (!exiting && backProgress == 0f) onTransitionChange(false)
+                }
             }
         } else {
             returning = false
@@ -352,7 +371,11 @@ fun MineTab(
             if (exiting) BlockTouches()
             key("licenseDetail") {
                 LaunchedEffect(Unit) {
-                    animate(0f, 1f, animationSpec = SecondaryEnterSpec) { value, _ -> detailEnter = value }
+                    detailEnterJob?.cancel()
+                    detailEnterJob = scope.launch {
+                        animate(0f, 1f, animationSpec = SecondaryEnterSpec) { value, _ -> detailEnter = value }
+                        if (!exiting && backProgress == 0f) onTransitionChange(false)
+                    }
                 }
                 BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                 Box(
@@ -371,7 +394,7 @@ fun MineTab(
                     PredictiveBackPage(
                         predictive = vm.predictiveBack,
                         onBack = goBackGesture,
-                        onProgress = { backProgress = it },
+                        onProgress = { backProgress = it; if (it > 0f) onTransitionChange(true) },
                     ) {
                         SecondaryPageBackground(vm)
                         // 内容只垫真实状态栏高度，返回键/标题落在图标下方
@@ -391,10 +414,13 @@ fun MineTab(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // 菜单恒定单份组合垫底：返回时不再换槽重挂载闪烁
-        if (page != "license") {
+        // 菜单恒定单份组合垫底：license 时也不卸载，返回不再换槽
+        // 重挂载闪烁；无二级页时不挂 blur 层，免半径 0 仍建渲染层
+        if (page == null) {
+            Menu()
+        } else {
             Box(modifier = Modifier.fillMaxSize().blur(
-                radius = if (page == null) 0.dp else (14f * enter * (1f - ((backProgress / 0.35f).coerceIn(0f, 1f).let { it * it * (3f - 2f * it) }))).dp,
+                radius = (14f * enter * (1f - ((backProgress / 0.35f).coerceIn(0f, 1f).let { it * it * (3f - 2f * it) }))).dp,
                 edgeTreatment = BlurredEdgeTreatment.Unbounded,
             )) { Menu() }
         }
@@ -442,7 +468,7 @@ fun MineTab(
                             clip = true
                         },
                 ) {
-                    PredictiveBackPage(onBack = goBackGesture, predictive = vm.predictiveBack, onProgress = { backProgress = it }) {
+                    PredictiveBackPage(onBack = goBackGesture, predictive = vm.predictiveBack, onProgress = { backProgress = it; if (it > 0f) onTransitionChange(true) }) {
                         SecondaryPageBackground(vm)
                         // 内容层淡入：背景已不透明盖住一级，淡入只作用内容，
                         // 滑入不顿挫、也不会透出一级菜单（2026-12-15 用户要求）
@@ -460,7 +486,7 @@ fun MineTab(
                                 "about" -> MineSubPage(onBack = goBack) { AboutPage(vm = vm, onLicense = { openPage("license") }) }
                                 "update" -> MineSubPage(onBack = goBack) { UpdatePage(vm = vm) }
                                 "license" -> MineSubPage(onBack = goBack) {
-                                    LicensePage(onEntryClick = { detailEnter = 0f; selectedLicense = it })
+                                    LicensePage(onEntryClick = { detailEnterJob?.cancel(); onTransitionChange(true); detailEnter = 0f; selectedLicense = it })
                                 }
                             else -> Menu()
                         }
