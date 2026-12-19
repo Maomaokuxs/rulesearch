@@ -32,7 +32,7 @@ import kotlinx.coroutines.withContext
 /**
  * 屏幕物理圆角半径（Android 12+ WindowInsets.getRoundedCorner）。
  * 全屏页滑动/缩放时页面圆角与屏幕一致，不露方角（2026-12-15 用户要求）；
- * 低版本或系统未上报时回退 28dp。目标设备 实测 104px@480dpi ≈ 34.7dp。
+ * 低版本或系统未上报时回退 28dp。实测 104px@480dpi ≈ 34.7dp。
  */
 @Composable
 fun rememberScreenCornerRadius(): Dp {

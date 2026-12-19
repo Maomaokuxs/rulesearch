@@ -241,7 +241,7 @@ fun RuleStoreScreen(vm: SearchViewModel) {
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "镜像源",
+                        text = "规则镜像源",
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Medium,
                         color = MiuixTheme.colorScheme.onSurface,

@@ -65,7 +65,7 @@ cd android
 首次构建很慢（20–40 分钟）：下载 Gradle 发行版、AGP、Kotlin、Chaquopy 的 Python 3.13（arm64）、
 还要从源码编译 Miuix。是正常的，之后增量构建就快了。
 
-只打 arm64（`abiFilters` 已配 `arm64-v8a`），目标设备 就是 arm64。
+只打 arm64（`abiFilters` 已配 `arm64-v8a`）。
 
 ## 四、安装到手机
 

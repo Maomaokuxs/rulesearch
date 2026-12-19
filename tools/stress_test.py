@@ -8,7 +8,7 @@ rulesearch://search?stress=1 触发，钩子在应用内循环切换全部设置
 重建干净包装回。钩子不进正式版。
 
 用法：python3 tools/stress_test.py [adb序列号]
-默认设备 <device>（目标设备）；目标设备 传 <device>。
+设备序列号传参数或设环境变量 RS_DEVICE。
 覆盖：全部页面/菜单项点击进出（我的 9 个二级页、关于->许可->详情抽测一条、
 搜索页、结果详情弹层、收藏/足迹增删、镜像开关、品牌筛选，HYPER+经典各一轮）、
 页面/设置循环、已下线提示、失效解封（过期/版本变化）、
@@ -24,7 +24,7 @@ from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-DEVICE = sys.argv[1] if len(sys.argv) > 1 else "<device>"
+DEVICE = sys.argv[1] if len(sys.argv) > 1 else os.environ.get("RS_DEVICE", "")
 PKG = "com.rulesearch.app"
 VM = ROOT / "android/app/src/main/java/com/rulesearch/app/SearchViewModel.kt"
 APP_ROOT = ROOT / "android/app/src/main/java/com/rulesearch/app/ui/AppRoot.kt"

@@ -99,6 +99,7 @@ import com.rulesearch.app.AccentColor
 import com.rulesearch.app.AppFont
 import com.rulesearch.app.SearchViewModel
 import com.rulesearch.app.ThemeMode
+import com.rulesearch.app.UpdateSourceMode
 import com.rulesearch.app.UiStyle
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextAlign
@@ -2033,7 +2034,8 @@ fun UpdateDialogHost(vm: SearchViewModel) {
                                     }
                                     Text(
                                         text = "正在下载 $percent% · " +
-                                            "${formatMb(download.downloaded)} / ${formatMb(download.total)} MB",
+                                            "${formatMb(download.downloaded)} / ${formatMb(download.total)} MB" +
+                                            if (download.source.isNotBlank()) " · ${download.source}" else "",
                                         fontSize = 13.sp,
                                         color = MiuixTheme.colorScheme.secondary,
                                     )
@@ -2283,6 +2285,37 @@ private fun UpdatePage(vm: SearchViewModel) {
                         onCheckedChange = { vm.updateAutoCheck(it) },
                     )
                 }
+                Box(
+                    modifier = Modifier.fillMaxWidth()
+                        .padding(horizontal = 18.dp)
+                        .height(0.5.dp)
+                        .background(MiuixTheme.colorScheme.outline),
+                )
+                // 更新源下拉两档：自动（GitHub 为主、慢/失败切镜像）/ 仅镜像源
+                top.yukonga.miuix.kmp.preference.WindowDropdownPreference(
+                    title = "更新源",
+                    summary = if (vm.updateSourceMode == UpdateSourceMode.MIRROR_ONLY)
+                        "只走镜像源，不连 GitHub"
+                    else "GitHub 优先，慢时切镜像",
+                    items = UpdateSourceMode.entries.map { it.label },
+                    selectedIndex = UpdateSourceMode.entries.indexOf(vm.updateSourceMode),
+                    onSelectedIndexChange = {
+                        vm.updateUpdateSourceMode(UpdateSourceMode.entries[it])
+                    },
+                    startAction = if (hyper) {
+                        {
+                            Icon(
+                                imageVector = MiuixIcons.Layers,
+                                contentDescription = null,
+                                tint = MiuixTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(24.dp),
+                            )
+                        }
+                    } else {
+                        null
+                    },
+                    insideMargin = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
+                )
             }
 
             // 更新日志组（按版本折叠，默认只展开最新一版）

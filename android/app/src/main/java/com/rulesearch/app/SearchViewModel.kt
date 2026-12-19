@@ -14,6 +14,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.chaquo.python.Python
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -49,6 +50,18 @@ sealed interface LinkStatus {
     data object Unknown : LinkStatus
     /** 磁力等非 http(s) 链接：不检测 */
     data object Skipped : LinkStatus
+}
+
+/** 软件更新源模式（更新页下拉两档）：自动 = GitHub 为主、连不上或过慢切镜像；
+ *  仅镜像源 = 检查/日志/下载全程不连 GitHub。没有「仅 GitHub」档。 */
+enum class UpdateSourceMode(val key: String, val label: String) {
+    AUTO("auto", "自动"),
+    MIRROR_ONLY("mirror_only", "仅镜像源");
+
+    companion object {
+        fun fromKey(key: String?): UpdateSourceMode =
+            entries.firstOrNull { it.key == key } ?: AUTO
+    }
 }
 
 /** 失效页正文特征：出现这些词，基本就是分享已死（百度死链是 JS 壳，正文里没有，全靠落地 URL 判）。 */
@@ -371,7 +384,7 @@ sealed interface UpdateState {
 /** 应用内下载更新包状态 */
 sealed interface DownloadState {
     data object Idle : DownloadState
-    data class Downloading(val downloaded: Long, val total: Long) : DownloadState
+    data class Downloading(val downloaded: Long, val total: Long, val source: String = "") : DownloadState
     data class Done(val filePath: String, val version: String = "", val size: Long = 0L) : DownloadState
     data object Error : DownloadState
 }
@@ -642,13 +655,31 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
     var updateState by mutableStateOf<UpdateState>(UpdateState.Idle)
         private set
 
-    /** 镜像源开关（默认启用，落盘）：关时规则源只走 GitHub 主源，不试镜像。 */
+    /** 规则镜像源开关（默认启用，落盘）：只管规则商店/规则更新/已下线检查，
+     *  关时规则源只走 GitHub 主源，不试镜像；不管软件更新。 */
     var mirrorSourceEnabled by mutableStateOf(prefs.getBoolean(KEY_MIRROR_SOURCE, true))
         private set
 
     fun updateMirrorSource(v: Boolean) {
         mirrorSourceEnabled = v
         prefs.edit().putBoolean(KEY_MIRROR_SOURCE, v).apply()
+    }
+
+    /** 更新源模式（下拉两档，默认自动，落盘）：只管软件更新检查/更新日志/更新包下载；
+     *  自动 = GitHub 为主、失败或过慢切镜像；仅镜像源 = 全程只走镜像。
+     *  与规则商店的镜像源开关互相独立。旧开关值不再读取，一律回落自动。 */
+    var updateSourceMode by mutableStateOf(
+        UpdateSourceMode.fromKey(prefs.getString(KEY_UPDATE_SOURCE_MODE, null))
+    )
+        private set
+
+    fun updateUpdateSourceMode(mode: UpdateSourceMode) {
+        updateSourceMode = mode
+        prefs.edit().putString(KEY_UPDATE_SOURCE_MODE, mode.key).apply()
+        // 换源后旧日志缓存作废，下次进更新页按新源重拉
+        changelog = null
+        changelogError = false
+        loadChangelog()
     }
 
     /** 自动检查更新开关（默认开，落盘）。 */
@@ -702,6 +733,8 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun fetchChangelog(): List<ReleaseInfo>? {
+        // 仅镜像源时更新日志也只走镜像；自动时 GitHub 为主、失败落镜像
+        if (updateSourceMode == UpdateSourceMode.MIRROR_ONLY) return fetchChangelogGitee()
         return try {
             fetchChangelogGithub() ?: fetchChangelogGitee()
         } catch (e: Exception) {
@@ -837,6 +870,10 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
     /** API first, web fallback. Runs on IO dispatcher. */
     private fun fetchLatestRelease(): UpdateState {
         val current = currentVersionName()
+        // 仅镜像源：检查更新全程不连 GitHub，直接走镜像 update.json
+        if (updateSourceMode == UpdateSourceMode.MIRROR_ONLY) {
+            return fetchGiteeRelease(current)
+        }
         // 1. GitHub API
         try {
             val conn = URL("https://api.github.com/repos/Maomaokuxs/rulesearch/releases/latest").openConnection() as HttpURLConnection
@@ -998,14 +1035,34 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
             val giteeUrl = if (ver != null)
                 "https://gitee.com/Maomaokuxs/rulesearch/releases/download/v" + ver + "/" + fileName
             else "https://gitee.com/Maomaokuxs/rulesearch/releases/download/" + fileName
-            val urls = listOf(apkUrl, giteeUrl).filter { it.isNotBlank() }.distinct()
+            // 更新源模式管更新下载：自动 = GitHub 为主、失败/过慢自动切镜像；
+            // 仅镜像源 = 只下镜像那一份，全程不连 GitHub。
+            // 只等报错才切不够：主源在国内常是慢速滴流不报错，永远切不过去，
+            // 故下面还有速度看门狗，太慢主动断开换下一源。
+            val primaryLabel = if (apkUrl.contains("gitee.com")) "镜像源" else "GitHub"
+            val urls = buildList {
+                if (updateSourceMode == UpdateSourceMode.MIRROR_ONLY) {
+                    add("镜像源" to giteeUrl)
+                } else {
+                    if (apkUrl.isNotBlank()) add(primaryLabel to apkUrl)
+                    if (giteeUrl.isNotBlank() && none { it.second == giteeUrl }) {
+                        add("镜像源" to giteeUrl)
+                    }
+                }
+            }
             var lastError: Exception? = null
-            for (url in urls) {
+            for ((index, source) in urls.withIndex()) {
+            val (sourceLabel, url) = source
             try {
+                withContext(Dispatchers.Main) {
+                    if (downloadState is DownloadState.Downloading) {
+                        downloadState = DownloadState.Downloading(0L, apkSize, sourceLabel)
+                    }
+                }
                 val conn = URL(url).openConnection() as HttpURLConnection
                 conn.instanceFollowRedirects = true
-                conn.connectTimeout = 15000
-                conn.readTimeout = 30000
+                conn.connectTimeout = 10000
+                conn.readTimeout = 15000
                 conn.setRequestProperty("User-Agent", "RuleSearch")
                 if (conn.responseCode !in 200..299) {
                     conn.disconnect()
@@ -1014,6 +1071,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
                 val total = if (apkSize > 0) apkSize else conn.contentLengthLong
                 var downloaded = 0L
                 var lastReported = 0L
+                val startedAt = SystemClock.elapsedRealtime()
                 conn.inputStream.use { input ->
                     target.outputStream().use { output ->
                         val buffer = ByteArray(64 * 1024)
@@ -1022,12 +1080,20 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
                             if (read < 0) break
                             output.write(buffer, 0, read)
                             downloaded += read
+                            // 速度看门狗：还有下一源时，本源太慢就主动断开切换，
+                            // 不等它报错（慢速滴流不报错是切不过去的根因）
+                            if (index < urls.lastIndex) {
+                                val elapsed = SystemClock.elapsedRealtime() - startedAt
+                                val tooSlow = (elapsed > 12_000 && downloaded < 1024L * 1024) ||
+                                    (elapsed > 25_000 && downloaded * 1000 / elapsed < 80L * 1024)
+                                if (tooSlow) throw IllegalStateException("本源过慢，切换下一源")
+                            }
                             if (downloaded - lastReported >= 256 * 1024) {
                                 lastReported = downloaded
                                 val snapshot = downloaded
                                 withContext(Dispatchers.Main) {
                                     if (downloadState is DownloadState.Downloading) {
-                                        downloadState = DownloadState.Downloading(snapshot, total)
+                                        downloadState = DownloadState.Downloading(snapshot, total, sourceLabel)
                                     }
                                 }
                             }
@@ -1056,6 +1122,9 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
                 return@launch
+            } catch (e: CancellationException) {
+                target.delete()
+                throw e
             } catch (e: Exception) {
                 lastError = e
                 target.delete()
@@ -2819,6 +2888,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         private const val KEY_APP_FONT = "app_font"
         private const val KEY_AUTO_CHECK_UPDATE = "auto_check_update"
         private const val KEY_MIRROR_SOURCE = "mirror_source_enabled"
+        private const val KEY_UPDATE_SOURCE_MODE = "update_source_mode"
         private const val KEY_KNOWN_LATEST = "known_latest_version"
         private const val KEY_REMIND_VERSION = "update_remind_version_b2"
         private const val KEY_REMIND_COUNT = "update_remind_count_b2"
