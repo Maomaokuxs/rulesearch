@@ -63,8 +63,6 @@ import com.rulesearch.app.SearchResultUi
 import com.rulesearch.app.SearchViewModel
 import com.rulesearch.app.SortMode
 import com.rulesearch.app.UiStyle
-import java.util.Locale
-import kotlinx.coroutines.delay
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
@@ -243,14 +241,14 @@ internal fun ResultsView(
                         .padding(horizontal = 16.dp)
                         .padding(top = 12.dp),
                 )
-                // 状态行：搜索中报已找到条数，搜完变汇总
-                SearchStatusLine(vm)
+                // 状态行不显示：搜索中说明与搜完汇总都不上屏
+                // （2026-12-19 用户定），检查逻辑保留在 ViewModel
                 // 卡片入场记账：已入场过的 url 不重播（滚动回收/切分段/筛选重现都不播），
                 // 新搜索代际变化时清空；同批到达的卡片按序号错开入场
                 val seenUrls = remember(vm.searchGen) { mutableSetOf<String>() }
                 val enterStagger = remember(vm.searchGen) { EnterStagger() }
                 when {
-                    // 搜索中列表还空：只靠进度条与状态行，不显示空态文案
+                    // 搜索中列表还空：只靠进度条，不显示空态文案
                     vm.loading && vm.results.isEmpty() -> {
                         Box(modifier = Modifier.weight(1f).fillMaxWidth())
                     }
@@ -440,56 +438,6 @@ private fun SearchProgressBar(vm: SearchViewModel) {
                     .background(MiuixTheme.colorScheme.primary),
             )
         }
-    }
-}
-
-/**
- * 状态行：搜索中「正在搜索 · 已找到 N 条」（省略号逐个出现），
- * 搜完「共 N 条 · M 个来源 · 用时 X.X 秒」。两套样式同文案，
- * Miuix 用 SmallTitle，经典用次级色小字。
- */
-@Composable
-private fun SearchStatusLine(vm: SearchViewModel) {
-    var dots by remember { mutableIntStateOf(0) }
-    LaunchedEffect(vm.loading) {
-        if (vm.loading) {
-            dots = 0
-            while (true) {
-                delay(400)
-                dots = (dots + 1) % 4
-            }
-        }
-    }
-    val text = when {
-        vm.loading -> "正在搜索 · 已找到 ${vm.results.size} 条" + "·".repeat(dots)
-            vm.searchTotalRules > 0 -> {
-            val sources = vm.results.map { it.source }.distinct().size
-            val elapsed = String.format(Locale.US, "%.1f", vm.searchElapsedSec)
-            buildString {
-                append("共 ${vm.results.size} 条 · $sources 个来源 · 用时 $elapsed 秒")
-                if (vm.searchFailedRules > 0) append(" · ${vm.searchFailedRules} 个源失败")
-                if (vm.searchSkippedDeadRules > 0) {
-                    append(" · 跳过 ${vm.searchSkippedDeadRules} 个失效源")
-                }
-                if (vm.searchFilteredTotal > 0) {
-                    append(" · 已过滤 ${vm.searchFilteredTotal} 条")
-                }
-            }
-        }
-        else -> return
-    }
-    if (LocalUiStyle.current == UiStyle.HYPER) {
-        SmallTitle(
-            text = text,
-            insideMargin = PaddingValues(start = 20.dp, top = 12.dp, bottom = 2.dp),
-        )
-    } else {
-        Text(
-            text = text,
-            fontSize = 12.sp,
-            color = MiuixTheme.colorScheme.secondary,
-            modifier = Modifier.padding(start = 20.dp, end = 16.dp, top = 10.dp, bottom = 2.dp),
-        )
     }
 }
 
