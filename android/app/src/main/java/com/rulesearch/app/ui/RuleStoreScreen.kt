@@ -49,6 +49,7 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Download
 import top.yukonga.miuix.kmp.icon.extended.SelectAll
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
+import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -60,6 +61,8 @@ fun RuleStoreScreen(vm: SearchViewModel) {
     var items by remember { mutableStateOf<List<StoreRule>?>(null) }
     var loadFailed by remember { mutableStateOf(false) }
     var loadError by remember { mutableStateOf<String?>(null) }
+    // 商店网络/安装错误只在页面内显示，不弹底部气泡（2026-12-19 用户定）
+    var pageError by remember { mutableStateOf<String?>(null) }
     var filter by remember { mutableStateOf("all") } // all | pan | magnet
     var multiSelect by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -90,11 +93,11 @@ fun RuleStoreScreen(vm: SearchViewModel) {
         if (err != null) {
             loadFailed = true
             loadError = err
-            toast(err)
         } else {
             items = list
             loadFailed = false
             loadError = null
+            pageError = null
         }
         } finally {
             refreshing = false
@@ -144,7 +147,7 @@ fun RuleStoreScreen(vm: SearchViewModel) {
                     if (it.name == item.name) it.copy(status = "installed", localVersion = it.version) else it
                 }
             } else if (failed > 0) {
-                toast("安装失败，请稍后再试")
+                pageError = "安装失败，请检查网络后重试"
             }
         }
     }
@@ -162,12 +165,14 @@ fun RuleStoreScreen(vm: SearchViewModel) {
                     if (it.name in done) it.copy(status = "installed", localVersion = it.version) else it
                 }
             }
-            if (failed == 0) exitMultiSelect()
-            else selected = selected - installed.toSet()
-            toast(
-                if (failed == 0) "已安装 ${installed.size} 条规则"
-                else "已安装 ${installed.size} 条，$failed 条失败",
-            )
+            if (failed == 0) {
+                exitMultiSelect()
+                pageError = null
+                toast("已安装 ${installed.size} 条规则")
+            } else {
+                selected = selected - installed.toSet()
+                pageError = "已安装 ${installed.size} 条，$failed 条失败，请检查网络后重试"
+            }
         }
     }
 
@@ -227,13 +232,44 @@ fun RuleStoreScreen(vm: SearchViewModel) {
             }
         }
 
-        if (vm.storeSource.isNotBlank() && !multiSelect) {
-            Text(
-                text = "当前源：${vm.storeSource}",
-                fontSize = 12.sp,
-                color = MiuixTheme.colorScheme.secondary,
-                modifier = Modifier.padding(start = 24.dp, top = 2.dp),
-            )
+        if (!multiSelect) {
+            Row(
+                modifier = Modifier.fillMaxWidth()
+                    .padding(start = 24.dp, end = 16.dp, top = 2.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "镜像源",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MiuixTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = when {
+                            !vm.mirrorSourceEnabled -> "已关闭，只走 GitHub 主源"
+                            vm.storeSource.isNotBlank() -> "当前源：${vm.storeSource}"
+                            else -> "主源连不上时自动切换镜像"
+                        },
+                        fontSize = 12.sp,
+                        color = MiuixTheme.colorScheme.secondary,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
+                Switch(
+                    checked = vm.mirrorSourceEnabled,
+                    onCheckedChange = { vm.updateMirrorSource(it) },
+                )
+            }
+            if (pageError != null) {
+                Text(
+                    text = pageError!!,
+                    fontSize = 13.sp,
+                    color = MiuixTheme.colorScheme.error,
+                    modifier = Modifier.padding(start = 24.dp, end = 16.dp, top = 8.dp),
+                )
+            }
         }
 
         // 筛选 chips：全部 / 网盘 / 磁力（带数量）

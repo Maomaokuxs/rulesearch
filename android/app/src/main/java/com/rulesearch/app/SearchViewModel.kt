@@ -642,6 +642,15 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
     var updateState by mutableStateOf<UpdateState>(UpdateState.Idle)
         private set
 
+    /** 镜像源开关（默认启用，落盘）：关时规则源只走 GitHub 主源，不试镜像。 */
+    var mirrorSourceEnabled by mutableStateOf(prefs.getBoolean(KEY_MIRROR_SOURCE, true))
+        private set
+
+    fun updateMirrorSource(v: Boolean) {
+        mirrorSourceEnabled = v
+        prefs.edit().putBoolean(KEY_MIRROR_SOURCE, v).apply()
+    }
+
     /** 自动检查更新开关（默认开，落盘）。 */
     var autoCheckUpdate by mutableStateOf(prefs.getBoolean(KEY_AUTO_CHECK_UPDATE, true))
         private set
@@ -2431,7 +2440,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
             val arr = JSONArray(
                 Python.getInstance()
                     .getModule("engine_bridge")
-                    .callAttr("delisted_rules")
+                    .callAttr("delisted_rules", mirrorSourceEnabled)
                     .toString(),
             )
             if (arr.length() > 0 && !arr.getJSONObject(0).isNull("error")) {
@@ -2471,7 +2480,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         val arr = JSONArray(
             Python.getInstance()
                 .getModule("engine_bridge")
-                .callAttr("check_updates")
+                .callAttr("check_updates", mirrorSourceEnabled)
                 .toString(),
         )
         List(arr.length()) { i ->
@@ -2523,7 +2532,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         val arr = JSONArray(
             Python.getInstance()
                 .getModule("engine_bridge")
-                .callAttr("fetch_store")
+                .callAttr("fetch_store", mirrorSourceEnabled)
                 .toString(),
         )
         if (arr.length() > 0) {
@@ -2560,7 +2569,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
             val o = JSONObject(
                 Python.getInstance()
                     .getModule("engine_bridge")
-                    .callAttr("install_store_rules", JSONArray(names).toString())
+                    .callAttr("install_store_rules", JSONArray(names).toString(), mirrorSourceEnabled)
                     .toString(),
             )
             val installedArr = o.optJSONArray("installed")
@@ -2809,6 +2818,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         private const val KEY_BACKGROUND_MASK = "background_mask"
         private const val KEY_APP_FONT = "app_font"
         private const val KEY_AUTO_CHECK_UPDATE = "auto_check_update"
+        private const val KEY_MIRROR_SOURCE = "mirror_source_enabled"
         private const val KEY_KNOWN_LATEST = "known_latest_version"
         private const val KEY_REMIND_VERSION = "update_remind_version_b2"
         private const val KEY_REMIND_COUNT = "update_remind_count_b2"
