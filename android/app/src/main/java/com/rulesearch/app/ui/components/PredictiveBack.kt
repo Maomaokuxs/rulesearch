@@ -165,7 +165,10 @@ fun PredictiveBackPage(
                 val p = progress
                 val e = exit
                 if (predictive) {
-                    if (p > 0f || e > 0f) {
+                    // 图层恒定存在（静止为恒等变换）：手势起步才新建
+                    // 图层+裁切会整页闪一帧，箭头路复用既有图层不闪
+                    // （2026-12-19 用户实证箭头不闪、手势闪）
+                    run {
                         // 没有开关时的设计：进度到约六成右缘锚定缩放成
                         // 0.94 小窗口并保持，右缘贴住、左边收进来；
                         // 松手完成才向右滑出，下层阴影模糊同步消退
@@ -177,16 +180,21 @@ fun PredictiveBackPage(
                         scaleY = scale
                         translationX = size.width * e
                         alpha = 1f - 0.25f * e
-                        shape = RoundedCornerShape(screenCorner + 10.dp * preview)
-                        clip = true
+                        if (p > 0f || e > 0f) {
+                            shape = RoundedCornerShape(screenCorner + 10.dp * preview)
+                            clip = true
+                        }
                         shadowElevation = 36f * preview * (1f - e)
                     }
-                } else if (p > 0f) {
-                    // 关时横移退出：不缩放、不淡出，左缘圆角匹配屏幕
+                } else {
+                    // 关时横移退出：不缩放、不淡出，左缘圆角匹配屏幕。
+                    // 图层恒定存在（静止 translationX=0），理由同上
                     translationX = size.width * p
                     shadowElevation = 48f * p * (1f - p * 0.85f)
-                    shape = RoundedCornerShape(topStart = screenCorner, bottomStart = screenCorner)
-                    clip = true
+                    if (p > 0f) {
+                        shape = RoundedCornerShape(topStart = screenCorner, bottomStart = screenCorner)
+                        clip = true
+                    }
                 }
             },
     ) {
