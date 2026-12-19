@@ -249,8 +249,8 @@ fun MineTab(
                         enter = v
                     }
                 }
-                exiting = false
                 doBack()
+                exiting = false
             }
         }
     }
@@ -361,6 +361,7 @@ fun MineTab(
                 radius = (14f * detailEnter * (1f - preview)).dp,
                 edgeTreatment = BlurredEdgeTreatment.Unbounded,
             )) {
+                SecondaryPageBackground(vm)
                 MineSubPage(onBack = {}) { LicensePage(onEntryClick = {}) }
             }
             Box(modifier = Modifier.fillMaxWidth()
@@ -416,14 +417,12 @@ fun MineTab(
     Box(modifier = Modifier.fillMaxSize()) {
         // 菜单恒定单份组合垫底：license 时也不卸载，返回不再换槽
         // 重挂载闪烁；无二级页时不挂 blur 层，免半径 0 仍建渲染层
-        if (page == null) {
-            Menu()
-        } else {
-            Box(modifier = Modifier.fillMaxSize().blur(
-                radius = (14f * enter * (1f - ((backProgress / 0.35f).coerceIn(0f, 1f).let { it * it * (3f - 2f * it) }))).dp,
-                edgeTreatment = BlurredEdgeTreatment.Unbounded,
-            )) { Menu() }
-        }
+        // 恒定同一组合槽：page null/非 null 换槽会重挂载菜单、快速返回闪烁
+        Box(modifier = Modifier.fillMaxSize().blur(
+            radius = if (page == null) 0.dp else
+                (14f * enter * (1f - ((backProgress / 0.35f).coerceIn(0f, 1f).let { it * it * (3f - 2f * it) }))).dp,
+            edgeTreatment = BlurredEdgeTreatment.Unbounded,
+        )) { Menu() }
         // 下层预览页：license 的上层是关于，其余二级页上层是我的菜单
         if (page != null) {
             // 下层像真被盖住：整层阴影暗罩 + 模糊，随滑入加深。
@@ -440,6 +439,8 @@ fun MineTab(
                 )) {
                     // 下层关于页垫状态栏：否则其返回箭头顶进通知栏
                     Box(modifier = Modifier.fillMaxSize().padding(top = statusTop)) {
+                        // 关于页内容透明区须垫不透明背景，否则底部露出菜单外观行串页
+                        SecondaryPageBackground(vm)
                         MineSubPage(onBack = {}) { AboutPage(vm = vm, onLicense = {}) }
                     }
                 }
@@ -1488,20 +1489,24 @@ private fun AppIconGroup() {
             }?.alias ?: prefs.getString("app_icon", "IconMain") ?: "IconMain",
         )
     }
-    // 图标尺寸按屏宽适配：360dp 基准 54dp，窄屏缩、宽屏放，封顶防过大
-    val iconScale = (LocalConfiguration.current.screenWidthDp / 360f)
-        .coerceIn(0.9f, 1.3f)
-    val iconSize = (54 * iconScale).dp
+    // 按背景框内宽算格宽：5 列填满、行居中，图标=格宽-内边距
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+    val columns = 5
+    val spacing = (maxWidth * 0.03f).coerceIn(8.dp, 16.dp)
+    val cellWidth = ((maxWidth - spacing * (columns - 1)) / columns)
+        .coerceAtMost(76.dp)
+    val iconSize = cellWidth - 8.dp
+    val iconScale = iconSize.value / 54f
     androidx.compose.foundation.layout.FlowRow(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy((14 * iconScale).dp),
+        horizontalArrangement = Arrangement.spacedBy(spacing, Alignment.CenterHorizontally),
         verticalArrangement = Arrangement.spacedBy((12 * iconScale).dp),
     ) {
         options.forEach { option ->
             val isSelected = selected == option.alias
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.clip(RoundedCornerShape(14.dp))
+                modifier = Modifier.width(cellWidth).clip(RoundedCornerShape(14.dp))
                     .clickable {
                         // 已选中也允许重apply：prefs 与系统脱节时点得回来
                         run {
@@ -1558,6 +1563,7 @@ private fun AppIconGroup() {
                 )
             }
         }
+    }
     }
 }
 
