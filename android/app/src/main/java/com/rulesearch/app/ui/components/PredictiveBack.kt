@@ -73,8 +73,10 @@ fun PredictiveBackPage(
     // 预测性返回开关：开=右缘锚定缩放预览，关=不跟手直接横移退出
     predictive: Boolean = true,
     // 参数为手势起始时刻（uptimeMillis）：上层据此区分快速连滑的
-    // 合法第二次返回与退出动画期间重叠的误触返回
-    onBack: (Long) -> Unit,
+    // 合法第二次返回与退出动画期间重叠的误触返回；返回是否已执行，
+    // 未执行（被上层挡下）时本页恢复原位，已执行则保持退出终态等卸载，
+    // 不先清零把页面弹回一帧造成返回闪烁（2026-12-19 用户实证）
+    onBack: (Long) -> Boolean,
     // 手势进度回调：下层变暗随进度消退，进出立体感一致
     onProgress: (Float) -> Unit = {},
     modifier: Modifier = Modifier,
@@ -118,22 +120,29 @@ fun PredictiveBackPage(
                     animationSpec = tween(420, easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)),
                 ) { value, _ -> progress = value; onProgress(value) }
             }
-            progress = 0f
-            exit = 0f
-            onProgress(0f)
             // 退出动画期间页面仍可交互的窗口已过；执行返回后本页即卸载，
-            // executing 挡住动画中途的二次返回把新页面又弹掉
+            // executing 挡住动画中途的二次返回把新页面又弹掉。
+            // 不先清零 progress/exit/onProgress：清零与卸载之间页面会
+            // 弹回原位一帧、闪烁；上层在切页同一帧清 backProgress。
             executing = true
-            onBack(gestureStart)
-        } catch (e: CancellationException) {
-            if (committed) {
-                // 已提交的返回被二次手势打断动画：直接执行返回，
-                // 否则页面弹回、快速连滑永远退不出当前页
+            if (!onBack(gestureStart)) {
                 progress = 0f
                 exit = 0f
                 onProgress(0f)
+                executing = false
+            }
+        } catch (e: CancellationException) {
+            if (committed) {
+                // 已提交的返回被二次手势打断动画：直接执行返回，
+                // 否则页面弹回、快速连滑永远退不出当前页。
+                // 同样不先清零，免得弹回一帧闪烁；被挡下才恢复原位
                 executing = true
-                onBack(gestureStart)
+                if (!onBack(gestureStart)) {
+                    progress = 0f
+                    exit = 0f
+                    onProgress(0f)
+                    executing = false
+                }
                 throw e
             }
             // 手势取消：开时小窗口弹回原位；关时页面本就没动，无需动画。

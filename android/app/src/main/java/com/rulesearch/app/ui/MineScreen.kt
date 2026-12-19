@@ -154,8 +154,13 @@ fun MineTab(
     // Menu scroll hoisted: secondary page moves Menu to underlayer slot,
     // disposing its own rememberScrollState and losing position on return.
     val menuScrollState = rememberScrollState()
-    LaunchedEffect(page, selectedLicense) {
-        onSecondaryChange(page != null || selectedLicense != null)
+    // 箭头返回退出动画进行中：挡重复点击与手势返回，防连跳两级
+    var exiting by remember { mutableStateOf(false) }
+    LaunchedEffect(page, selectedLicense, exiting) {
+        // 箭头返回滑出期间就让底栏滑入，与页面滑出同步，
+        // 不等切页后底栏再单独弹出闪烁
+        val exitingToMenu = exiting && selectedLicense == null && page != "license"
+        onSecondaryChange((page != null || selectedLicense != null) && !exitingToMenu)
     }
     androidx.compose.runtime.DisposableEffect(Unit) {
         onDispose { onSecondaryChange(false) }
@@ -165,6 +170,13 @@ fun MineTab(
     // LaunchedEffect(page) 事后置 0 时首帧 enter 还是旧值 1，
     // 下一级整页先闪现一帧再滑入（2026-12-19 用户实证）。
     var enter by remember { mutableFloatStateOf(1f) }
+    // 许可详情进场进度同样上提保活：箭头返回要动画 detailEnter 滑出，
+    // 放在 key 块内 remember 时上层拿不到、只能瞬间跳变闪烁
+    var detailEnter by remember { mutableFloatStateOf(0f) }
+    // 预测性返回进度：下层变暗随手势消退。声明提前到 doBack 之前，
+    // 返回切页同一帧清零，不等退出容器先清零弹回一帧
+    var backProgress by remember { mutableFloatStateOf(0f) }
+    val scope = rememberCoroutineScope()
     val openPage: (String) -> Unit = { target ->
         enter = 0f
         page = target
@@ -195,17 +207,50 @@ fun MineTab(
     val doBack: () -> Unit = {
         lastBackAt = android.os.SystemClock.uptimeMillis()
         returning = true
+        // 切页同一帧清手势进度、目标页直接到位：退出容器不再先清零
+        // 弹回一帧，目标页也不靠 LaunchedEffect 事后置 enter=1 闪现
+        backProgress = 0f
+        enter = 1f
         when {
             selectedLicense != null -> selectedLicense = null
             page == "license" -> page = "about"
             else -> page = null
         }
     }
+    // 箭头返回补退出动画：此前点箭头直接切页，二级页瞬间消失、
+    // 下层模糊暗罩瞬间变清晰菜单，返回闪烁（2026-12-19 用户实证）。
+    // 复用进场进度反向动画：整页向右滑出，下层模糊/暗罩随 enter 消退
     val goBack: () -> Unit = {
-        if (android.os.SystemClock.uptimeMillis() - lastBackAt >= 550L) doBack()
+        if (!exiting &&
+            android.os.SystemClock.uptimeMillis() - lastBackAt >= 550L
+        ) {
+            exiting = true
+            val fromDetail = selectedLicense != null
+            scope.launch {
+                if (fromDetail) {
+                    animate(detailEnter, 0f, animationSpec = SecondaryEnterSpec) { v, _ ->
+                        detailEnter = v
+                    }
+                } else {
+                    animate(enter, 0f, animationSpec = SecondaryEnterSpec) { v, _ ->
+                        enter = v
+                    }
+                }
+                exiting = false
+                doBack()
+            }
+        }
     }
-    val goBackGesture: (Long) -> Unit = { gestureStart ->
-        if (gestureStart >= lastBackAt) doBack()
+    val goBackGesture: (Long) -> Boolean = { gestureStart ->
+        when {
+            // 箭头退出动画中手势返回已被消费，算已执行防容器弹回
+            exiting -> true
+            gestureStart >= lastBackAt -> {
+                doBack()
+                true
+            }
+            else -> false
+        }
     }
 
     @Composable
@@ -247,8 +292,6 @@ fun MineTab(
         )
     }
 
-    // 预测性返回进度：下层变暗随手势消退
-    var backProgress by remember { mutableFloatStateOf(0f) }
     // 二级页 edge-to-edge：容器上延到状态栏下，整页含状态栏区背景一起滑，
     // 系统图标不动（2026-12-15 用户要求）；内容再垫回状态栏高度。
     // 真实状态栏高度：Compose insets 与 rootWindowInsets 取大者。
@@ -297,7 +340,7 @@ fun MineTab(
             // 下层同样垫状态栏高度：不垫时下层返回箭头顶进通知栏，
             // 滑入/手势预览时可见（2026-12-15 用户实证，关于->许可同理）
             Box(modifier = Modifier.fillMaxSize().padding(top = statusTop).blur(
-                radius = (14f * (1f - preview)).dp,
+                radius = (14f * detailEnter * (1f - preview)).dp,
                 edgeTreatment = BlurredEdgeTreatment.Unbounded,
             )) {
                 MineSubPage(onBack = {}) { LicensePage(onEntryClick = {}) }
@@ -305,10 +348,10 @@ fun MineTab(
             Box(modifier = Modifier.fillMaxWidth()
                 .offset(y = (-96).dp)
                 .requiredHeight(LocalConfiguration.current.screenHeightDp.dp + 192.dp)
-                .background(Color.Black.copy(alpha = 0.5f * (1f - preview))))
+                .background(Color.Black.copy(alpha = 0.5f * detailEnter * (1f - preview))))
             BlockTouches()
+            if (exiting) BlockTouches()
             key("licenseDetail") {
-                var detailEnter by remember { mutableFloatStateOf(0f) }
                 LaunchedEffect(Unit) {
                     animate(0f, 1f, animationSpec = SecondaryEnterSpec) { value, _ -> detailEnter = value }
                 }
@@ -380,6 +423,7 @@ fun MineTab(
                 .requiredHeight(LocalConfiguration.current.screenHeightDp.dp + 192.dp)
                 .background(Color.Black.copy(alpha = 0.5f * enter * (1f - preview))))
             BlockTouches()
+            if (exiting) BlockTouches()
         }
         if (page == null) {
             Menu()
@@ -420,7 +464,7 @@ fun MineTab(
                                 "about" -> MineSubPage(onBack = goBack) { AboutPage(vm = vm, onLicense = { openPage("license") }) }
                                 "update" -> MineSubPage(onBack = goBack) { UpdatePage(vm = vm) }
                                 "license" -> MineSubPage(onBack = goBack) {
-                                    LicensePage(onEntryClick = { selectedLicense = it })
+                                    LicensePage(onEntryClick = { detailEnter = 0f; selectedLicense = it })
                                 }
                             else -> Menu()
                         }
