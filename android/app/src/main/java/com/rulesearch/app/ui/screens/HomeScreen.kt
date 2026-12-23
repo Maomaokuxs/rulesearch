@@ -39,6 +39,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.rulesearch.app.ui.ChristmasTitle
 import com.rulesearch.app.SearchViewModel
 import com.rulesearch.app.UiStyle
 import top.yukonga.miuix.kmp.basic.SmallTitle
@@ -63,10 +64,8 @@ internal fun HomeView(
     if (hyper) {
         Column(modifier = Modifier.fillMaxSize()) {
             // Miuix：自绘标题，位置与二级页标题对齐（经典解决方案，不用 TopAppBar 大标题）
-            Text(
+            ChristmasTitle(
                 text = "搜索",
-                fontWeight = FontWeight.ExtraBold,
-                fontSize = 32.sp,
                 color = MiuixTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(start = 24.dp, end = 20.dp, top = 64.dp, bottom = 16.dp),
             )

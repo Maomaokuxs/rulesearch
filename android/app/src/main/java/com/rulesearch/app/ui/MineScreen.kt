@@ -603,10 +603,8 @@ private fun MineMenu(
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(scrollState),
     ) {
-        Text(
+        ChristmasTitle(
             text = "我的",
-            fontWeight = FontWeight.ExtraBold,
-            fontSize = 32.sp,
             color = MiuixTheme.colorScheme.onSurface,
             modifier = Modifier.padding(start = 24.dp, end = 20.dp, top = 64.dp, bottom = 16.dp),
         )
@@ -906,10 +904,8 @@ private fun MineMenuHyper(
         ""
     }
     Column(modifier = Modifier.fillMaxSize()) {
-        Text(
+        ChristmasTitle(
                 text = "我的",
-                fontWeight = FontWeight.ExtraBold,
-                fontSize = 32.sp,
                 color = MiuixTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(start = 24.dp, end = 20.dp, top = 64.dp, bottom = 16.dp),
             )

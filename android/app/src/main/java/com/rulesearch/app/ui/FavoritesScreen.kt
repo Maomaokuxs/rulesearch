@@ -143,11 +143,10 @@ fun FavoritesTab(vm: SearchViewModel) {
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
+            ChristmasTitle(
                 text = if (multiSelect && !floating) "已选 ${selectedUrls.size} 项" else "收藏",
-                fontWeight = FontWeight.ExtraBold,
-                fontSize = 32.sp,
                 color = MiuixTheme.colorScheme.onSurface,
+                showHat = !(multiSelect && !floating),
             )
             if (multiSelect && !floating) {
                 Box(
