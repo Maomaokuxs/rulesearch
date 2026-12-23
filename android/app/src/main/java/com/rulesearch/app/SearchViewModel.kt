@@ -377,6 +377,8 @@ sealed interface UpdateState {
         val apkUrl: String = "",
         val apkSize: Long = 0L,
         val apkName: String = "",
+        /** 同版本重新下载安装（热修复重传同版本包时用），弹窗标题与跳过按钮据此区分。 */
+        val reinstall: Boolean = false,
     ) : UpdateState
     data object Error : UpdateState
 }
@@ -869,12 +871,30 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** 重新下载安装当前版本：同版本包被热修复重传时，检查更新比不出新版，
+     *  靠这里强制按最新 Release 包走现有下载/校验/安装流程。 */
+    fun reinstallCurrentVersion() {
+        if (updateState is UpdateState.Checking) return
+        if (downloadState is DownloadState.Downloading) return
+        // 旧下载包可能是热修复替换前的同版本包，先丢弃防误装
+        discardDownload()
+        updateState = UpdateState.Checking
+        viewModelScope.launch(Dispatchers.IO) {
+            val result = try {
+                fetchLatestRelease(allowSameVersion = true)
+            } catch (e: Exception) {
+                UpdateState.Error
+            }
+            withContext(Dispatchers.Main) { updateState = result }
+        }
+    }
+
     /** API first, web fallback. Runs on IO dispatcher. */
-    private fun fetchLatestRelease(): UpdateState {
+    private fun fetchLatestRelease(allowSameVersion: Boolean = false): UpdateState {
         val current = currentVersionName()
         // 仅镜像源：检查更新全程不连 GitHub，直接走镜像 update.json
         if (updateSourceMode == UpdateSourceMode.MIRROR_ONLY) {
-            return fetchGiteeRelease(current)
+            return fetchGiteeRelease(current, allowSameVersion)
         }
         // 1. GitHub API
         try {
@@ -913,7 +933,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
                         }
                     }
                 }
-                return compareWithCurrent(current, tagName, htmlUrl, notes, apkUrl, apkSize, apkName)
+                return compareWithCurrent(current, tagName, htmlUrl, notes, apkUrl, apkSize, apkName, allowSameVersion)
             }
             conn.disconnect()
             // Non-200 non-404 (e.g. 403 rate limit): fall through to web fallback
@@ -932,23 +952,23 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
             val code = conn.responseCode
             val location = conn.getHeaderField("Location") ?: ""
             conn.disconnect()
-            if (code !in 300..399 || location.isBlank()) return fetchGiteeRelease(current)
+            if (code !in 300..399 || location.isBlank()) return fetchGiteeRelease(current, allowSameVersion)
             val tagName = location.substringAfterLast("/tag/", "").trim()
-            if (tagName.isBlank()) return fetchGiteeRelease(current)
+            if (tagName.isBlank()) return fetchGiteeRelease(current, allowSameVersion)
             // 网页兜底只拿到 tag：按命名约定拼 APK 地址，否则应用内下载无地址
             // 只能跳浏览器（2026-12-15 API 403 限流实测 apkUrl 为空下载失败）。
             // 拼出的 GitHub 地址失败时 startDownload 还会自动切 Gitee 同名附件。
             val ver = tagName.removePrefix("v")
             val apkName = "RuleSearch-" + ver + "-arm64.apk"
             val apkUrl = "https://github.com/Maomaokuxs/rulesearch/releases/download/" + tagName + "/" + apkName
-            compareWithCurrent(current, tagName, location, "", apkUrl, 0L, apkName)
+            compareWithCurrent(current, tagName, location, "", apkUrl, 0L, apkName, allowSameVersion)
         } catch (e: Exception) {
             fetchGiteeRelease(current)
         }
     }
 
     /** Gitee mirror fallback: update.json + APK in the mirror repo. */
-    private fun fetchGiteeRelease(current: String): UpdateState {
+    private fun fetchGiteeRelease(current: String, allowSameVersion: Boolean = false): UpdateState {
         return try {
             val conn = URL(
                 "https://gitee.com/Maomaokuxs/rulesearch/raw/main/update.json",
@@ -974,6 +994,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
                 json.optString("apk_url", ""),
                 json.optLong("apk_size", 0L),
                 json.optString("apk_name", ""),
+                allowSameVersion,
             )
         } catch (e: Exception) {
             UpdateState.Error
@@ -988,14 +1009,19 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         apkUrl: String = "",
         apkSize: Long = 0L,
         apkName: String = "",
+        allowSameVersion: Boolean = false,
     ): UpdateState {
         // 记录已知最新版本（菜单/状态卡留痕，重启保留）
         if (knownLatest != tagName) {
             knownLatest = tagName
             prefs.edit().putString(KEY_KNOWN_LATEST, tagName).apply()
         }
-        return if (compareVersions(current, tagName) > 0) {
-            UpdateState.Available(tagName, htmlUrl, notes, apkUrl, apkSize, apkName)
+        val newer = compareVersions(current, tagName) > 0
+        return if (newer || allowSameVersion) {
+            UpdateState.Available(
+                tagName, htmlUrl, notes, apkUrl, apkSize, apkName,
+                reinstall = allowSameVersion && !newer,
+            )
         } else {
             UpdateState.UpToDate
         }
@@ -1019,10 +1045,11 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
     private var downloadFile: File? = null
 
     /** 下载更新包到 cacheDir/updates/，流式写文件并更新进度。 */
-    fun startDownload(apkUrl: String, apkName: String, apkSize: Long, version: String = "") {
+    fun startDownload(apkUrl: String, apkName: String, apkSize: Long, version: String = "", force: Boolean = false) {
         if (downloadState is DownloadState.Downloading) return
         val done = downloadState as? DownloadState.Done
-        if (done != null && version.isNotBlank() && done.version == version &&
+        // force=同版本重新下载：旧包可能就是被热修复替换前的那份，必须重下不能复用
+        if (!force && done != null && version.isNotBlank() && done.version == version &&
             File(done.filePath).let { it.isFile && it.length() == done.size && done.size > 0 }
         ) return
         if (done != null) discardDownload()

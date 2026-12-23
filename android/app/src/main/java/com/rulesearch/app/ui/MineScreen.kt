@@ -2170,7 +2170,7 @@ fun UpdateDialogHost(vm: SearchViewModel) {
                             Spacer(modifier = Modifier.height(18.dp))
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
-                                    text = "发现新版本",
+                                    text = if (updateState.reinstall) "重新下载安装" else "发现新版本",
                                     fontSize = 21.sp,
                                     fontWeight = FontWeight.ExtraBold,
                                     color = MiuixTheme.colorScheme.onSurface,
@@ -2317,6 +2317,7 @@ fun UpdateDialogHost(vm: SearchViewModel) {
                                                                 updateState.apkName,
                                                                 updateState.apkSize,
                                                                 updateState.latest,
+                                                                force = updateState.reinstall,
                                                             )
                                                         else -> {
                                                             vm.resetUpdateState()
@@ -2348,7 +2349,7 @@ fun UpdateDialogHost(vm: SearchViewModel) {
                                             )
                                         }
                                     }
-                                    Box(
+                                    if (!updateState.reinstall) Box(
                                         modifier = Modifier.align(Alignment.CenterHorizontally)
                                             .clickable { vm.skipThisVersion() }
                                             .padding(horizontal = 16.dp, vertical = 12.dp),
@@ -2442,6 +2443,27 @@ private fun UpdatePage(vm: SearchViewModel) {
                         color = MiuixTheme.colorScheme.primary,
                     )
                 }
+            }
+
+            // 重新下载安装：同版本热修复重传时检查更新比不出新版，靠这里重下当前版本包
+            Box(
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(cardBackground())
+                    .glassEdge(RoundedCornerShape(16.dp))
+                    .clickable(
+                        enabled = vm.updateState !is com.rulesearch.app.UpdateState.Checking &&
+                            vm.downloadState !is com.rulesearch.app.DownloadState.Downloading,
+                    ) { vm.reinstallCurrentVersion() }
+                    .padding(vertical = 14.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "重新下载安装",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MiuixTheme.colorScheme.primary,
+                )
             }
 
             // 设置组
