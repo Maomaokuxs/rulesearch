@@ -275,8 +275,7 @@ fun BlocklistPage(vm: SearchViewModel) {
                         modifier = Modifier.fillMaxWidth()
                             .clip(glassCardShape(16.dp))
                             .background(cardBackground())
-                            .glassEdge(glassCardShape(16.dp))
-                            .padding(vertical = 4.dp),
+                            .glassEdge(glassCardShape(16.dp)),
                     ) {
                         Column {
                             userWords.forEachIndexed { i, w ->
@@ -284,7 +283,11 @@ fun BlocklistPage(vm: SearchViewModel) {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(52.dp)
+                                        .height(
+                                            52.dp +
+                                                (if (i == 0) 4.dp else 0.dp) +
+                                                (if (i == userWords.lastIndex) 4.dp else 0.dp),
+                                        )
                                         .combinedClickable(
                                             onClick = {
                                                 if (selectionMode) {
@@ -300,7 +303,12 @@ fun BlocklistPage(vm: SearchViewModel) {
                                                 }
                                             },
                                         )
-                                        .padding(horizontal = 16.dp),
+                                        .padding(
+                                            start = 16.dp,
+                                            end = 16.dp,
+                                            top = if (i == 0) 4.dp else 0.dp,
+                                            bottom = if (i == userWords.lastIndex) 4.dp else 0.dp,
+                                        ),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {

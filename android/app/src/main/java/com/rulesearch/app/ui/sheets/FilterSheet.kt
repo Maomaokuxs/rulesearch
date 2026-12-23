@@ -118,6 +118,7 @@ internal fun FilterSheet(vm: SearchViewModel, onDismiss: () -> Unit) {
                 modifier = Modifier.fillMaxWidth()
                     .clip(RoundedCornerShape(16.dp))
                     .background(cardGray())
+                    .clickable { vm.setOnlyReachableFilter(!vm.onlyReachable) }
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

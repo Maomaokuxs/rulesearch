@@ -235,6 +235,7 @@ fun RuleStoreScreen(vm: SearchViewModel) {
         if (!multiSelect) {
             Row(
                 modifier = Modifier.fillMaxWidth()
+                    .clickable { vm.updateMirrorSource(!vm.mirrorSourceEnabled) }
                     .padding(start = 24.dp, end = 16.dp, top = 2.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,

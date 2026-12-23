@@ -768,10 +768,15 @@ private fun MineMenuRow(
     trailing: @Composable (() -> Unit)? = null,
     onClick: (() -> Unit)? = null,
 ) {
+    // clickable 在 padding 前：涟漪/点击区铺满整行到卡边（2026-12-23）
     val mod = Modifier.fillMaxWidth().heightIn(min = 54.dp)
-        .padding(horizontal = 16.dp, vertical = 12.dp)
     Row(
-        modifier = if (onClick != null) mod.clickable(onClick = onClick) else mod,
+        modifier = if (onClick != null) {
+            mod.clickable(onClick = onClick)
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+        } else {
+            mod.padding(horizontal = 16.dp, vertical = 12.dp)
+        },
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1094,8 +1099,7 @@ private fun AppearancePage(vm: SearchViewModel) {
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
                 .clip(glassCardShape(16.dp))
                 .background(cardBackground())
-                .glassEdge(glassCardShape(16.dp))
-                .padding(horizontal = 16.dp),
+                .glassEdge(glassCardShape(16.dp)),
         ) {
             ThemeModeDropdown(vm)
         }
@@ -1167,8 +1171,7 @@ private fun AppearancePage(vm: SearchViewModel) {
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
                 .clip(glassCardShape(16.dp))
                 .background(cardBackground())
-                .glassEdge(glassCardShape(16.dp))
-                .padding(horizontal = 16.dp),
+                .glassEdge(glassCardShape(16.dp)),
         ) {
             BackgroundImageGroup(vm)
         }
@@ -1231,7 +1234,7 @@ private fun ThemeModeDropdown(vm: SearchViewModel) {
         items = ThemeMode.entries.map { it.label },
         selectedIndex = ThemeMode.entries.indexOf(vm.themeMode),
         onSelectedIndexChange = { vm.setTheme(ThemeMode.entries[it]) },
-        insideMargin = PaddingValues(horizontal = 0.dp, vertical = 16.dp),
+        insideMargin = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
     )
 }
 
@@ -1411,7 +1414,6 @@ private fun BackgroundImageGroup(vm: SearchViewModel) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
                 .clickable {
                     picker.launch(
                         androidx.activity.result.PickVisualMediaRequest(
@@ -1420,7 +1422,7 @@ private fun BackgroundImageGroup(vm: SearchViewModel) {
                         )
                     )
                 }
-                .padding(horizontal = 2.dp, vertical = 14.dp),
+                .padding(horizontal = 18.dp, vertical = 14.dp),
         ) {
             Icon(
                 imageVector = MiuixIcons.Image,
@@ -1456,7 +1458,7 @@ private fun BackgroundImageGroup(vm: SearchViewModel) {
         if (vm.backgroundImage != null) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth().padding(start = 42.dp, end = 2.dp),
+                modifier = Modifier.fillMaxWidth().padding(start = 58.dp, end = 18.dp),
             ) {
                 Text(
                     text = "遮罩",
@@ -1640,9 +1642,7 @@ private fun AppearanceHyper(vm: SearchViewModel) {
                 insideMargin = PaddingValues(start = 4.dp, top = 16.dp, bottom = 8.dp),
             )
             HyperGroupCard {
-                Box(modifier = Modifier.padding(horizontal = 16.dp)) {
-                    ThemeModeDropdown(vm)
-                }
+                ThemeModeDropdown(vm)
             }
             SmallTitle(
                 text = "高亮色",
@@ -1674,9 +1674,7 @@ private fun AppearanceHyper(vm: SearchViewModel) {
                 insideMargin = PaddingValues(start = 4.dp, top = 16.dp, bottom = 8.dp),
             )
             HyperGroupCard {
-                Box(modifier = Modifier.padding(horizontal = 16.dp)) {
-                    BackgroundImageGroup(vm)
-                }
+                BackgroundImageGroup(vm)
             }
             // 玻璃效果：仅 Miuix 外观页有此组，经典样式不显示、不受影响
             SmallTitle(
@@ -2252,6 +2250,7 @@ private fun UpdatePage(vm: SearchViewModel) {
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth()
+                        .clickable { vm.updateAutoCheck(!vm.autoCheckUpdate) }
                         .padding(horizontal = 18.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -2324,8 +2323,7 @@ private fun UpdatePage(vm: SearchViewModel) {
                 modifier = Modifier.fillMaxWidth()
                     .clip(glassCardShape(16.dp))
                     .background(cardBackground())
-                    .glassEdge(glassCardShape(16.dp))
-                    .padding(vertical = 6.dp),
+                    .glassEdge(glassCardShape(16.dp)),
             ) {
                 val changelog = vm.changelog
                 when {
@@ -2333,19 +2331,19 @@ private fun UpdatePage(vm: SearchViewModel) {
                         text = "正在加载…",
                         fontSize = 14.sp,
                         color = MiuixTheme.colorScheme.secondary,
-                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 20.dp),
                     )
                     vm.changelogError || changelog == null -> Text(
                         text = "加载失败，点检查更新重试",
                         fontSize = 14.sp,
                         color = MiuixTheme.colorScheme.secondary,
-                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 20.dp),
                     )
                     changelog.isEmpty() -> Text(
                         text = "暂无更新日志",
                         fontSize = 14.sp,
                         color = MiuixTheme.colorScheme.secondary,
-                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 20.dp),
                     )
                     else -> {
                         var expandedTag by remember(changelog.first().tag) {
@@ -2363,6 +2361,8 @@ private fun UpdatePage(vm: SearchViewModel) {
                             ChangelogItem(
                                 vm = vm,
                                 release = release,
+                                isFirst = index == 0,
+                                isLast = index == changelog.lastIndex,
                                 expanded = expandedTag == release.tag,
                                 onToggle = {
                                     expandedTag =
@@ -2402,6 +2402,8 @@ private fun UpdateGroupTitle(text: String, hyper: Boolean) {
 private fun ChangelogItem(
     vm: SearchViewModel,
     release: com.rulesearch.app.ReleaseInfo,
+    isFirst: Boolean,
+    isLast: Boolean,
     expanded: Boolean,
     onToggle: () -> Unit,
 ) {
@@ -2421,7 +2423,12 @@ private fun ChangelogItem(
         Row(
             modifier = Modifier.fillMaxWidth()
                 .clickable(onClick = onToggle)
-                .padding(horizontal = 18.dp, vertical = 14.dp),
+                .padding(
+                    start = 18.dp,
+                    end = 18.dp,
+                    top = if (isFirst) 20.dp else 14.dp,
+                    bottom = if (isLast && !expanded) 20.dp else 14.dp,
+                ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -2479,7 +2486,11 @@ private fun ChangelogItem(
             val items = remember(release.notes) { parseReleaseNotes(release.notes) }
             Column(
                 modifier = Modifier.fillMaxWidth()
-                    .padding(start = 18.dp, end = 18.dp, bottom = 14.dp),
+                    .padding(
+                        start = 18.dp,
+                        end = 18.dp,
+                        bottom = if (isLast) 20.dp else 14.dp,
+                    ),
             ) {
                 if (items.isEmpty()) {
                     Text(
