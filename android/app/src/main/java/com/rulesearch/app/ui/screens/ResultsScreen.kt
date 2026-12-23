@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.pager.HorizontalPager
@@ -34,6 +35,9 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -159,6 +163,31 @@ internal fun ResultsView(
             vm.hiddenPanBrands.isNotEmpty() || vm.onlyReachable ||
             vm.sizeFilter != com.rulesearch.app.SizeFilter.ALL ||
             vm.timeFilter != com.rulesearch.app.TimeFilter.ALL
+        val landscape = LocalLandscape.current
+        if (landscape) {
+            Row(
+                modifier = Modifier.fillMaxWidth()
+                    .padding(horizontal = 16.dp).padding(top = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ChristmasTitle(
+                    text = "搜索",
+                    color = MiuixTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(end = 20.dp),
+                )
+                SearchBoxStatic(
+                    displayText = keyword,
+                    onClick = onSearchBoxClick,
+                    modifier = Modifier.weight(1f),
+                    boxH = 48.dp,
+                    showFunnel = true,
+                    funnelActive = filterActive,
+                    onFunnelClick = { showFilterSheet = true },
+                    sharedTransitionScope = sharedTransitionScope,
+                    animatedVisibilityScope = animatedVisibilityScope,
+                )
+            }
+        } else {
         SearchBoxStatic(
             displayText = keyword,
             onClick = onSearchBoxClick,
@@ -170,6 +199,7 @@ internal fun ResultsView(
             sharedTransitionScope = sharedTransitionScope,
             animatedVisibilityScope = animatedVisibilityScope,
         )
+        }
         // 多选模式指示行：已选 N 17sp 加粗 + 右取消 15sp 主色（悬浮时胶囊已显示，不重复）
         if (vm.selectionMode && !floating) {
             Row(
@@ -322,7 +352,16 @@ internal fun ResultsView(
                                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp + LocalFloatingBarInset.current),
                                     verticalArrangement = Arrangement.spacedBy(if (hyper) 10.dp else 8.dp),
                                 ) {
-                                    items(pageResults, key = { it.url }) { r ->
+                                    val columns = if (landscape) 2 else 1
+                                    items(
+                                        pageResults.chunked(columns),
+                                        key = { it.first().url },
+                                    ) { chunk ->
+                                      Row(
+                                          horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                      ) {
+                                        chunk.forEach { r ->
+                                          Box(modifier = Modifier.weight(1f)) {
                                         val enterDelay = remember {
                                             if (!isCurrentPage || r.url in seenUrls) -1 else enterStagger.nextDelay()
                                         }
@@ -378,6 +417,12 @@ internal fun ResultsView(
                                                 }
                                             },
                                         )
+                                          }
+                                        }
+                                        if (chunk.size < columns) {
+                                            Spacer(modifier = Modifier.weight(1f))
+                                        }
+                                      }
                                     }
                                 }
                             }

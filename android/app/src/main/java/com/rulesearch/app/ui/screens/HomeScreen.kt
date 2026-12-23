@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -61,7 +62,86 @@ internal fun HomeView(
     }
 
     val hyper = LocalUiStyle.current == UiStyle.HYPER
-    if (hyper) {
+    val landscape = LocalLandscape.current
+    if (landscape) {
+        // 横屏分割：左搜索（标题+搜索框不全宽），右历史
+        Row(modifier = Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier.weight(1.1f).fillMaxSize()
+                    .padding(start = 24.dp, end = 16.dp),
+                verticalArrangement = Arrangement.Center,
+            ) {
+                if (hyper) {
+                    ChristmasTitle(
+                        text = "搜索",
+                        color = MiuixTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(bottom = 20.dp),
+                    )
+                } else {
+                    Text(
+                        text = "RuleSearch",
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 38.sp,
+                        modifier = Modifier.padding(bottom = 20.dp),
+                    )
+                }
+                SearchBoxStatic(
+                    displayText = "",
+                    onClick = onSearchBoxClick,
+                    boxH = 56.dp,
+                    showSearchButton = true,
+                    shadow = hyper,
+                    sharedTransitionScope = sharedTransitionScope,
+                    animatedVisibilityScope = animatedVisibilityScope,
+                )
+                if (vm.rulesLoaded && vm.rules.isEmpty()) {
+                    Text(
+                        text = "暂无规则，去规则商店安装后就能搜了",
+                        fontSize = 14.sp,
+                        color = MiuixTheme.colorScheme.secondary,
+                        modifier = Modifier.padding(top = 16.dp),
+                    )
+                    Box(
+                        modifier = Modifier.padding(top = 12.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(MiuixTheme.colorScheme.primary)
+                            .clickable { vm.requestOpenStore() }
+                            .padding(horizontal = 20.dp, vertical = 10.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "去规则商店",
+                            color = MiuixTheme.colorScheme.onPrimary,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+            }
+            Column(
+                modifier = Modifier.weight(1f).fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(top = 24.dp, bottom = 24.dp, end = 8.dp),
+            ) {
+                if (vm.history.isNotEmpty()) {
+                    var histEdit by remember { mutableStateOf(false) }
+                    BackHandler(enabled = com.rulesearch.app.ui.LocalPageActive.current && histEdit) { histEdit = false }
+                    SmallTitle(
+                        text = "历史搜索",
+                        insideMargin = PaddingValues(start = 20.dp, top = 8.dp, bottom = 4.dp),
+                    )
+                    HistoryFlow(
+                        history = vm.history,
+                        editMode = histEdit,
+                        onEnterEdit = { histEdit = true },
+                        onExitEdit = { histEdit = false },
+                        onSearch = { go(it) },
+                        onDelete = { vm.deleteHistoryItem(it) },
+                    )
+                }
+            }
+        }
+    } else if (hyper) {
         Column(modifier = Modifier.fillMaxSize()) {
             // Miuix：自绘标题，位置与二级页标题对齐（经典解决方案，不用 TopAppBar 大标题）
             ChristmasTitle(
