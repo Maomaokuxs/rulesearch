@@ -214,11 +214,11 @@ check("check-update-refreshes-changelog",
       "检查更新未强制刷新更新日志，或刷新会清掉旧列表")
 
 # 16. 构建编号与公告防反复（2026-12-24 用户定：构建埋 git 短号精准锁定
-# 坏包；公告看过一次不再弹、过期/不适用/解析失败静默、底部小卡不挡操作）
+# 坏包，关于页不显示构建号只内部用；公告看过一次不再弹、过期/不适用/解析失败静默、底部小卡不挡操作）
 gradle = (ROOT / "android/app/build.gradle.kts").read_text()
 check("build-id-announcement",
       '"BUILD_ID"' in gradle and "rev-parse" in gradle
-      and "BuildConfig.BUILD_ID" in mine
+      and "BuildConfig.BUILD_ID" in vm and "BUILD_ID" not in mine
       and "checkAnnouncementOnStartup" in vm
       and "KEY_ANNOUNCEMENT_SEEN" in vm
       and "announcement.json" in vm
