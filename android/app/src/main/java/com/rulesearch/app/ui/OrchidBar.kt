@@ -95,5 +95,5 @@ fun OrchidBarFrame(
 }
 
 /** 帧图高宽比（裁切 940x330）与底线距顶比例（127/330）。 */
-const val ORCHID_ASPECT = 330f / 940f
-const val ORCHID_BASELINE_FRACTION = 127f / 330f
+const val ORCHID_ASPECT = 430f / 1150f
+const val ORCHID_BASELINE_FRACTION = 150f / 430f
