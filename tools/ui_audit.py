@@ -226,6 +226,13 @@ check("build-id-announcement",
       and "announcementReinstall" in app,
       "构建编号或公告防反复口径被改回")
 
+check("announcement-spec",
+      "AnnouncementType" in vm and "min_version" in vm
+      and "installed_before" in vm and "starts_at" in vm
+      and "KEY_ANNOUNCEMENT_IMPORTANT_LAST" in vm
+      and "!ann.important" in app,
+      "公告规格被改回（类型/重要级/强制更新/范围）")
+
 print()
 if failures:
     print(f"UI 审核未过：{len(failures)} 项 {failures}")
