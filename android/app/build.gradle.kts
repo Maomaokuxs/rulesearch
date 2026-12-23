@@ -2,6 +2,14 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import java.util.Properties
 import java.io.FileInputStream
 
+// 构建编号：git 短提交号自动埋入，公告可按构建精准锁定坏包
+val buildId: String = try {
+    val proc = ProcessBuilder("git", "rev-parse", "--short=7", "HEAD")
+        .directory(rootDir.resolve("..")).redirectErrorStream(true).start()
+    val out = proc.inputStream.bufferedReader().readText().trim()
+    if (proc.waitFor() == 0 && out.isNotBlank()) out else "unknown"
+} catch (e: Exception) { "unknown" }
+
 // 正式签名配置：android/keystore.properties（不进 git），缺失时回退 debug 签名
 val keystoreProps = Properties().apply {
     val f = rootProject.file("keystore.properties")
@@ -30,6 +38,7 @@ android {
         targetSdk = 37
         versionCode = 8
         versionName = "0.2.3"
+        buildConfigField("String", "BUILD_ID", "\"$buildId\"")
 
         ndk {
             // Python 3.13 只支持 arm64-v8a / x86_64；真机只留 arm64 构建最快

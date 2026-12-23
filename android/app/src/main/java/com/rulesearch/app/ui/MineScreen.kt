@@ -1887,7 +1887,7 @@ private fun AboutPage(vm: SearchViewModel, onLicense: () -> Unit) {
                     modifier = Modifier.padding(top = 16.dp),
                 )
                 Text(
-                    text = BuildConfig.VERSION_NAME,
+                    text = "${BuildConfig.VERSION_NAME} · ${BuildConfig.BUILD_ID}",
                     fontSize = 14.sp,
                     color = MiuixTheme.colorScheme.secondary,
                     modifier = Modifier.padding(top = 4.dp),
@@ -1987,7 +1987,7 @@ private fun AboutPage(vm: SearchViewModel, onLicense: () -> Unit) {
                     modifier = Modifier.padding(top = 16.dp),
                 )
                 Text(
-                    text = BuildConfig.VERSION_NAME,
+                    text = "${BuildConfig.VERSION_NAME} · ${BuildConfig.BUILD_ID}",
                     fontSize = 14.sp,
                     color = MiuixTheme.colorScheme.secondary,
                     modifier = Modifier.padding(top = 4.dp),
@@ -2110,7 +2110,7 @@ private fun AboutGradientHeader() {
             modifier = Modifier.padding(top = 8.dp),
         )
         Text(
-            text = BuildConfig.VERSION_NAME,
+            text = "${BuildConfig.VERSION_NAME} · ${BuildConfig.BUILD_ID}",
             fontSize = 14.sp,
             color = titleColor.copy(alpha = 0.65f),
             modifier = Modifier.padding(top = 4.dp),
