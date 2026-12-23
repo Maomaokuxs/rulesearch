@@ -226,13 +226,23 @@ fun AppRoot(
         }
         lastTabClickIndex = i
         lastTabClickTime = now
-        if (tabClickStreak >= 3) {
+        if (tabClickStreak >= 5) {
             tabClickStreak = 0
             orchidJob?.cancel()
+            // 开满后再连点五次倒放消失，否则正放生长
+            val reverse = orchidFrame >= ORCHID_FRAME_COUNT - 1
             orchidJob = scope.launch {
-                for (f in 0 until ORCHID_FRAME_COUNT) {
-                    orchidFrame = f
-                    delay(66)
+                if (reverse) {
+                    for (f in ORCHID_FRAME_COUNT - 1 downTo 0) {
+                        orchidFrame = f
+                        delay(66)
+                    }
+                    orchidFrame = -1
+                } else {
+                    for (f in 0 until ORCHID_FRAME_COUNT) {
+                        orchidFrame = f
+                        delay(66)
+                    }
                 }
             }
         }
