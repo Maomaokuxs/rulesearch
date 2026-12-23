@@ -99,3 +99,8 @@ GitHub Release 发布后，跑 `python3 tools/gen_changelog.py` 生成
   `android/app/build.gradle.kts` 里取消注释 `buildPython(...)` 写绝对路径。
 - Miuix 相关解析失败：确认 `miuix/` submodule 已初始化且 checkout 到 tag。
 - 构建机内存不足：`android/gradle.properties` 里 `org.gradle.jvmargs=-Xmx4g` 按需调大。
+
+公告 `announcement.json` 与 `changelog.json`、`update.json` 一起同步 GitHub 与 Gitee；
+默认 `enabled:false` 不弹。需要通知坏包用户时填唯一 `id`、适用 `versions`/`builds`
+（构建编号见关于页版本后短号）、`expires_at` 过期时间，`action:"reinstall"` 时
+卡片带「重新下载」按钮；同一 id 每台设备只弹一次。

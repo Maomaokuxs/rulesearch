@@ -1,0 +1,10 @@
+{
+  "enabled": false,
+  "id": "example-2026-01-01",
+  "title": "示例公告",
+  "content": "把 enabled 改为 true 后才会显示；versions/builds 为空数组表示全部适用。",
+  "versions": [],
+  "builds": [],
+  "expires_at": "2026-01-31",
+  "action": "reinstall"
+}

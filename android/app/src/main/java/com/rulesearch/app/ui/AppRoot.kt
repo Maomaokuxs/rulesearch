@@ -258,7 +258,7 @@ fun AppRoot(
     }
 
     // 启动时静默自动检查更新（开关与提醒规则在 VM 内判断）
-    LaunchedEffect(Unit) { vm.autoCheckOnStartup() }
+    LaunchedEffect(Unit) { vm.autoCheckOnStartup(); vm.checkAnnouncementOnStartup() }
 
     // 首页零规则提示请求打开规则商店：切到“我的”页，MineTab 再打开商店子页
     LaunchedEffect(vm.openStoreRequest) {
@@ -620,6 +620,69 @@ fun AppRoot(
                         .size(width = orchidW, height = orchidH),
                 )
             }
+        // 公告底部小卡片：延迟出现、不挡操作，看过一次不再弹（VM 内记已看）
+        AnimatedVisibility(
+            visible = vm.announcement != null,
+            enter = slideInVertically { it } + fadeIn(),
+            exit = slideOutVertically { it } + fadeOut(),
+            modifier = Modifier.align(Alignment.BottomCenter)
+                .padding(
+                    start = if (landscape) sideInset + 16.dp else 16.dp,
+                    end = 16.dp,
+                    bottom = (if (floatingBar && !landscape) 104.dp else 88.dp) + navBottom,
+                ),
+        ) {
+            vm.announcement?.let { ann ->
+                Column(
+                    modifier = Modifier.fillMaxWidth()
+                        .shadow(16.dp, RoundedCornerShape(24.dp))
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(cardBackground())
+                        .padding(horizontal = 18.dp, vertical = 14.dp),
+                ) {
+                    Text(text = ann.title, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = ann.content,
+                        fontSize = 14.sp,
+                        color = MiuixTheme.colorScheme.secondary,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        Box(
+                            modifier = Modifier.clip(RoundedCornerShape(percent = 50))
+                                .clickable { vm.dismissAnnouncement() }
+                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                        ) {
+                            Text(
+                                text = "知道了",
+                                fontSize = 14.sp,
+                                color = MiuixTheme.colorScheme.secondary,
+                            )
+                        }
+                        if (ann.actionReinstall) {
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Box(
+                                modifier = Modifier.clip(RoundedCornerShape(percent = 50))
+                                    .background(MiuixTheme.colorScheme.primary)
+                                    .clickable { vm.announcementReinstall() }
+                                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                            ) {
+                                Text(
+                                    text = "重新下载",
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MiuixTheme.colorScheme.onPrimary,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         }
 
         // 更新弹窗（根部宿主，启动自动检查命中时任何页面可弹）

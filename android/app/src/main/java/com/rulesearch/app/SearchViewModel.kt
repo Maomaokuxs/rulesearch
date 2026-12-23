@@ -391,6 +391,14 @@ sealed interface DownloadState {
     data object Error : DownloadState
 }
 
+/** 远程公告一条：只弹给适用版本/构建，看过一次不再弹。 */
+data class Announcement(
+    val id: String,
+    val title: String,
+    val content: String,
+    val actionReinstall: Boolean,
+)
+
 /** 更新日志一条：版本号 tag、发布日期文案、说明原文。 */
 data class ReleaseInfo(
     val tag: String,
@@ -836,6 +844,119 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private var autoChecked = false
+
+    /** 当前待显示公告（底部小卡片），null = 无。 */
+    var announcement by mutableStateOf<Announcement?>(null)
+        private set
+    private var announcementChecked = false
+
+    fun dismissAnnouncement() { announcement = null }
+
+    fun announcementReinstall() {
+        announcement = null
+        reinstallCurrentVersion()
+    }
+
+    /**
+     * 启动后延迟拉远程公告 announcement.json（自动档 GitHub 为主、失败落镜像；
+     * 仅镜像源只走镜像）。防烦人/防失控硬规则：开关关、过期、版本/构建不适用、
+     * 解析失败一律静默不弹；同一 id 本地只弹一次（显示即记已看），每次启动最多一条。
+     */
+    fun checkAnnouncementOnStartup() {
+        if (announcementChecked) return
+        announcementChecked = true
+        viewModelScope.launch(Dispatchers.IO) {
+            delay(2500)
+            val parsed = try { fetchAnnouncement() } catch (e: Exception) { null }
+                ?: return@launch
+            val seen = prefs.getStringSet(KEY_ANNOUNCEMENT_SEEN, emptySet()) ?: emptySet()
+            if (parsed.id in seen) return@launch
+            // 显示前先记已看：即使进程被杀/界面异常也不会反复弹
+            prefs.edit().putStringSet(KEY_ANNOUNCEMENT_SEEN, seen + parsed.id).apply()
+            withContext(Dispatchers.Main) { announcement = parsed }
+        }
+    }
+
+    private fun fetchAnnouncement(): Announcement? {
+        val bodies = mutableListOf<String>()
+        if (updateSourceMode != UpdateSourceMode.MIRROR_ONLY) {
+            fetchTextUrl(
+                "https://raw.githubusercontent.com/Maomaokuxs/rulesearch/main/announcement.json"
+            )?.let { bodies.add(it) }
+        }
+        if (bodies.isEmpty()) {
+            fetchMirrorText("announcement.json")?.let { bodies.add(it) }
+        }
+        for (body in bodies) {
+            parseAnnouncement(body)?.let { return it }
+        }
+        return null
+    }
+
+    private fun fetchTextUrl(url: String): String? {
+        return try {
+            val conn = URL(url).openConnection() as HttpURLConnection
+            conn.requestMethod = "GET"
+            conn.connectTimeout = 10000
+            conn.readTimeout = 10000
+            conn.setRequestProperty("User-Agent", "RuleSearch")
+            if (conn.responseCode != 200) { conn.disconnect(); return null }
+            val body = conn.inputStream.bufferedReader().readText()
+            conn.disconnect()
+            body
+        } catch (e: Exception) { null }
+    }
+
+    private fun parseAnnouncement(body: String): Announcement? {
+        return try {
+            val json = JSONObject(body)
+            if (!json.optBoolean("enabled", false)) return null
+            val id = json.optString("id", "").trim()
+            val title = json.optString("title", "").trim()
+            val content = json.optString("content", "").trim()
+            if (id.isBlank() || id.length > 64 || title.isBlank() || content.isBlank()) return null
+            if (title.length > 60 || content.length > 500) return null
+            // 过期时间必填且须合理：已过期或远到离谱（>1年）都静默不弹，防隔大版本还弹
+            val expires = json.optString("expires_at", "").trim()
+            val expiryMs = parseAnnouncementExpiry(expires) ?: return null
+            val now = System.currentTimeMillis()
+            if (expiryMs <= now || expiryMs > now + 366L * 86_400_000L) return null
+            // 适用版本：空数组 = 全部；非空须含当前版本（带不带 v 都认）
+            val versions = json.optJSONArray("versions")
+            if (versions != null && versions.length() > 0) {
+                val cur = currentVersionName().removePrefix("v")
+                val hit = (0 until versions.length()).any {
+                    versions.optString(it).trim().removePrefix("v") == cur
+                }
+                if (!hit) return null
+            }
+            // 适用构建：空数组 = 全部；非空须含本包构建编号（精准锁定坏包）
+            val builds = json.optJSONArray("builds")
+            if (builds != null && builds.length() > 0) {
+                val hit = (0 until builds.length()).any {
+                    builds.optString(it).trim() == BuildConfig.BUILD_ID
+                }
+                if (!hit) return null
+            }
+            Announcement(
+                id = id,
+                title = title,
+                content = content,
+                actionReinstall = json.optString("action", "") == "reinstall",
+            )
+        } catch (e: Exception) { null }
+    }
+
+    private fun parseAnnouncementExpiry(s: String): Long? {
+        if (s.isBlank()) return null
+        for (f in listOf("yyyy-MM-dd'T'HH:mm:ss", "yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd")) {
+            try {
+                return SimpleDateFormat(f, Locale.US).apply { isLenient = false }
+                    .parse(s)?.time
+            } catch (e: Exception) { }
+        }
+        return null
+    }
 
     /**
      * 启动时静默自动检查：开关开才查，无 Checking UI、无 Toast；
@@ -3017,6 +3138,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         private const val KEY_REMIND_COUNT = "update_remind_count_b2"
         private const val KEY_REMIND_LAST_DATE = "update_remind_last_date_b2"
         private const val KEY_SKIPPED_VERSION = "update_skipped_version_b2"
+        private const val KEY_ANNOUNCEMENT_SEEN = "announcement_seen_ids"
         /** 链接检测结果缓存有效期：30 分钟 */
         private const val LINK_CACHE_TTL_MS = 30L * 60 * 1000
         /** 失效标记有效期：7 天，过期自动解封重试 */
