@@ -192,6 +192,7 @@ internal fun SearchPage(
                                 // 右侧 ↙：点一下直接搜这条
                                 Box(
                                     modifier = Modifier.size(32.dp)
+                                        .clip(CircleShape)
                                         .clickable { doSearch(h) },
                                     contentAlignment = Alignment.Center,
                                 ) {

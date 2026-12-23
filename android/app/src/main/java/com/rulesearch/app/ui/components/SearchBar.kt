@@ -346,6 +346,7 @@ internal fun SearchBoxStatic(
                 // 漏斗自己消费点击（开筛选），不触发外层 onClick（进搜索页）
                 Box(
                     modifier = Modifier.size(32.dp)
+                        .clip(CircleShape)
                         .clickable { onFunnelClick() },
                     contentAlignment = Alignment.Center,
                 ) {

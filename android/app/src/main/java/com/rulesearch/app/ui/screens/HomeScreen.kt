@@ -258,6 +258,7 @@ private fun HistoryFlow(
                             .align(Alignment.TopEnd)
                             .offset(x = 12.dp, y = (-12).dp)
                             .size(36.dp)
+                            .clip(CircleShape)
                             .clickable { onDelete(h) },
                         contentAlignment = Alignment.Center,
                     ) {
