@@ -1,9 +1,9 @@
 {
-  "tag_name": "v0.2.2",
-  "date": "12月19日",
-  "html_url": "https://gitee.com/Maomaokuxs/rulesearch/releases/tag/v0.2.2",
-  "body": "# RuleSearch 0.2.2\n\n## 规则与搜索\n\n- 规则维护更新：新增、删除失效与重复规则，慢规则加总时限，清单带哈希校验\n- 失效规则测通后自动解封，过期或版本变化后不再跳过；搜索连续失败才标记失效\n- 搜索中改词会打断旧搜索；结果增量排序，搜完不再整列重排上移\n- 结果涌现与网盘/磁力切换卡顿优化；链接检测合并刷新\n- 商店新增规则镜像源开关（默认启用）；网络错误只在页面内提示检查网络后重试\n- 更新源可选自动/仅镜像源：自动以 GitHub 为主，主源过慢或失败时自动切换镜像下载\n\n## 修复与优化\n\n- 备份原子恢复，失败回滚，恢复后重启生效；更新下载绑版本并校验大小与格式\n- 零规则时管理页可直接导入规则包；已下线规则只在行内标注\n- 「我的」子菜单进入/返回闪烁、许可串页、快速连滑返回修复；子菜单不能横滑到一级菜单\n- 液态/高斯玻璃下底栏与结果标签样式、切页透明度、悬浮底栏切换闪烁修复\n- 删除弹窗与图标/取色按屏幕尺寸适配，图标名统一为颜色名\n- 点击复制统一底部提示「复制成功」；底部弹窗去模糊",
-  "apk_name": "RuleSearch-0.2.2-arm64.apk",
-  "apk_url": "https://gitee.com/Maomaokuxs/rulesearch/releases/download/v0.2.2/RuleSearch-0.2.2-arm64.apk",
-  "apk_size": 42991705
+  "tag_name": "v0.2.3",
+  "date": "12月23日",
+  "html_url": "https://gitee.com/Maomaokuxs/rulesearch/releases/tag/v0.2.3",
+  "body": "# RuleSearch 0.2.3\n\n- 新增横屏适配：侧边导航、双列布局\n- 底栏藏了个小彩蛋，自己摸索\n- 圣诞期间标题装饰\n- 启动时静默复查失效规则\n- 修复多选闪烁、涟漪覆盖不全等问题",
+  "apk_name": "RuleSearch-0.2.3-arm64.apk",
+  "apk_url": "https://gitee.com/Maomaokuxs/rulesearch/releases/download/v0.2.3/RuleSearch-0.2.3-arm64.apk",
+  "apk_size": 44049373
 }
