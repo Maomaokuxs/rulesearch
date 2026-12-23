@@ -195,6 +195,14 @@ check("landscape-side-nav",
       and "vertical = landscape" in app,
       "横屏侧边导航被改回")
 
+# 14. 多选胶囊两种底栏模式全界面可调出（2026-12-24 紧急修复：
+# 悬浮模式二级页底栏隐藏曾挡住足迹/管理/商店/过滤多选；
+# 非悬浮模式走独立覆盖层。）
+check("selection-capsule-all-modes",
+      "(floatingBar && capsuleState.selection != null)" in app
+      and "visible = !floatingBar && capsuleState.selection != null" in app,
+      "多选胶囊可见性门控被改回，二级页多选会调不出")
+
 print()
 if failures:
     print(f"UI 审核未过：{len(failures)} 项 {failures}")

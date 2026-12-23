@@ -466,7 +466,11 @@ fun AppRoot(
                 }
             }
             AnimatedVisibility(
-                visible = !mineSecondaryOpen,
+                // 二级页隐藏底栏，但悬浮模式多选借用胶囊必须能调出：
+                // 足迹/规则管理/商店/过滤都在二级页，隐藏会让多选无栏可用。
+                // 非悬浮模式多选走下方独立覆盖层，底栏保持隐藏。
+                visible = !mineSecondaryOpen ||
+                    (floatingBar && capsuleState.selection != null),
                 enter = slideInVertically { it } + fadeIn(),
                 exit = slideOutVertically { it } + fadeOut(),
                 modifier = Modifier.align(
