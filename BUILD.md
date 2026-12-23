@@ -86,6 +86,13 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 python -m engine search "关键词" --rules rules/
 ```
 
+## 六、发版同步镜像
+
+GitHub Release 发布后，跑 `python3 tools/gen_changelog.py` 生成
+`changelog.json`（各版本更新日志），与 `update.json`、`rules/`、
+`hooks/` 一起同步到 Gitee 镜像仓库。镜像路更新日志读
+`changelog.json`，漏同步会只显示最新版一条。
+
 ## 常见问题
 
 - `python3.13 not found`：确认 `python3.13 --version` 在 PATH 上，或在
