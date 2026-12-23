@@ -392,11 +392,16 @@ sealed interface DownloadState {
 }
 
 /** 远程公告一条：只弹给适用版本/构建，看过一次不再弹。 */
+enum class AnnouncementType { TEXT, REINSTALL, LINK }
+
 data class Announcement(
     val id: String,
     val title: String,
     val content: String,
-    val actionReinstall: Boolean,
+    val type: AnnouncementType,
+    val linkUrl: String = "",
+    /** 重要级：不可关闭（无「知道了」）、可重复但每天最多一次。 */
+    val important: Boolean = false,
 )
 
 /** 更新日志一条：版本号 tag、发布日期文案、说明原文。 */
@@ -869,10 +874,23 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
             delay(2500)
             val parsed = try { fetchAnnouncement() } catch (e: Exception) { null }
                 ?: return@launch
-            val seen = prefs.getStringSet(KEY_ANNOUNCEMENT_SEEN, emptySet()) ?: emptySet()
-            if (parsed.id in seen) return@launch
-            // 显示前先记已看：即使进程被杀/界面异常也不会反复弹
-            prefs.edit().putStringSet(KEY_ANNOUNCEMENT_SEEN, seen + parsed.id).apply()
+            if (parsed.important) {
+                // 重要级可重复、不可关闭，但每天最多一次（显示前先记日期防反复）
+                val today = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+                    .format(java.util.Date())
+                if (prefs.getString(KEY_ANNOUNCEMENT_IMPORTANT_LAST, "") ==
+                    parsed.id + "|" + today
+                ) return@launch
+                prefs.edit()
+                    .putString(KEY_ANNOUNCEMENT_IMPORTANT_LAST, parsed.id + "|" + today)
+                    .apply()
+            } else {
+                val seen = prefs.getStringSet(KEY_ANNOUNCEMENT_SEEN, emptySet())
+                    ?: emptySet()
+                if (parsed.id in seen) return@launch
+                // 显示前先记已看：即使进程被杀/界面异常也不会反复弹
+                prefs.edit().putStringSet(KEY_ANNOUNCEMENT_SEEN, seen + parsed.id).apply()
+            }
             withContext(Dispatchers.Main) { announcement = parsed }
         }
     }
@@ -921,6 +939,29 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
             val expiryMs = parseAnnouncementExpiry(expires) ?: return null
             val now = System.currentTimeMillis()
             if (expiryMs <= now || expiryMs > now + 366L * 86_400_000L) return null
+            // 开始时间：未到不弹（starts_at 可空）
+            val starts = json.optString("starts_at", "").trim()
+            if (starts.isNotBlank()) {
+                val startMs = parseAnnouncementExpiry(starts) ?: return null
+                if (now < startMs) return null
+            }
+            // 安装时间范围：installed_before/installed_after（可空），
+            // 只弹给某时间点前/后安装的用户（如坏包发布窗口内装的）
+            val installMs = try {
+                getApplication<Application>().packageManager
+                    .getPackageInfo(getApplication<Application>().packageName, 0)
+                    .firstInstallTime
+            } catch (e: Exception) { 0L }
+            val installedBefore = json.optString("installed_before", "").trim()
+            if (installedBefore.isNotBlank()) {
+                val ms = parseAnnouncementExpiry(installedBefore) ?: return null
+                if (installMs <= 0L || installMs >= ms) return null
+            }
+            val installedAfter = json.optString("installed_after", "").trim()
+            if (installedAfter.isNotBlank()) {
+                val ms = parseAnnouncementExpiry(installedAfter) ?: return null
+                if (installMs <= 0L || installMs <= ms) return null
+            }
             // 适用版本：空数组 = 全部；非空须含当前版本（带不带 v 都认）
             val versions = json.optJSONArray("versions")
             if (versions != null && versions.length() > 0) {
@@ -938,11 +979,37 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 if (!hit) return null
             }
+            // 类型：text 纯文本 / reinstall 重新下载 / link 外链（须 https）
+            val type = when (json.optString("type", "text")) {
+                "text" -> AnnouncementType.TEXT
+                "reinstall" -> AnnouncementType.REINSTALL
+                "link" -> AnnouncementType.LINK
+                else -> return null
+            }
+            val linkUrl = json.optString("link_url", "").trim()
+            if (type == AnnouncementType.LINK && !linkUrl.startsWith("https://")) {
+                return null
+            }
+            // 重要级：important=true 不可关闭可重复（每天最多一次）；
+            // 纯文本重要级无动作可点会困住卡片，视为配错静默不弹
+            var important = json.optBoolean("important", false)
+            if (important && type == AnnouncementType.TEXT) return null
+            // 强制更新预留：min_version 高于当前版本时按重要级重新下载处理
+            val minVersion = json.optString("min_version", "").trim()
+            var finalType = type
+            if (minVersion.isNotBlank() &&
+                compareVersions(currentVersionName(), minVersion) > 0
+            ) {
+                important = true
+                finalType = AnnouncementType.REINSTALL
+            }
             Announcement(
                 id = id,
                 title = title,
                 content = content,
-                actionReinstall = json.optString("action", "") == "reinstall",
+                type = finalType,
+                linkUrl = linkUrl,
+                important = important,
             )
         } catch (e: Exception) { null }
     }
@@ -3139,6 +3206,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         private const val KEY_REMIND_LAST_DATE = "update_remind_last_date_b2"
         private const val KEY_SKIPPED_VERSION = "update_skipped_version_b2"
         private const val KEY_ANNOUNCEMENT_SEEN = "announcement_seen_ids"
+        private const val KEY_ANNOUNCEMENT_IMPORTANT_LAST = "announcement_important_last"
         /** 链接检测结果缓存有效期：30 分钟 */
         private const val LINK_CACHE_TTL_MS = 30L * 60 * 1000
         /** 失效标记有效期：7 天，过期自动解封重试 */

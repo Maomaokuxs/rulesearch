@@ -2,9 +2,15 @@
   "enabled": false,
   "id": "example-2026-01-01",
   "title": "示例公告",
-  "content": "把 enabled 改为 true 后才会显示；versions/builds 为空数组表示全部适用。",
+  "content": "enabled 改 true 才显示。type: text 纯文本 / reinstall 重新下载 / link 外链。",
+  "type": "reinstall",
+  "link_url": "",
+  "important": false,
+  "min_version": "",
   "versions": [],
   "builds": [],
-  "expires_at": "2026-01-31",
-  "action": "reinstall"
+  "installed_before": "",
+  "installed_after": "",
+  "starts_at": "",
+  "expires_at": "2026-01-31"
 }

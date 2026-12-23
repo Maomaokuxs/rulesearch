@@ -101,6 +101,10 @@ GitHub Release 发布后，跑 `python3 tools/gen_changelog.py` 生成
 - 构建机内存不足：`android/gradle.properties` 里 `org.gradle.jvmargs=-Xmx4g` 按需调大。
 
 公告 `announcement.json` 与 `changelog.json`、`update.json` 一起同步 GitHub 与 Gitee；
-默认 `enabled:false` 不弹。需要通知坏包用户时填唯一 `id`、适用 `versions`/`builds`
-（构建编号见关于页版本后短号）、`expires_at` 过期时间，`action:"reinstall"` 时
-卡片带「重新下载」按钮；同一 id 每台设备只弹一次。
+默认 `enabled:false` 不弹（远程关停也是改回 false）。字段：唯一 `id`、标题/内容、
+`type`（text 纯文本 / reinstall 重新下载 / link 外链，link 须填 https 的 `link_url`）、
+`important`（重要级不可关闭、可重复但每天最多一次，纯文本不能设重要级）、
+`min_version`（强制更新预留：当前版本低于它时按重要级重新下载）、
+适用范围 `versions`/`builds`（构建编号见关于页版本后短号，空数组=全部）、
+`installed_before`/`installed_after` 安装时间范围、`starts_at`/`expires_at` 起止时间
+（过期必填）。普通公告同一 id 每台设备只弹一次；解析失败/过期/不适用一律静默。

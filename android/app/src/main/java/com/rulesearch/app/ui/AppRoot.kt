@@ -265,6 +265,7 @@ fun AppRoot(
         if (vm.openStoreRequest > 0) goTab(2)
     }
 
+    val context = LocalContext.current
     val hyper = LocalUiStyle.current == UiStyle.HYPER
     val landscape = LocalConfiguration.current.screenWidthDp >
         LocalConfiguration.current.screenHeightDp
@@ -651,7 +652,7 @@ fun AppRoot(
                         modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
                         horizontalArrangement = Arrangement.End,
                     ) {
-                        Box(
+                        if (!ann.important) Box(
                             modifier = Modifier.clip(RoundedCornerShape(percent = 50))
                                 .clickable { vm.dismissAnnouncement() }
                                 .padding(horizontal = 16.dp, vertical = 8.dp),
@@ -662,16 +663,34 @@ fun AppRoot(
                                 color = MiuixTheme.colorScheme.secondary,
                             )
                         }
-                        if (ann.actionReinstall) {
+                        if (ann.type != com.rulesearch.app.AnnouncementType.TEXT) {
                             Spacer(modifier = Modifier.width(8.dp))
                             Box(
                                 modifier = Modifier.clip(RoundedCornerShape(percent = 50))
                                     .background(MiuixTheme.colorScheme.primary)
-                                    .clickable { vm.announcementReinstall() }
+                                    .clickable {
+                                        if (ann.type ==
+                                            com.rulesearch.app.AnnouncementType.LINK
+                                        ) {
+                                            try {
+                                                context.startActivity(
+                                                    android.content.Intent(
+                                                        android.content.Intent.ACTION_VIEW,
+                                                        android.net.Uri.parse(ann.linkUrl),
+                                                    ),
+                                                )
+                                            } catch (e: Exception) { }
+                                            vm.dismissAnnouncement()
+                                        } else {
+                                            vm.announcementReinstall()
+                                        }
+                                    }
                                     .padding(horizontal = 16.dp, vertical = 8.dp),
                             ) {
                                 Text(
-                                    text = "重新下载",
+                                    text = if (ann.type ==
+                                        com.rulesearch.app.AnnouncementType.LINK
+                                    ) "打开链接" else "重新下载",
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = MiuixTheme.colorScheme.onPrimary,
