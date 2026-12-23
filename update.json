@@ -5,5 +5,5 @@
   "body": "# RuleSearch 0.2.3\n\n- 新增横屏适配：侧边导航、双列布局\n- 底栏藏了个小彩蛋，自己摸索\n- 圣诞期间标题装饰\n- 启动时静默复查失效规则\n- 修复多选闪烁、涟漪覆盖不全等问题",
   "apk_name": "RuleSearch-0.2.3-arm64.apk",
   "apk_url": "https://gitee.com/Maomaokuxs/rulesearch/releases/download/v0.2.3/RuleSearch-0.2.3-arm64.apk",
-  "apk_size": 44049373
+  "apk_size": 44065757
 }
