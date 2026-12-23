@@ -126,7 +126,7 @@ fun BlocklistPage(vm: SearchViewModel) {
     // 多选模式下按返回先退出多选，不直接回上级菜单
     BackHandler(enabled = LocalPageActive.current && selectionMode) { exitSelection() }
     val userWords = vm.blockedWords
-    val floating = LocalFloatingBarInset.current > 0.dp
+    val floating = true // 多选统一悬浮胶囊样式（非悬浮底栏也弹胶囊）
     // 悬浮模式：多选功能借用胶囊（删除 / 退出），标题行不再放按钮
     RegisterCapsuleSelection(
         active = selectionMode,

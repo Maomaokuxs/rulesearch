@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -176,7 +178,7 @@ fun RuleStoreScreen(vm: SearchViewModel) {
         }
     }
 
-    val floating = LocalFloatingBarInset.current > 0.dp
+    val floating = true // 多选统一悬浮胶囊样式（非悬浮底栏也弹胶囊）
     // 悬浮模式：多选功能借用胶囊（全选 / 安装所选 / 退出），不再叠底部操作栏
     RegisterCapsuleSelection(
         active = multiSelect,
@@ -202,7 +204,58 @@ fun RuleStoreScreen(vm: SearchViewModel) {
         ),
     )
 
+    val landscapeStore = LocalLandscape.current
     Column(modifier = Modifier.fillMaxSize()) {
+        if (landscapeStore && !multiSelect) {
+            // 横屏：标题/分类/镜像源合并一行，腾空间给列表
+            Row(
+                modifier = Modifier.fillMaxWidth()
+                    .padding(start = 24.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    text = "规则商店",
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 28.sp,
+                )
+                StoreFilterChip("全部", all.size, selected = filter == "all") { filter = "all"; selected = emptySet() }
+                StoreFilterChip("网盘", panCount, selected = filter == "pan") { filter = "pan"; selected = emptySet() }
+                StoreFilterChip("磁力", magnetCount, selected = filter == "magnet") { filter = "magnet"; selected = emptySet() }
+                Spacer(modifier = Modifier.weight(1f))
+                Text(
+                    text = "镜像源",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MiuixTheme.colorScheme.onSurface,
+                )
+                Switch(
+                    checked = vm.mirrorSourceEnabled,
+                    onCheckedChange = { vm.updateMirrorSource(it) },
+                )
+                Box(
+                    modifier = Modifier.size(40.dp)
+                        .clip(CircleShape)
+                        .background(MiuixTheme.colorScheme.secondaryContainer)
+                        .clickable { multiSelect = true },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "+",
+                        fontSize = 20.sp,
+                        color = MiuixTheme.colorScheme.onSecondaryContainer,
+                    )
+                }
+            }
+            if (pageError != null) {
+                Text(
+                    text = pageError!!,
+                    fontSize = 13.sp,
+                    color = MiuixTheme.colorScheme.error,
+                    modifier = Modifier.padding(start = 24.dp, end = 16.dp, bottom = 4.dp),
+                )
+            }
+        } else {
         // 标题行：规则商店 / 已选 N 条 + 右上角 + / ✕
         Row(
             modifier = Modifier.fillMaxWidth()
@@ -282,6 +335,7 @@ fun RuleStoreScreen(vm: SearchViewModel) {
             StoreFilterChip("网盘", panCount, selected = filter == "pan") { filter = "pan"; selected = emptySet() }
             StoreFilterChip("磁力", magnetCount, selected = filter == "magnet") { filter = "magnet"; selected = emptySet() }
         }
+        }
 
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             when {
@@ -342,7 +396,14 @@ fun RuleStoreScreen(vm: SearchViewModel) {
                         ),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        items(visible, key = { it.name + "|" + it.file }) { item ->
+                        val columns = if (landscapeStore) 2 else 1
+                        items(
+                            visible.chunked(columns),
+                            key = { it.first().name + "|" + it.first().file },
+                        ) { chunk ->
+                          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            chunk.forEach { item ->
+                            Box(modifier = Modifier.weight(1f)) {
                             StoreRuleCard(
                                 modifier = Modifier
                                     .animateItem(
@@ -362,6 +423,12 @@ fun RuleStoreScreen(vm: SearchViewModel) {
                                 },
                                 onInstall = { installOne(item) },
                             )
+                            }
+                            }
+                            if (chunk.size < columns) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
+                          }
                         }
                     }
                 }

@@ -113,7 +113,7 @@ fun ManageTab(vm: SearchViewModel, onOpenStore: () -> Unit = {}) {
     val deletableNames = vm.rules.filter { it.source == "user" }.map { it.name }.toSet()
     val allDeletableSelected = deletableNames.isNotEmpty() && deletableNames.all { it in selectedRules }
 
-    val floating = LocalFloatingBarInset.current > 0.dp
+    val floating = true // 多选统一悬浮胶囊样式（非悬浮底栏也弹胶囊）
     // 悬浮模式：多选功能借用胶囊（全选 / 删除所选 / 退出），不再叠底部操作栏
     RegisterCapsuleSelection(
         active = multiSelect,
@@ -372,7 +372,11 @@ fun ManageTab(vm: SearchViewModel, onOpenStore: () -> Unit = {}) {
                             .background(cardBackground())
                             .glassEdge(glassCardShape(16.dp)),
                     ) {
-                        groupRules.forEach { rule ->
+                        val columns = if (LocalLandscape.current) 2 else 1
+                        groupRules.chunked(columns).forEach { chunk ->
+                          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            chunk.forEach { rule ->
+                            Box(modifier = Modifier.weight(1f)) {
                             RuleListRow(
                                 rule = rule,
                                 enabled = vm.isRuleEnabled(rule.name),
@@ -407,6 +411,12 @@ fun ManageTab(vm: SearchViewModel, onOpenStore: () -> Unit = {}) {
                                     }
                                 },
                             )
+                            }
+                            }
+                            if (chunk.size < columns) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
+                          }
                         }
                     }
                 }

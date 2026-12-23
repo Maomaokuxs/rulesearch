@@ -156,9 +156,8 @@ val LocalPageActive = compositionLocalOf { true }
 fun RegisterCapsuleSelection(active: Boolean, selection: CapsuleSelection?) {
     val state = LocalCapsuleBar.current ?: return
     val owner = remember { Any() }
-    val floating = LocalFloatingBarInset.current > 0.dp
     val pageActive = LocalPageActive.current
-    SideEffect { state.update(owner, if (active && floating && pageActive) selection else null) }
+    SideEffect { state.update(owner, if (active && pageActive) selection else null) }
     DisposableEffect(state) { onDispose { state.update(owner, null) } }
 }
 
@@ -312,9 +311,9 @@ fun AppRoot(
     // 时长，总底部留白平滑增减；启动时初值即目标，不播动画。
     val floatingInset by animateDpAsState(
         targetValue = when {
-            !floatingBar -> 0.dp
             landscape -> 24.dp
-            else -> 110.dp + navBottom
+            floatingBar || capsuleState.selection != null -> 110.dp + navBottom
+            else -> 0.dp
         },
         animationSpec = tween(300, easing = FastOutSlowInEasing),
         label = "floatingInset",
@@ -473,7 +472,7 @@ fun AppRoot(
                     if (landscape) Alignment.BottomStart else Alignment.BottomCenter
                 ),
             ) {
-            if (floatingBar) {
+            if (floatingBar || capsuleState.selection != null) {
                 FloatingCapsuleBar(
                     vertical = landscape,
                     hazeState = hazeState,
@@ -970,7 +969,7 @@ private fun ClassicSideRail(
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .padding(vertical = 16.dp),
-            verticalArrangement = Arrangement.Bottom,
+            verticalArrangement = Arrangement.SpaceEvenly,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             items.forEachIndexed { i, (classicIcon, hyperIcon, label) ->

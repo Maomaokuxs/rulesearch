@@ -99,7 +99,7 @@ fun FavoritesTab(vm: SearchViewModel) {
         context.startActivity(Intent.createChooser(intent, "分享链接"))
     }
 
-    val floating = LocalFloatingBarInset.current > 0.dp
+    val floating = true // 多选统一悬浮胶囊样式（非悬浮底栏也弹胶囊）
     // 悬浮模式：多选功能借用胶囊（全选 / 复制 / 分享 / 删除 / 退出），不再叠底部操作栏
     RegisterCapsuleSelection(
         active = multiSelect,

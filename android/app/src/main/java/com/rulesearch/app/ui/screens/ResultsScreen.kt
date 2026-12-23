@@ -85,7 +85,7 @@ internal fun ResultsView(
     var showFilterSheet by remember { mutableStateOf(false) }
     val keyword = vm.searchedKeyword.ifBlank { vm.keyword }
     val hyper = LocalUiStyle.current == UiStyle.HYPER
-    val floating = LocalFloatingBarInset.current > 0.dp
+    val floating = true // 多选统一悬浮胶囊样式（非悬浮底栏也弹胶囊）
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
 
