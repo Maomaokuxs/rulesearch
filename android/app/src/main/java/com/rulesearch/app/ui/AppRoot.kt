@@ -584,8 +584,12 @@ private fun FloatingCapsuleBar(
                         .shadow(
                             elevation = 24.dp,
                             shape = CircleShape,
-                            ambientColor = Color.Black.copy(alpha = 0.1f),
-                            spotColor = Color.Black.copy(alpha = 0.1f),
+                            ambientColor = Color.Black.copy(
+                                alpha = if (liquid) 0.1f else 0.16f,
+                            ),
+                            spotColor = Color.Black.copy(
+                                alpha = if (liquid) 0.1f else 0.16f,
+                            ),
                         )
                         .clip(CircleShape)
                         .background(
@@ -598,8 +602,16 @@ private fun FloatingCapsuleBar(
                             )
                         )
                         .border(
-                            width = 1.dp,
-                            color = Color.White.copy(alpha = if (dark) 0.16f else 0.65f),
+                            // 高斯试样式（2026-12-23）：0.5dp 半透明描边
+                            // 深浅自动反色，边缘更明确；液态保持 1dp 高光
+                            width = if (liquid) 1.dp else 0.5.dp,
+                            color = if (liquid) {
+                                Color.White.copy(alpha = if (dark) 0.16f else 0.65f)
+                            } else if (dark) {
+                                Color.White.copy(alpha = 0.22f)
+                            } else {
+                                Color.Black.copy(alpha = 0.14f)
+                            },
                             shape = CircleShape,
                         )
                 } else if (liquid) {
@@ -620,14 +632,15 @@ private fun FloatingCapsuleBar(
                         onDrawSurface = { drawRect(liquidTint) },
                     )
                 } else {
-                    // 阴影与液态统一（用户定）：液态走 Backdrop 库默认 Shadow
-                    // （半径 24dp、下偏移 4dp、黑 10%），高斯按同一套参数
+                    // 高斯试样式（2026-12-23 用户定）：边缘不明确，
+                    // 加 0.5dp 半透明描边深浅自动反色 + 轻柔阴影；
+                    // 只动高斯悬浮底栏，液态/贴底不动
                     Modifier
                         .shadow(
                             elevation = 24.dp,
                             shape = CircleShape,
-                            ambientColor = Color.Black.copy(alpha = 0.1f),
-                            spotColor = Color.Black.copy(alpha = 0.1f),
+                            ambientColor = Color.Black.copy(alpha = 0.16f),
+                            spotColor = Color.Black.copy(alpha = 0.16f),
                         )
                         .clip(CircleShape)
                         .hazeBlur(
@@ -635,8 +648,12 @@ private fun FloatingCapsuleBar(
                             style = blurStyle,
                         )
                         .border(
-                            width = 1.dp,
-                            color = Color.White.copy(alpha = if (dark) 0.16f else 0.65f),
+                            width = 0.5.dp,
+                            color = if (dark) {
+                                Color.White.copy(alpha = 0.22f)
+                            } else {
+                                Color.Black.copy(alpha = 0.14f)
+                            },
                             shape = CircleShape,
                         )
                 },
