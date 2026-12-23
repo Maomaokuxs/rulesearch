@@ -141,6 +141,7 @@ fun ResultSheet(
     val secondaryBtnBg = if (LocalIsDark.current) Color(0xFF5A5A5A) else Color(0xFFE9E9EB)
 
     ModalBottomSheet(
+        sheetMaxWidth = 600.dp,
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = cardBackground(),

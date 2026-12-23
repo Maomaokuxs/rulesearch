@@ -39,6 +39,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 @Composable
 internal fun FilterSheet(vm: SearchViewModel, onDismiss: () -> Unit) {
     ModalBottomSheet(
+        sheetMaxWidth = 600.dp,
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = MiuixTheme.colorScheme.surface,

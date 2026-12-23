@@ -190,6 +190,11 @@ check("christmas-hat-title",
       "dayOfMonth in 24..26" in hat and "ChristmasTitle" in mine,
       "圣诞帽日期门控或标题接入被改")
 
+check("landscape-side-nav",
+      "LocalLandscape" in app and "ClassicSideRail" in app
+      and "vertical = landscape" in app,
+      "横屏侧边导航被改回")
+
 print()
 if failures:
     print(f"UI 审核未过：{len(failures)} 项 {failures}")

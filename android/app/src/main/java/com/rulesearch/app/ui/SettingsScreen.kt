@@ -376,6 +376,7 @@ fun BlocklistPage(vm: SearchViewModel) {
 
 if (showAddSheet) {
         ModalBottomSheet(
+        sheetMaxWidth = 600.dp,
             onDismissRequest = { showAddSheet = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = cardBackground(),

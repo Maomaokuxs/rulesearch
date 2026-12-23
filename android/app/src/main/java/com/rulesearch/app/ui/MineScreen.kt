@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -608,10 +609,8 @@ private fun MineMenu(
             color = MiuixTheme.colorScheme.onSurface,
             modifier = Modifier.padding(start = 24.dp, end = 20.dp, top = if (LocalLandscape.current) 24.dp else 64.dp, bottom = 16.dp),
         )
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
+        val cards = listOf<@Composable () -> Unit>(
+            {
             // 1. 足迹
             MineCard(onClick = onFootprints) {
                 MineMenuRow(
@@ -631,6 +630,8 @@ private fun MineMenu(
                     },
                 )
             }
+            },
+            {
             // 2. 规则管理 + 规则商店 + 内容过滤（一张卡片三行）
             MineCard(onClick = null) {
                 MineMenuRow(
@@ -675,6 +676,8 @@ private fun MineMenu(
                     onClick = onBlocklist,
                 )
             }
+            },
+            {
             // 3. 外观
             MineCard(onClick = onAppearance) {
                 MineMenuRow(
@@ -688,6 +691,8 @@ private fun MineMenu(
                     },
                 )
             }
+            },
+            {
             MineCard(onClick = onBackup) {
                 MineMenuRow(
                     title = "备份",
@@ -700,6 +705,8 @@ private fun MineMenu(
                     },
                 )
             }
+            },
+            {
             // 4. 赞助支持
             MineCard(onClick = onSponsor) {
                 MineMenuRow(
@@ -713,6 +720,8 @@ private fun MineMenu(
                     },
                 )
             }
+            },
+            {
             // 5. 检查更新
             MineCard(onClick = onUpdate) {
                 MineMenuRow(
@@ -735,10 +744,33 @@ private fun MineMenu(
                     },
                 )
             }
+            },
+            {
             // 6. 关于
             MineCard(onClick = onAbout) {
                 MineMenuRow(title = "关于", trailing = null)
             }
+            },
+        )
+        if (LocalLandscape.current) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) { cards.take(3).forEach { it() } }
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) { cards.drop(3).forEach { it() } }
+            }
+        } else {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) { cards.forEach { it() } }
         }
     }
 }
@@ -936,7 +968,8 @@ private fun MineMenuHyper(
                 text = "其他",
                 insideMargin = PaddingValues(start = 4.dp, top = 16.dp, bottom = 8.dp),
             )
-            HyperGroupCard {
+            val otherRows = listOf<@Composable () -> Unit>(
+                {
                 HyperMenuRow(
                     icon = MiuixIcons.Timer,
                     title = "足迹",
@@ -964,24 +997,32 @@ private fun MineMenuHyper(
                         }
                     },
                 )
+                },
+                {
                 HyperMenuRow(
                     icon = MiuixIcons.Blocklist,
                     title = "内容过滤",
                     summary = "结果过滤开关",
                     onClick = onBlocklist,
                 )
+                },
+                {
                 HyperMenuRow(
                     icon = MiuixIcons.Theme,
                     title = "外观",
                     summary = "${vm.uiStyle.label} · ${vm.themeMode.label}",
                     onClick = onAppearance,
                 )
+                },
+                {
                 HyperMenuRow(
                     icon = MiuixIcons.Layers,
                     title = "备份",
                     summary = "导出备份 / 导入恢复",
                     onClick = onBackup,
                 )
+                },
+                {
                 HyperMenuRow(
                     icon = MiuixIcons.Update,
                     title = "检查更新",
@@ -993,18 +1034,35 @@ private fun MineMenuHyper(
                     onClick = onUpdate,
                     summaryColor = if (vm.hasNewVersion) Color(0xFFE5484D) else null,
                 )
+                },
+                {
                 HyperMenuRow(
                     icon = MiuixIcons.Favorites,
                     title = "赞助支持",
                     summary = "请作者喝杯咖啡",
                     onClick = onSponsor,
                 )
+                },
+                {
                 HyperMenuRow(
                     icon = MiuixIcons.Info,
                     title = "关于",
                     summary = "版本 ${BuildConfig.VERSION_NAME}",
                     onClick = onAbout,
                 )
+                },
+            )
+            if (LocalLandscape.current) {
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        HyperGroupCard { otherRows.take(3).forEach { it() } }
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        HyperGroupCard { otherRows.drop(3).forEach { it() } }
+                    }
+                }
+            } else {
+                HyperGroupCard { otherRows.forEach { it() } }
             }
             Spacer(modifier = Modifier.height(24.dp + LocalFloatingBarInset.current))
         }
