@@ -312,7 +312,7 @@ fun AppRoot(
     val floatingInset by animateDpAsState(
         targetValue = when {
             landscape -> 24.dp
-            floatingBar || capsuleState.selection != null -> 110.dp + navBottom
+            floatingBar -> 110.dp + navBottom
             else -> 0.dp
         },
         animationSpec = tween(300, easing = FastOutSlowInEasing),
@@ -466,14 +466,14 @@ fun AppRoot(
                 }
             }
             AnimatedVisibility(
-                visible = !mineSecondaryOpen || capsuleState.selection != null,
+                visible = !mineSecondaryOpen,
                 enter = slideInVertically { it } + fadeIn(),
                 exit = slideOutVertically { it } + fadeOut(),
                 modifier = Modifier.align(
                     if (landscape) Alignment.BottomStart else Alignment.BottomCenter
                 ),
             ) {
-            if (floatingBar || capsuleState.selection != null) {
+            if (floatingBar) {
                 FloatingCapsuleBar(
                     vertical = landscape,
                     hazeState = hazeState,
@@ -551,6 +551,35 @@ fun AppRoot(
                     }
                 }
             }
+            }
+            // 非悬浮多选胶囊：独立覆盖层，贴底栏/侧栏常驻不被换掉；
+            // 静态高斯压层不实时采样，列表滚动时胶囊不跟随运动/闪烁。
+            var lastOverlaySelection by remember { mutableStateOf<CapsuleSelection?>(null) }
+            if (capsuleState.selection != null) lastOverlaySelection = capsuleState.selection
+            AnimatedVisibility(
+                visible = !floatingBar && capsuleState.selection != null,
+                enter = slideInVertically { it } + fadeIn(),
+                exit = slideOutVertically { it } + fadeOut(),
+                modifier = Modifier.align(
+                    if (landscape) Alignment.BottomStart else Alignment.BottomCenter
+                ).padding(
+                    // 横屏按边栏实际宽84dp锚定：有边栏贴近边栏右缘，
+                    // 二级页无边栏往左贴边（胶囊内自带16dp边距）；
+                    // 竖屏贴近贴底栏上沿（扣胶囊内22dp+导航栏边距）
+                    start = if (!landscape) 0.dp else if (mineSecondaryOpen) 0.dp else 76.dp,
+                    bottom = if (landscape) 0.dp else solidBarHeight - 14.dp - navBottom,
+                ),
+            ) {
+                FloatingCapsuleBar(
+                    vertical = landscape,
+                    hazeState = hazeState,
+                    liquidBackdrop = liquidBackdrop,
+                    liquid = false,
+                    glassFrozen = true,
+                    selected = pagerState.currentPage,
+                    selection = lastOverlaySelection,
+                    onSelect = { },
+                )
             }
             // 兰花生长覆盖层：底线对齐真实底栏上沿，宽按底栏实际宽适配；
             // 悬浮胶囊沿弧线弯曲，贴底栏沿直线。不挡触摸（无 clickable，
