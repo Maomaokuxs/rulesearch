@@ -1106,6 +1106,8 @@ private fun AppearancePage(vm: SearchViewModel) {
             fontSize = 32.sp,
             modifier = Modifier.padding(start = 24.dp, top = 12.dp, bottom = 16.dp),
         )
+        val appearanceBlocks = listOf<@Composable () -> Unit>(
+{
         // 样式组
         Text(
             text = "界面样式",
@@ -1144,6 +1146,8 @@ private fun AppearancePage(vm: SearchViewModel) {
             }
         }
         Spacer(modifier = Modifier.height(16.dp))
+},
+{
         // 深浅模式：一行 + 锚定下拉
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
@@ -1154,6 +1158,8 @@ private fun AppearancePage(vm: SearchViewModel) {
             ThemeModeDropdown(vm)
         }
         Spacer(modifier = Modifier.height(16.dp))
+},
+{
         // 高亮色组
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
@@ -1172,6 +1178,8 @@ private fun AppearancePage(vm: SearchViewModel) {
             AccentColorRow(vm)
         }
         Spacer(modifier = Modifier.height(16.dp))
+},
+{
         // 字体组：MiSans（默认）/ 系统字体，两种样式都生效
         Text(
             text = "字体",
@@ -1210,6 +1218,8 @@ private fun AppearancePage(vm: SearchViewModel) {
             }
         }
         Spacer(modifier = Modifier.height(16.dp))
+},
+{
         Text(
             text = "背景",
             fontWeight = FontWeight.Medium,
@@ -1226,6 +1236,8 @@ private fun AppearancePage(vm: SearchViewModel) {
             BackgroundImageGroup(vm)
         }
         Spacer(modifier = Modifier.height(16.dp))
+},
+{
         Text(
             text = "应用图标",
             fontWeight = FontWeight.Medium,
@@ -1243,6 +1255,8 @@ private fun AppearancePage(vm: SearchViewModel) {
             AppIconGroup()
         }
         Spacer(modifier = Modifier.height(16.dp))
+},
+{
         // 返回动画组：预测性返回开关（关掉直接横移退出）
         Text(
             text = "返回动画",
@@ -1267,6 +1281,16 @@ private fun AppearancePage(vm: SearchViewModel) {
                 },
                 onClick = { vm.updatePredictiveBack(!vm.predictiveBack) },
             )
+        }
+}
+        )
+        if (LocalLandscape.current) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(0.dp), verticalAlignment = Alignment.Top) {
+                Column(modifier = Modifier.weight(1f)) { appearanceBlocks.take(4).forEach { it() } }
+                Column(modifier = Modifier.weight(1f)) { appearanceBlocks.drop(4).forEach { it() } }
+            }
+        } else {
+            appearanceBlocks.forEach { it() }
         }
         Spacer(modifier = Modifier.height(24.dp + LocalFloatingBarInset.current))
     }
@@ -1672,6 +1696,8 @@ private fun AppearanceHyper(vm: SearchViewModel) {
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp),
         ) {
+            val appearanceBlocks = listOf<@Composable () -> Unit>(
+{
             SmallTitle(
                 text = "样式",
                 insideMargin = PaddingValues(start = 4.dp, top = 0.dp, bottom = 8.dp),
@@ -1687,6 +1713,8 @@ private fun AppearanceHyper(vm: SearchViewModel) {
                     )
                 }
             }
+},
+{
             SmallTitle(
                 text = "深浅模式",
                 insideMargin = PaddingValues(start = 4.dp, top = 16.dp, bottom = 8.dp),
@@ -1694,6 +1722,8 @@ private fun AppearanceHyper(vm: SearchViewModel) {
             HyperGroupCard {
                 ThemeModeDropdown(vm)
             }
+},
+{
             SmallTitle(
                 text = "高亮色",
                 insideMargin = PaddingValues(start = 4.dp, top = 16.dp, bottom = 8.dp),
@@ -1704,6 +1734,8 @@ private fun AppearanceHyper(vm: SearchViewModel) {
                 }
             }
             // 字体：MiSans（默认）/ 系统字体，两种样式都生效
+},
+{
             SmallTitle(
                 text = "字体",
                 insideMargin = PaddingValues(start = 4.dp, top = 16.dp, bottom = 8.dp),
@@ -1719,6 +1751,8 @@ private fun AppearanceHyper(vm: SearchViewModel) {
                     )
                 }
             }
+},
+{
             SmallTitle(
                 text = "背景",
                 insideMargin = PaddingValues(start = 4.dp, top = 16.dp, bottom = 8.dp),
@@ -1727,6 +1761,8 @@ private fun AppearanceHyper(vm: SearchViewModel) {
                 BackgroundImageGroup(vm)
             }
             // 玻璃效果：仅 Miuix 外观页有此组，经典样式不显示、不受影响
+},
+{
             SmallTitle(
                 text = "玻璃效果",
                 insideMargin = PaddingValues(start = 4.dp, top = 16.dp, bottom = 8.dp),
@@ -1762,6 +1798,8 @@ private fun AppearanceHyper(vm: SearchViewModel) {
                     )
                 }
             }
+},
+{
             SmallTitle(
                 text = "应用图标",
                 insideMargin = PaddingValues(start = 4.dp, top = 16.dp, bottom = 8.dp),
@@ -1772,6 +1810,8 @@ private fun AppearanceHyper(vm: SearchViewModel) {
                 }
             }
             // 返回动画：预测性返回开关（关掉直接横移退出）
+},
+{
             SmallTitle(
                 text = "返回动画",
                 insideMargin = PaddingValues(start = 4.dp, top = 16.dp, bottom = 8.dp),
@@ -1790,6 +1830,16 @@ private fun AppearanceHyper(vm: SearchViewModel) {
                     },
                 )
             }
+}
+            )
+            if (LocalLandscape.current) {
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top) {
+                    Column(modifier = Modifier.weight(1f)) { appearanceBlocks.take(4).forEach { it() } }
+                    Column(modifier = Modifier.weight(1f)) { appearanceBlocks.drop(4).forEach { it() } }
+                }
+            } else {
+                appearanceBlocks.forEach { it() }
+            }
             Spacer(modifier = Modifier.height(24.dp + LocalFloatingBarInset.current))
         }
     }
@@ -1807,6 +1857,109 @@ private fun AboutPage(vm: SearchViewModel, onLicense: () -> Unit) {
     val minContentHeight = maxHeight
     Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
     Column(modifier = Modifier.heightIn(min = minContentHeight)) {
+        if (LocalLandscape.current) {
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top) {
+                Column(modifier = Modifier.weight(1f)) {
+        if (hyper) {
+            // D 居中版 + 融合 A：头图与图标同渐变，图标前景无框直接融入
+            AboutGradientHeader()
+        } else {
+            // 经典样式简约居中：图标（同渐变底融入）+ 名 + 版本号在名下方
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(top = 48.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Image(
+                    painter = painterResource(R.drawable.ic_launcher_main_foreground),
+                    contentDescription = null,
+                    modifier = Modifier.size(88.dp).clip(RoundedCornerShape(24.dp))
+                        .background(
+                            Brush.linearGradient(
+                                listOf(Color(0xFFE8F0FF), Color(0xFFB3CCFF)),
+                            ),
+                        ),
+                )
+                Text(
+                    text = "RuleSearch",
+                    fontSize = 26.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MiuixTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(top = 16.dp),
+                )
+                Text(
+                    text = BuildConfig.VERSION_NAME,
+                    fontSize = 14.sp,
+                    color = MiuixTheme.colorScheme.secondary,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+        }
+                }
+                Column(modifier = Modifier.weight(1f)) {
+        Spacer(modifier = Modifier.height(32.dp))
+        // 功能卡片：开源许可 / 问题反馈
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                .clip(glassCardShape(16.dp))
+                .background(cardBackground())
+                .glassEdge(glassCardShape(16.dp)),
+        ) {
+            MineMenuRow(
+                title = "开源许可",
+                onClick = onLicense,
+            )
+            Box(
+                modifier = Modifier.fillMaxWidth().padding(start = 16.dp)
+                    .height(0.5.dp).background(MiuixTheme.colorScheme.outline),
+            )
+            MineMenuRow(
+                title = "GitHub 仓库",
+                trailing = {
+                    Text(
+                        text = "Maomaokuxs/rulesearch",
+                        fontSize = 14.sp,
+                        color = MiuixTheme.colorScheme.secondary,
+                    )
+                },
+                onClick = {
+                    try {
+                        context.startActivity(
+                            Intent(
+                                Intent.ACTION_VIEW,
+                                "https://github.com/Maomaokuxs/rulesearch".toUri(),
+                            ),
+                        )
+                    } catch (_: Exception) {
+                        Toast.makeText(context, "无法打开浏览器", Toast.LENGTH_SHORT).show()
+                    }
+                },
+            )
+            Box(
+                modifier = Modifier.fillMaxWidth().padding(start = 16.dp)
+                    .height(0.5.dp).background(MiuixTheme.colorScheme.outline),
+            )
+            MineMenuRow(
+                title = "问题反馈",
+                trailing = {
+                    Text(
+                        text = "biyuanh@qq.com",
+                        fontSize = 14.sp,
+                        color = MiuixTheme.colorScheme.secondary,
+                    )
+                },
+                onClick = {
+                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE)
+                        as android.content.ClipboardManager
+                    clipboard.setPrimaryClip(
+                        android.content.ClipData.newPlainText("email", "biyuanh@qq.com"),
+                    )
+                    Toast.makeText(context, "复制成功", Toast.LENGTH_SHORT).show()
+                },
+            )
+        }
+                }
+            }
+        } else {
         if (hyper) {
             // D 居中版 + 融合 A：头图与图标同渐变，图标前景无框直接融入
             AboutGradientHeader()
@@ -1901,6 +2054,7 @@ private fun AboutPage(vm: SearchViewModel, onLicense: () -> Unit) {
                     Toast.makeText(context, "复制成功", Toast.LENGTH_SHORT).show()
                 },
             )
+        }
         }
         Spacer(modifier = Modifier.weight(1f))
         // 标语放页面底部居中（2026-12-15 用户定 D 版）
@@ -2399,15 +2553,20 @@ private fun UpdatePage(vm: SearchViewModel) {
                         var expandedTag by remember(changelog.first().tag) {
                             mutableStateOf<String?>(changelog.first().tag)
                         }
-                        changelog.forEachIndexed { index, release ->
-                            if (index > 0) {
-                                Box(
-                                    modifier = Modifier.fillMaxWidth()
-                                        .padding(horizontal = 18.dp)
-                                        .height(0.5.dp)
-                                        .background(MiuixTheme.colorScheme.outline),
-                                )
-                            }
+                        val logColumns = if (LocalLandscape.current) 2 else 1
+                        changelog.chunked(logColumns).forEachIndexed { ci, chunk ->
+                          if (ci > 0) {
+                            Box(
+                                modifier = Modifier.fillMaxWidth()
+                                    .padding(horizontal = 18.dp)
+                                    .height(0.5.dp)
+                                    .background(MiuixTheme.colorScheme.outline),
+                            )
+                          }
+                          Row(verticalAlignment = Alignment.Top) {
+                          chunk.forEachIndexed { li, release ->
+                            val index = ci * logColumns + li
+                            Box(modifier = Modifier.weight(1f)) {
                             ChangelogItem(
                                 vm = vm,
                                 release = release,
@@ -2419,6 +2578,10 @@ private fun UpdatePage(vm: SearchViewModel) {
                                         if (expandedTag == release.tag) null else release.tag
                                 },
                             )
+                            }
+                          }
+                          if (chunk.size < logColumns) Box(modifier = Modifier.weight(1f))
+                          }
                         }
                     }
                 }
@@ -2862,15 +3025,20 @@ private fun LicensePage(onEntryClick: (LicenseEntry) -> Unit) {
             color = MiuixTheme.colorScheme.onSurface,
             modifier = Modifier.padding(start = 24.dp, end = 20.dp, top = 12.dp, bottom = 16.dp),
         )
+        val licLandscape = LocalLandscape.current
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
             contentPadding = PaddingValues(bottom = 24.dp + LocalFloatingBarInset.current),
         ) {
-            for (license in order + (groups.keys - order.toSet())) {
-                val entries = groups[license] ?: continue
+            val licenseKeys = (order + (groups.keys - order.toSet())).filter { groups[it] != null }
+            val licColumns = if (licLandscape) 2 else 1
+            for (keyChunk in licenseKeys.chunked(licColumns)) {
                 item {
-                Column {
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top) {
+                for (license in keyChunk) {
+                val entries = groups[license] ?: continue
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = license,
                         fontSize = 13.sp,
@@ -2920,6 +3088,9 @@ private fun LicensePage(onEntryClick: (LicenseEntry) -> Unit) {
                             }
                         }
                     }
+                }
+                }
+                if (keyChunk.size < licColumns) Box(modifier = Modifier.weight(1f))
                 }
                 }
             }
@@ -2978,6 +3149,70 @@ private fun SponsorPage() {
             color = MiuixTheme.colorScheme.onSurface,
             modifier = Modifier.padding(start = 24.dp, end = 20.dp, top = 12.dp, bottom = 16.dp),
         )
+        if (LocalLandscape.current) {
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top) {
+                Column(modifier = Modifier.weight(1f)) {
+        Spacer(modifier = Modifier.height(18.dp))
+        // 赞赏码整图卡片：图内自带感谢语与黄底，不裁剪
+        Box(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                .shadow(8.dp, RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(16.dp))
+                .background(Color.White),
+        ) {
+            Image(
+                painter = painterResource(R.drawable.sponsor_qr),
+                contentDescription = "微信赞赏码",
+                contentScale = ContentScale.FillWidth,
+                modifier = Modifier.fillMaxWidth().aspectRatio(1f),
+            )
+        }
+                }
+                Column(modifier = Modifier.weight(1f)) {
+        Text(
+            text = "RuleSearch 是免费开源的，规则也由作者长期维护。" +
+                "如果它帮到了你，欢迎请作者喝杯咖啡，金额随意，感谢支持。",
+            fontSize = 15.sp,
+            lineHeight = 24.sp,
+            color = MiuixTheme.colorScheme.secondary,
+            modifier = Modifier.padding(horizontal = 16.dp),
+        )
+        Box(
+            modifier = Modifier.fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, top = 20.dp)
+                .height(52.dp)
+                .clip(RoundedCornerShape(50))
+                .background(MiuixTheme.colorScheme.primary)
+                .clickable {
+                    scope.launch {
+                        val result = withContext(Dispatchers.IO) { saveSponsorImage(context) }
+                        val msg = when (result) {
+                            SponsorSaveResult.GALLERY -> "已保存到相册"
+                            SponsorSaveResult.APP_DIR -> "已保存到应用目录"
+                            SponsorSaveResult.FAILED -> "保存失败，请重试"
+                        }
+                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                    }
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = "保存图片到相册",
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                color = MiuixTheme.colorScheme.onPrimary,
+            )
+        }
+        Text(
+            text = "保存后打开微信扫一扫，从相册选取即可",
+            fontSize = 13.sp,
+            color = MiuixTheme.colorScheme.secondary,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 24.dp + LocalFloatingBarInset.current),
+        )
+                }
+            }
+        } else {
         Text(
             text = "RuleSearch 是免费开源的，规则也由作者长期维护。" +
                 "如果它帮到了你，欢迎请作者喝杯咖啡，金额随意，感谢支持。",
@@ -3034,6 +3269,7 @@ private fun SponsorPage() {
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 24.dp + LocalFloatingBarInset.current),
         )
+        }
     }
 }
 
@@ -3233,7 +3469,20 @@ private fun BackupSection(vm: SearchViewModel, hyper: Boolean) {
 
     backupExport = onExport
     backupImport = onImport
-    if (hyper) {
+    if (hyper && LocalLandscape.current) {
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Column(modifier = Modifier.weight(1f)) {
+                HyperGroupCard {
+                    HyperMenuRow(icon = MiuixIcons.Layers, title = "导出备份", summary = "规则/收藏/设置等用户数据", onClick = onExport)
+                }
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                HyperGroupCard {
+                    HyperMenuRow(icon = MiuixIcons.Refresh, title = "导入恢复", summary = "从备份 zip 恢复数据", onClick = onImport)
+                }
+            }
+        }
+    } else if (hyper) {
         HyperGroupCard {
             HyperMenuRow(
                 icon = MiuixIcons.Layers,
@@ -3247,6 +3496,19 @@ private fun BackupSection(vm: SearchViewModel, hyper: Boolean) {
                 summary = "从备份 zip 恢复数据",
                 onClick = onImport,
             )
+        }
+    } else if (LocalLandscape.current) {
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Column(modifier = Modifier.weight(1f)) {
+                MineCard(onClick = null) {
+                    MineMenuRow(title = "导出备份", trailing = { Text(text = "用户数据", fontSize = 14.sp, color = MiuixTheme.colorScheme.secondary) }, onClick = onExport)
+                }
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                MineCard(onClick = null) {
+                    MineMenuRow(title = "导入恢复", trailing = null, onClick = onImport)
+                }
+            }
         }
     } else {
         MineCard(onClick = null) {

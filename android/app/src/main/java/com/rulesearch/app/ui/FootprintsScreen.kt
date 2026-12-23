@@ -171,14 +171,18 @@ fun FootprintsTab(vm: SearchViewModel) {
                 )
             }
         } else {
+            val fpLandscape = LocalLandscape.current
             LazyColumn(
                 modifier = Modifier.fillMaxSize().weight(1f),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 8.dp + LocalFloatingBarInset.current),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                groups.forEach { (groupName, items) ->
-                    item(key = "group_$groupName") {
-                        Column(modifier = Modifier.fillMaxWidth()) {
+                val fpColumns = if (fpLandscape) 2 else 1
+                groups.chunked(fpColumns).forEach { groupChunk ->
+                    item(key = "groups_" + groupChunk.joinToString("_") { it.first }) {
+                      Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top) {
+                       groupChunk.forEach { (groupName, items) ->
+                        Column(modifier = Modifier.weight(1f)) {
                             // 日期分组头：14sp 次级灰
                             Text(
                                 text = groupName,
@@ -281,6 +285,9 @@ fun FootprintsTab(vm: SearchViewModel) {
                             }
                             }
                         }
+                       }
+                       if (groupChunk.size < fpColumns) Box(modifier = Modifier.weight(1f))
+                      }
                     }
                 }
 

@@ -68,21 +68,20 @@ internal fun HomeView(
         Row(modifier = Modifier.fillMaxSize()) {
             Column(
                 modifier = Modifier.weight(1.1f).fillMaxSize()
-                    .padding(start = 24.dp, end = 16.dp),
-                verticalArrangement = Arrangement.Center,
+                    .padding(start = 24.dp, end = 16.dp, top = 24.dp),
             ) {
                 if (hyper) {
                     ChristmasTitle(
                         text = "搜索",
                         color = MiuixTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(bottom = 20.dp),
+                        modifier = Modifier.padding(bottom = 16.dp),
                     )
                 } else {
                     Text(
                         text = "RuleSearch",
                         fontWeight = FontWeight.ExtraBold,
                         fontSize = 38.sp,
-                        modifier = Modifier.padding(bottom = 20.dp),
+                        modifier = Modifier.padding(bottom = 16.dp),
                     )
                 }
                 SearchBoxStatic(

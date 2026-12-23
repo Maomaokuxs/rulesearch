@@ -278,11 +278,15 @@ fun BlocklistPage(vm: SearchViewModel) {
                             .glassEdge(glassCardShape(16.dp)),
                     ) {
                         Column {
-                            userWords.forEachIndexed { i, w ->
+                            val wordColumns = if (LocalLandscape.current) 2 else 1
+                            userWords.chunked(wordColumns).forEachIndexed { ci, chunk ->
+                              Row {
+                              chunk.forEachIndexed { li, w ->
+                                val i = ci * wordColumns + li
                                 val selected = w in selectedWords
                                 Row(
                                     modifier = Modifier
-                                        .fillMaxWidth()
+                                        .weight(1f)
                                         .height(
                                             52.dp +
                                                 (if (i == 0) 4.dp else 0.dp) +
@@ -358,7 +362,10 @@ fun BlocklistPage(vm: SearchViewModel) {
                                         }
                                     }
                                 }
-                                if (i < userWords.size - 1) {
+                              }
+                              if (chunk.size < wordColumns) Box(modifier = Modifier.weight(1f))
+                              }
+                                if (ci < userWords.chunked(wordColumns).size - 1) {
                                     Box(
                                         modifier = Modifier.fillMaxWidth()
                                             .padding(horizontal = 16.dp)

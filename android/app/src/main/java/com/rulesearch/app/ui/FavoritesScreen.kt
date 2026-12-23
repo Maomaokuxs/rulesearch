@@ -176,6 +176,7 @@ fun FavoritesTab(vm: SearchViewModel) {
                 )
             }
         } else {
+            val favLandscape = LocalLandscape.current
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
@@ -185,7 +186,10 @@ fun FavoritesTab(vm: SearchViewModel) {
                 ),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                items(vm.favorites) { f ->
+                val columns = if (favLandscape) 2 else 1
+                items(vm.favorites.chunked(columns)) { chunk ->
+                  Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                   chunk.forEach { f ->
                     val asResult = SearchResultUi(
                         title = f.title,
                         url = f.url,
@@ -195,7 +199,7 @@ fun FavoritesTab(vm: SearchViewModel) {
                         kind = f.kind,
                     )
                     Row(
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.weight(1f)
                             .clip(glassCardShape(16.dp))
                             .background(cardBackground())
                             .glassEdge(glassCardShape(16.dp))
@@ -258,6 +262,9 @@ fun FavoritesTab(vm: SearchViewModel) {
                             }
                         }
                     }
+                   }
+                   if (chunk.size < columns) Box(modifier = Modifier.weight(1f))
+                  }
                 }
             }
         }
