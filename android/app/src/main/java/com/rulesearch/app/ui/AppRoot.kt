@@ -319,6 +319,15 @@ fun AppRoot(
         animationSpec = tween(300, easing = FastOutSlowInEasing),
         label = "floatingInset",
     )
+    val sideInset by animateDpAsState(
+        targetValue = if (landscape && !mineSecondaryOpen) {
+            if (floatingBar) 96.dp else 88.dp
+        } else {
+            0.dp
+        },
+        animationSpec = tween(300, easing = FastOutSlowInEasing),
+        label = "sideInset",
+    )
     val solidInset by animateDpAsState(
         targetValue = if (floatingBar || landscape) 0.dp else solidBarHeight,
         animationSpec = tween(300, easing = FastOutSlowInEasing),
@@ -404,13 +413,7 @@ fun AppRoot(
                 // 状态栏区只剩全局背景层（2026-12-15 染色实证：通知栏红色）。
                 // insets padding 下放到各标签页内部，一级页位置不变。
                 Box(
-                    modifier = Modifier.fillMaxSize().padding(
-                        start = if (landscape) {
-                            if (floatingBar) 96.dp else 88.dp
-                        } else {
-                            0.dp
-                        },
-                    ),
+                    modifier = Modifier.fillMaxSize().padding(start = sideInset),
                 ) {
                 HorizontalPager(
                     state = pagerState,
@@ -467,7 +470,7 @@ fun AppRoot(
                 enter = slideInVertically { it } + fadeIn(),
                 exit = slideOutVertically { it } + fadeOut(),
                 modifier = Modifier.align(
-                    if (landscape) Alignment.CenterStart else Alignment.BottomCenter
+                    if (landscape) Alignment.BottomStart else Alignment.BottomCenter
                 ),
             ) {
             if (floatingBar) {
@@ -666,7 +669,8 @@ private fun FloatingCapsuleBar(
     )
     val capsuleHeight by animateDpAsState(
         targetValue = when {
-            vertical && selection != null -> screenHeight - 32.dp
+            vertical && selection != null ->
+                minOf(screenHeight - 32.dp, (118 + selection.actions.size * 52).dp)
             vertical -> tabWidth * 3 + 16.dp
             else -> 68.dp
         },
@@ -694,7 +698,7 @@ private fun FloatingCapsuleBar(
             .navigationBarsPadding()
             .padding(
                 start = if (vertical) 16.dp else 0.dp,
-                bottom = if (vertical) 0.dp else 22.dp,
+                bottom = if (vertical) 16.dp else 22.dp,
             )
             .width(capsuleWidth)
             .height(capsuleHeight)
@@ -966,7 +970,7 @@ private fun ClassicSideRail(
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .padding(vertical = 16.dp),
-            verticalArrangement = Arrangement.Center,
+            verticalArrangement = Arrangement.Bottom,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             items.forEachIndexed { i, (classicIcon, hyperIcon, label) ->

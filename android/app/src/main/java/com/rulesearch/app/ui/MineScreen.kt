@@ -388,9 +388,7 @@ fun MineTab(
                 SecondaryPageBackground(vm)
                 MineSubPage(onBack = {}) { LicensePage(onEntryClick = {}) }
             }
-            Box(modifier = Modifier.fillMaxWidth()
-                .offset(y = (-96).dp)
-                .requiredHeight(LocalConfiguration.current.screenHeightDp.dp + 192.dp)
+            Box(modifier = Modifier.fillMaxSize()
                 .background(Color.Black.copy(alpha = 0.5f * detailEnter * (1f - preview))))
             BlockTouches()
             if (exiting) BlockTouches()
@@ -476,9 +474,7 @@ fun MineTab(
                     }
                 }
             }
-            Box(modifier = Modifier.fillMaxWidth()
-                .offset(y = (-96).dp)
-                .requiredHeight(LocalConfiguration.current.screenHeightDp.dp + 192.dp)
+            Box(modifier = Modifier.fillMaxSize()
                 .background(Color.Black.copy(alpha = 0.5f * enter * (1f - preview))))
             BlockTouches()
             if (exiting) BlockTouches()
@@ -1672,7 +1668,7 @@ private fun AppearanceHyper(vm: SearchViewModel) {
             modifier = Modifier.padding(start = 24.dp, top = 12.dp, bottom = 16.dp),
         )
         Column(
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.weight(1f).fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp),
         ) {
