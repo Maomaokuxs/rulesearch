@@ -7,9 +7,11 @@ rulesearch://search?stress=1 触发，钩子在应用内循环切换全部设置
 页面与功能并打 RSSTRESS 日志，结束恢复用户原设置；脚本随后撤钩子、
 重建干净包装回。钩子不进正式版。
 
-用法：python3 tools/stress_test.py [adb序列号]
-设备序列号传参数或设环境变量 RS_DEVICE。
-覆盖：全部页面/菜单项点击进出（我的 9 个二级页、关于->许可->详情抽测一条、
+用法：python3 tools/stress_test.py [adb序列号] [--selection-only]
+设备序列号传参数或设环境变量 RS_DEVICE。--selection-only 只跑多选胶囊项。
+覆盖：悬浮/非悬浮两种底栏模式下结果/收藏/足迹/规则管理/规则商店/
+内容过滤逐个调出多选并验证胶囊出现（同类页面只测代表，不逐个重复）、
+全部页面/菜单项点击进出（我的 9 个二级页、关于->许可->详情抽测一条、
 搜索页、结果详情弹层、收藏/足迹增删、镜像开关、品牌筛选，HYPER+经典各一轮）、
 页面/设置循环、已下线提示、失效解封（过期/版本变化）、
 备份恢复（坏包拒绝+往返）、更新下载校验、搜索改词打断、
@@ -24,13 +26,26 @@ from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-DEVICE = sys.argv[1] if len(sys.argv) > 1 else os.environ.get("RS_DEVICE", "")
+_args = [a for a in sys.argv[1:] if not a.startswith("--")]
+DEVICE = _args[0] if _args else os.environ.get("RS_DEVICE", "")
+SELECTION_ONLY = "--selection-only" in sys.argv
 PKG = "com.rulesearch.app"
 VM = ROOT / "android/app/src/main/java/com/rulesearch/app/SearchViewModel.kt"
 APP_ROOT = ROOT / "android/app/src/main/java/com/rulesearch/app/ui/AppRoot.kt"
 MAIN = ROOT / "android/app/src/main/java/com/rulesearch/app/MainActivity.kt"
 MINE = ROOT / "android/app/src/main/java/com/rulesearch/app/ui/MineScreen.kt"
 SEARCH_TAB = ROOT / "android/app/src/main/java/com/rulesearch/app/ui/SearchTab.kt"
+UI = ROOT / "android/app/src/main/java/com/rulesearch/app/ui"
+# 多选胶囊覆盖：各页多选状态是页面本地 state，钩子按 key 触发；
+# 同类页面只测代表（六页各一份独立实现），不逐个重复
+SELECTION_HOOKS = {
+    UI / "FavoritesScreen.kt": ("favorites", "multiSelect"),
+    UI / "FootprintsScreen.kt": ("footprints", "selectionMode"),
+    UI / "ManageScreen.kt": ("manage", "multiSelect"),
+    UI / "RuleStoreScreen.kt": ("store", "multiSelect"),
+    UI / "SettingsScreen.kt": ("blocklist", "selectionMode"),
+}
+HOOK_FILES = (VM, APP_ROOT, MAIN, MINE, SEARCH_TAB, *SELECTION_HOOKS)
 APK = ROOT / "android/app/build/outputs/apk/release/app-release.apk"
 GRADLE = Path.home() / "tools/gradle-9.8.0/bin/gradle"
 
@@ -44,7 +59,13 @@ HARNESS = r'''
     var stressSearchToggle by mutableIntStateOf(0)
     var stressSearchOpen by mutableStateOf(false)
     var stressSheetRequest by mutableIntStateOf(0)
-    fun runStressTest(goTab: (Int) -> Unit) {
+    // 多选胶囊钩子状态：各页临时钩子读 request 触发多选，
+    // AppRoot 临时钩子回写胶囊实际可见性（与 AnimatedVisibility 同一变量）
+    var stressSelectionRequest by mutableStateOf<String?>(null)
+    var stressCapsuleSignature by mutableStateOf<String?>(null)
+    var stressCapsuleBarVisible by mutableStateOf(false)
+    var stressCapsuleOverlayVisible by mutableStateOf(false)
+    fun runStressTest(goTab: (Int) -> Unit, selectionOnly: Boolean = false) {
         if (stressRunning) return
         stressRunning = true
         viewModelScope.launch {
@@ -95,6 +116,99 @@ HARNESS = r'''
                 goTab(2); delay(600)
                 for (page in minePages) { openMine(page); backMine(null) }
                 return "$tag ${minePages.size} pages in/out"
+            }
+            // ---- 多选胶囊覆盖（2026-12-24）：悬浮底栏时二级页底栏被隐藏，
+            // 多选胶囊曾调不出（足迹/规则管理/商店/过滤），人为测试难发现。
+            // 两种底栏模式逐页触发多选，验胶囊注册且容器真可见；
+            // 失败逐页收集，一次报清哪些页面调不出，不首错即停。
+            suspend fun waitCapsule(prefix: String, floating: Boolean): Boolean {
+                var waited = 0
+                while (waited < 40) {
+                    val visible = if (floating) stressCapsuleBarVisible
+                        else stressCapsuleOverlayVisible
+                    if (stressCapsuleSignature?.startsWith(prefix) == true && visible) {
+                        return true
+                    }
+                    delay(100); waited++
+                }
+                return false
+            }
+            suspend fun capsuleTour(floating: Boolean): String {
+                val failures = mutableListOf<String>()
+                setStyle(UiStyle.HYPER)
+                setGlass(if (floating) GlassEffect.BLUR else GlassEffect.OFF)
+                delay(700)
+                // 结果页（一级页）：合成一条结果进结果页再开多选
+                try {
+                    goTab(0); delay(600)
+                    results = listOf(SearchResultUi(
+                        "压力测试多选", "magnet:?xt=urn:btih:STRESSSEL",
+                        "1GB", "", "stress", "magnet"))
+                    searchedKeyword = "压力测试多选"; searched = true
+                    delay(700)
+                    selectionMode = true
+                    if (!waitCapsule("results:", floating)) {
+                        failures += "结果(sig=$stressCapsuleSignature " +
+                            "bar=$stressCapsuleBarVisible overlay=$stressCapsuleOverlayVisible)"
+                    }
+                } catch (e: Exception) {
+                    failures += "结果(${e.message})"
+                } finally {
+                    selectionMode = false; selectedUrls = emptySet()
+                    delay(300); clearResults()
+                }
+                // 收藏页（一级页）
+                try {
+                    goTab(1); delay(600)
+                    stressSelectionRequest = "favorites:on"
+                    if (!waitCapsule("favorites:", floating)) {
+                        failures += "收藏(sig=$stressCapsuleSignature " +
+                            "bar=$stressCapsuleBarVisible overlay=$stressCapsuleOverlayVisible)"
+                    }
+                } catch (e: Exception) {
+                    failures += "收藏(${e.message})"
+                } finally {
+                    stressSelectionRequest = "favorites:off"; delay(300)
+                }
+                // 我的二级页：足迹/规则管理/规则商店/内容过滤
+                val selPages = listOf(
+                    Triple("footprints", "footprints", "足迹"),
+                    Triple("rules", "manage", "规则管理"),
+                    Triple("store", "store", "规则商店"),
+                    Triple("blocklist", "blocklist", "内容过滤"),
+                )
+                for ((page, key, label) in selPages) {
+                    try {
+                        goTab(2); delay(500)
+                        openMine(page)
+                        stressSelectionRequest = "$key:on"
+                        if (!waitCapsule("$key:", floating)) {
+                            failures += "$label(sig=$stressCapsuleSignature " +
+                                "bar=$stressCapsuleBarVisible " +
+                                "overlay=$stressCapsuleOverlayVisible)"
+                        }
+                    } catch (e: Exception) {
+                        failures += "$label(${e.message})"
+                    } finally {
+                        stressSelectionRequest = "$key:off"; delay(350)
+                        if (stressNavCurrent != null) {
+                            try { backMine(null) } catch (e: Exception) { }
+                        }
+                    }
+                }
+                goTab(0); delay(500)
+                check(failures.isEmpty()) {
+                    "多选胶囊调不出 floating=$floating: ${failures.joinToString()}"
+                }
+                return "6 pages capsule visible floating=$floating"
+            }
+            if (selectionOnly) {
+                step("selectionCapsuleFloating") { capsuleTour(true) }
+                step("selectionCapsuleSolid") { capsuleTour(false) }
+                setStyle(oStyle); setGlass(oGlass)
+                keyword = oKeyword; goTab(0); delay(500)
+                android.util.Log.i(tag, "DONE pass=$pass fail=$fail selectionOnly")
+                return@launch
             }
             step("minePages") { tourMinePages("hyper") }
             step("aboutLicense") {
@@ -211,6 +325,11 @@ HARNESS = r'''
                 "favorites=${favorites.size}"
             }
             step("selection") { repeat(6) { toggleSelectionMode(); delay(180) }; selectionMode = false; "6" }
+            step("selectionCapsuleFloating") { capsuleTour(true) }
+            step("selectionCapsuleSolid") {
+                val r = capsuleTour(false)
+                setGlass(oGlass); delay(400); r
+            }
             step("store") { val (list, err) = fetchStore(); "store=${list.size} err=$err" }
             step("delisted") {
                 // 已下线提示：刷新后标记只能指向本地已装规则；拉不到清单保留旧标记
@@ -462,12 +581,53 @@ def patch_in():
 
     ar = APP_ROOT.read_text()
     ar = ar.replace("    autoOpenDialog: Boolean = false,\n)",
-                    "    autoOpenDialog: Boolean = false,\n    stressTest: Boolean = false,\n)", 1)
+                    "    autoOpenDialog: Boolean = false,\n    stressTest: Boolean = false,\n"
+                    "    stressSelectionOnly: Boolean = false,\n)", 1)
     anchor2 = "    // 启动时静默自动检查更新"
     assert anchor2 in ar
     ar = ar.replace(anchor2,
-                    "    LaunchedEffect(stressTest) { if (stressTest) vm.runStressTest { goTab(it) } }\n\n" + anchor2, 1)
+                    "    LaunchedEffect(stressTest) {\n"
+                    "        if (stressTest) vm.runStressTest({ goTab(it) }, stressSelectionOnly)\n"
+                    "    }\n\n" + anchor2, 1)
+    # 多选胶囊可见性回写：把两个 AnimatedVisibility 的 visible 提成变量，
+    # 钩子回写的就是实际用的值，公式改坏时测试能抓到（不是复制一份公式）
+    anchor_bar = "            AnimatedVisibility(\n                // 二级页隐藏底栏"
+    assert anchor_bar in ar
+    ar = ar.replace(anchor_bar,
+                    "            // 压力测试钩子（临时打入，测完撤掉）：胶囊可见性回写 VM\n"
+                    "            val stressBarVisible = !mineSecondaryOpen ||\n"
+                    "                (floatingBar && capsuleState.selection != null)\n"
+                    "            val stressOverlayVisible = !floatingBar &&\n"
+                    "                capsuleState.selection != null\n"
+                    "            SideEffect {\n"
+                    "                vm.stressCapsuleSignature = capsuleState.selection?.signature\n"
+                    "                vm.stressCapsuleBarVisible = stressBarVisible\n"
+                    "                vm.stressCapsuleOverlayVisible = stressOverlayVisible\n"
+                    "            }\n" + anchor_bar, 1)
+    vis_bar = ("                visible = !mineSecondaryOpen ||\n"
+               "                    (floatingBar && capsuleState.selection != null),")
+    assert vis_bar in ar
+    ar = ar.replace(vis_bar, "                visible = stressBarVisible,", 1)
+    vis_overlay = "                visible = !floatingBar && capsuleState.selection != null,"
+    assert vis_overlay in ar
+    ar = ar.replace(vis_overlay, "                visible = stressOverlayVisible,", 1)
     APP_ROOT.write_text(ar)
+
+    # 各页多选触发钩子：页面本地多选 state 由 VM request 驱动
+    for path, (key, var) in SELECTION_HOOKS.items():
+        text = path.read_text()
+        anchor_sel = "    RegisterCapsuleSelection(\n"
+        assert anchor_sel in text, f"{path.name} 无 RegisterCapsuleSelection"
+        hook = (
+            "    // 压力测试钩子（tools/stress_test.py 临时打入，测完撤掉）\n"
+            "    androidx.compose.runtime.LaunchedEffect(vm.stressSelectionRequest) {\n"
+            "        val req = vm.stressSelectionRequest\n"
+            f'        if (req != null && req.startsWith("{key}:")) {{\n'
+            f'            {var} = req.endsWith(":on")\n'
+            "        }\n"
+            "    }\n"
+        )
+        path.write_text(text.replace(anchor_sel, hook + anchor_sel, 1))
 
     mine = MINE.read_text()
     anchor_m = "    // 预测性返回预览时下层页面只作背景"
@@ -521,7 +681,8 @@ def patch_in():
     anchor3 = "autoOpenDialog = deepLinkOpenDialog," 
     assert anchor3 in ma
     ma = ma.replace(anchor3, anchor3 +
-                    '\n                    stressTest = intent?.data?.getQueryParameter("stress") == "1",', 1)
+                    '\n                    stressTest = intent?.data?.getQueryParameter("stress") in listOf("1", "2"),' +
+                    '\n                    stressSelectionOnly = intent?.data?.getQueryParameter("stress") == "2",', 1)
     # 息屏时动画帧时钟停、进出动画走不完：钩子版亮屏+常亮，干净包恢复后无此标志
     anchor4 = "        super.onCreate(savedInstanceState)\n"
     assert anchor4 in ma
@@ -535,7 +696,7 @@ def patch_in():
 def main():
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     backup = Path.home() / "backup" / f"{stamp}_压力测试钩子"
-    for f in (VM, APP_ROOT, MAIN, MINE, SEARCH_TAB):
+    for f in HOOK_FILES:
         dest = backup / f.relative_to(Path.home())
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(f, dest)
@@ -556,7 +717,8 @@ def main():
         adb("shell", "am", "force-stop", PKG)
         time.sleep(1)
         r = adb("shell", "am", "start", "-a", "android.intent.action.VIEW",
-                "-d", "rulesearch://search?stress=1")
+                "-d", "rulesearch://search?stress=2" if SELECTION_ONLY
+                else "rulesearch://search?stress=1")
         print(r.stdout, r.stderr)
         deadline = time.time() + 900
         done = ""
@@ -588,7 +750,7 @@ def main():
         print(adb("shell", "dumpsys", "meminfo", PKG).stdout[:800])
     finally:
         # 撤钩子、装回干净包（数据保留，设置已由钩子恢复）
-        for f in (VM, APP_ROOT, MAIN, MINE, SEARCH_TAB):
+        for f in HOOK_FILES:
             shutil.copy2(backup / f.relative_to(Path.home()), f)
         print("钩子已撤，重建干净包...")
         build()
