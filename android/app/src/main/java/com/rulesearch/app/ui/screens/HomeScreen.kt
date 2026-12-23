@@ -67,7 +67,7 @@ internal fun HomeView(
             ChristmasTitle(
                 text = "搜索",
                 color = MiuixTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(start = 24.dp, end = 20.dp, top = 64.dp, bottom = 16.dp),
+                modifier = Modifier.padding(start = 24.dp, end = 20.dp, top = if (LocalLandscape.current) 24.dp else 64.dp, bottom = 16.dp),
             )
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 Column(

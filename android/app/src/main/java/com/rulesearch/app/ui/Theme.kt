@@ -27,6 +27,9 @@ val LocalUiStyle = compositionLocalOf { UiStyle.CLASSIC }
  */
 val LocalFloatingBarInset = compositionLocalOf { 0.dp }
 
+/** 横屏（宽>高）：AppRoot 提供，侧边导航与双列布局据此切换。 */
+val LocalLandscape = compositionLocalOf { false }
+
 /** 按外观模式算当前是否深色：跟随系统时读系统，浅色/深色强制。 */
 @Composable
 fun isDarkTheme(vm: SearchViewModel): Boolean = when (vm.themeMode) {

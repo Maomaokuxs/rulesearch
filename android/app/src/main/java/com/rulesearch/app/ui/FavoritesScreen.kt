@@ -139,7 +139,7 @@ fun FavoritesTab(vm: SearchViewModel) {
         // 标题行：多选且非悬浮时显示已选数量 + ✕（悬浮时胶囊已显示，不重复）
         Row(
             modifier = Modifier.fillMaxWidth()
-                .padding(start = 24.dp, end = 20.dp, top = 64.dp, bottom = 16.dp),
+                .padding(start = 24.dp, end = 20.dp, top = if (LocalLandscape.current) 24.dp else 64.dp, bottom = 16.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {

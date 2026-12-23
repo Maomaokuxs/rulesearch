@@ -606,7 +606,7 @@ private fun MineMenu(
         ChristmasTitle(
             text = "我的",
             color = MiuixTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(start = 24.dp, end = 20.dp, top = 64.dp, bottom = 16.dp),
+            modifier = Modifier.padding(start = 24.dp, end = 20.dp, top = if (LocalLandscape.current) 24.dp else 64.dp, bottom = 16.dp),
         )
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
@@ -907,7 +907,7 @@ private fun MineMenuHyper(
         ChristmasTitle(
                 text = "我的",
                 color = MiuixTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(start = 24.dp, end = 20.dp, top = 64.dp, bottom = 16.dp),
+                modifier = Modifier.padding(start = 24.dp, end = 20.dp, top = if (LocalLandscape.current) 24.dp else 64.dp, bottom = 16.dp),
             )
         Column(
             modifier = Modifier.weight(1f).fillMaxWidth()
