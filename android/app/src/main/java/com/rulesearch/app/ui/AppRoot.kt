@@ -518,9 +518,8 @@ fun AppRoot(
                 } else {
                     274.dp
                 }
-                // 帧图里视频胶囊占宽 90.5%、左偏 1.9%：悬浮时按此对齐
-                // 真实胶囊；贴底时整图按屏宽铺满。
-                val orchidW = if (floatingBar) capsuleW / 0.905f else screenW
+                // 花图宽度等底栏宽：悬浮等胶囊宽，贴底等屏宽
+                val orchidW = if (floatingBar) capsuleW else screenW
                 val orchidH = orchidW * ORCHID_ASPECT
                 val baselineFromBottom = orchidH * (1f - ORCHID_BASELINE_FRACTION)
                 val barTopFromBottom = if (floatingBar) {
@@ -536,7 +535,7 @@ fun AppRoot(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .offset(
-                            x = if (floatingBar) orchidW * 0.028f else 0.dp,
+                            x = 0.dp,
                             y = -(barTopFromBottom - baselineFromBottom),
                         )
                         .size(width = orchidW, height = orchidH),

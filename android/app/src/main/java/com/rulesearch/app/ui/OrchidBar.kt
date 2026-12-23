@@ -73,18 +73,19 @@ fun OrchidBarFrame(
             val meshW = 28
             val r = arcRadiusDp * density
             val flatHalf = max(0f, w / 2f - r)
+            // drawBitmapMesh 顶点按行主序：先顶行全部列，再底行全部列；
+            // 写成列对会把位图拉成竖条纹（2026-12-23 用户截图实证）
             val verts = FloatArray((meshW + 1) * 2 * 2)
-            for (i in 0..meshW) {
-                val x = w * i / meshW
-                val dx = kotlin.math.abs(x - w / 2f)
-                val t = max(0f, dx - flatHalf)
-                val drop = if (t >= r) r else r - sqrt(r * r - t * t)
-                // 顶行
-                verts[(i * 2) * 2] = x
-                verts[(i * 2) * 2 + 1] = drop
-                // 底行
-                verts[(i * 2 + 1) * 2] = x
-                verts[(i * 2 + 1) * 2 + 1] = h + drop
+            for (row in 0..1) {
+                for (i in 0..meshW) {
+                    val x = w * i / meshW
+                    val dx = kotlin.math.abs(x - w / 2f)
+                    val t = max(0f, dx - flatHalf)
+                    val drop = if (t >= r) r else r - sqrt(r * r - t * t)
+                    val idx = (row * (meshW + 1) + i) * 2
+                    verts[idx] = x
+                    verts[idx + 1] = (if (row == 0) 0f else h) + drop
+                }
             }
             drawContext.canvas.nativeCanvas.drawBitmapMesh(
                 bmp, meshW, 1, verts, 0, null, 0, paint,
