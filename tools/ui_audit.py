@@ -172,6 +172,19 @@ check("gaussian-bar-border",
       and "Color.White.copy(alpha = 0.22f)" in app,
       "高斯底栏 0.5dp 反色描边被改回，边缘不明确会复发")
 
+# 13. 兰花底栏生长动画（2026-12-23 用户定：120 帧只抠花枝 WebP、
+# 连点同一底栏按钮 3 次生长、播完停开满、悬浮弧线/贴底直线基线）
+orchid = read("OrchidBar.kt")
+orchid_frames = list(
+    (ROOT / "android/app/src/main/assets/orchid").glob("frame_*.webp"))
+check("orchid-bottom-bar",
+      "OrchidBarFrame" in app and "registerTabClick" in app
+      and "tabClickStreak >= 3" in app
+      and "ORCHID_FRAME_COUNT = 120" in orchid
+      and "drawBitmapMesh" in orchid
+      and len(orchid_frames) == 120,
+      "兰花底栏口径被改回（120帧/连点3次/弧线直线基线）")
+
 print()
 if failures:
     print(f"UI 审核未过：{len(failures)} 项 {failures}")

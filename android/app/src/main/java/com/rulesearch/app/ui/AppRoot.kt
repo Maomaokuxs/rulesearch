@@ -207,6 +207,37 @@ fun AppRoot(
         }
     }
 
+    // 兰花底栏生长动画（2026-12-23 用户定）：连点同一底栏按钮 3 次
+    // 开始慢慢生长（120 帧约 8 秒），播完停在开满状态；再连点重播。
+    var orchidFrame by remember { mutableIntStateOf(-1) }
+    var orchidJob by remember { mutableStateOf<Job?>(null) }
+    val orchidCache = remember { OrchidFrameCache() }
+    var lastTabClickIndex by remember { mutableIntStateOf(-1) }
+    var lastTabClickTime by remember { mutableStateOf(0L) }
+    var tabClickStreak by remember { mutableIntStateOf(0) }
+    fun registerTabClick(i: Int) {
+        val now = System.currentTimeMillis()
+        tabClickStreak = if (i == lastTabClickIndex &&
+            now - lastTabClickTime < 900L
+        ) {
+            tabClickStreak + 1
+        } else {
+            1
+        }
+        lastTabClickIndex = i
+        lastTabClickTime = now
+        if (tabClickStreak >= 3) {
+            tabClickStreak = 0
+            orchidJob?.cancel()
+            orchidJob = scope.launch {
+                for (f in 0 until ORCHID_FRAME_COUNT) {
+                    orchidFrame = f
+                    delay(66)
+                }
+            }
+        }
+    }
+
     // 非搜索页按返回：回到搜索页
     // 二级页打开时返回归二级页自己处理，这里不抢（否则退出动画中途
     // 内层 handler 失效的一帧会把人送回搜索页）
@@ -420,6 +451,7 @@ fun AppRoot(
                     selection = capsuleState.selection,
                     onSelect = { i ->
                         if (!secondaryLocked) {
+                            registerTabClick(i)
                             if (i == 0) vm.clearResults()
                             goTab(i)
                         }
@@ -451,21 +483,21 @@ fun AppRoot(
                         )
                         NavigationBarItem(
                             selected = pagerState.currentPage == 0,
-                            onClick = { if (!secondaryLocked) { vm.clearResults(); goTab(0) } },
+                            onClick = { if (!secondaryLocked) { registerTabClick(0); vm.clearResults(); goTab(0) } },
                             icon = if (hyper) MiuixIcons.Demibold.Search else Icons.Filled.Search,
                             label = "搜索",
                             colors = navColors,
                         )
                         NavigationBarItem(
                             selected = pagerState.currentPage == 1,
-                            onClick = { goTab(1) },
+                            onClick = { registerTabClick(1); goTab(1) },
                             icon = if (hyper) MiuixIcons.Demibold.FavoritesFill else Icons.Filled.FavoriteBorder,
                             label = "收藏",
                             colors = navColors,
                         )
                         NavigationBarItem(
                             selected = pagerState.currentPage == 2,
-                            onClick = { goTab(2) },
+                            onClick = { registerTabClick(2); goTab(2) },
                             icon = if (hyper) MiuixIcons.Demibold.Contacts else Icons.Filled.Person,
                             label = "我的",
                             colors = navColors,
@@ -473,6 +505,42 @@ fun AppRoot(
                     }
                 }
             }
+            }
+            // 兰花生长覆盖层：底线对齐真实底栏上沿，宽按底栏实际宽适配；
+            // 悬浮胶囊沿弧线弯曲，贴底栏沿直线。不挡触摸（无 clickable，
+            // 尺寸只占花枝区）。
+            if (orchidFrame >= 0 &&
+                (!mineSecondaryOpen || capsuleState.selection != null)
+            ) {
+                val screenW = LocalConfiguration.current.screenWidthDp.dp
+                val capsuleW = if (capsuleState.selection != null) {
+                    screenW - 32.dp
+                } else {
+                    274.dp
+                }
+                // 帧图里视频胶囊占宽 90.5%、左偏 1.9%：悬浮时按此对齐
+                // 真实胶囊；贴底时整图按屏宽铺满。
+                val orchidW = if (floatingBar) capsuleW / 0.905f else screenW
+                val orchidH = orchidW * ORCHID_ASPECT
+                val baselineFromBottom = orchidH * (1f - ORCHID_BASELINE_FRACTION)
+                val barTopFromBottom = if (floatingBar) {
+                    22.dp + 68.dp + navBottom
+                } else {
+                    solidBarHeight
+                }
+                OrchidBarFrame(
+                    frame = orchidFrame,
+                    width = orchidW,
+                    arcRadiusDp = if (floatingBar) 34f else 0f,
+                    cache = orchidCache,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .offset(
+                            x = if (floatingBar) orchidW * 0.028f else 0.dp,
+                            y = -(barTopFromBottom - baselineFromBottom),
+                        )
+                        .size(width = orchidW, height = orchidH),
+                )
             }
         }
 
