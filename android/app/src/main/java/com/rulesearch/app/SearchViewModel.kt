@@ -747,9 +747,38 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun fetchChangelogGitee(): List<ReleaseInfo>? {
+        // 镜像 changelog.json 存各版本日志（发版时 gen_changelog.py 生成同步）；
+        // 拉不到时回退 update.json，只剩最新版一条
+        fetchMirrorText("changelog.json")?.let { body ->
+            try {
+                val arr = JSONArray(body)
+                val list = mutableListOf<ReleaseInfo>()
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val tag = obj.optString("tag_name", "")
+                    if (tag.isBlank()) continue
+                    list.add(ReleaseInfo(tag, obj.optString("date", ""), obj.optString("body", "")))
+                }
+                if (list.isNotEmpty()) return list
+            } catch (e: Exception) {
+                // 解析失败落回退
+            }
+        }
+        val body = fetchMirrorText("update.json") ?: return null
+        return try {
+            val json = JSONObject(body)
+            val tag = json.optString("tag_name", "")
+            if (tag.isBlank()) null
+            else listOf(ReleaseInfo(tag, json.optString("date", ""), json.optString("body", "")))
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    private fun fetchMirrorText(name: String): String? {
         return try {
             val conn = URL(
-                "https://gitee.com/Maomaokuxs/rulesearch/raw/main/update.json",
+                "https://gitee.com/Maomaokuxs/rulesearch/raw/main/$name",
             ).openConnection() as HttpURLConnection
             conn.requestMethod = "GET"
             conn.connectTimeout = 10000
@@ -761,10 +790,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
             }
             val body = conn.inputStream.bufferedReader().readText()
             conn.disconnect()
-            val json = JSONObject(body)
-            val tag = json.optString("tag_name", "")
-            if (tag.isBlank()) null
-            else listOf(ReleaseInfo(tag, json.optString("date", ""), json.optString("body", "")))
+            body
         } catch (e: Exception) {
             null
         }
