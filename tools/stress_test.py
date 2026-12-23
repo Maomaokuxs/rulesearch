@@ -549,6 +549,9 @@ def main():
         patch_in()
         build()
         install()
+        # 防息屏冻结动画帧时钟：goBack 退出动画靠帧时钟，息屏时 animate
+        # 永不完成、minePages 卡死（2026-12-23 实证耗满 900s 超时）
+        adb("shell", "svc", "power", "stayon", "true")
         adb("logcat", "-c")
         adb("shell", "am", "force-stop", PKG)
         time.sleep(1)
@@ -564,7 +567,8 @@ def main():
                 done = out
                 break
             pid = adb("shell", "pidof", PKG).stdout.strip()
-            print("...等待中 pid=", pid, flush=True)
+            steps = [l for l in out.splitlines() if "STEP" in l]
+            print("...等待中 pid=", pid, steps[-1] if steps else "", flush=True)
             if not pid:
                 done = out + "\n进程已退出（疑似崩溃）"
                 break
@@ -590,6 +594,7 @@ def main():
         build()
         install()
         adb("shell", "am", "start", "-n", f"{PKG}/.MainActivity")
+        adb("shell", "svc", "power", "stayon", "false")
         print("干净包已装回")
         ver = adb("shell", "dumpsys", "package", PKG).stdout
         for line in ver.splitlines():
