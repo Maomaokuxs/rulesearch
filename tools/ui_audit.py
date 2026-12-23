@@ -116,6 +116,62 @@ check("update-source-dropdown",
       and "已关闭，只走 GitHub 主源" not in mine,
       "更新源不是自动/仅镜像源下拉两档，或商店开关仍管更新")
 
+# 10. 涟漪覆盖整行整卡（2026-12-23 用户定：点击动画须铺满整行/整卡，
+# padding 必须在 clickable 后；外层卡片内缩不能包住可点行；
+# 横条开关整行可点切换）
+mmr = mine[mine.find("private fun MineMenuRow"):mine.find("private fun HyperGroupCard")]
+check("ripple-mine-menu-row",
+      mmr.find(".clickable(onClick = onClick)") != -1
+      and mmr.find(".clickable(onClick = onClick)")
+      < mmr.find(".padding(horizontal = 16.dp, vertical = 12.dp)"),
+      "MineMenuRow padding 在 clickable 前，涟漪四边内缩")
+check("ripple-appearance-rows",
+      "insideMargin = PaddingValues(horizontal = 16.dp, vertical = 16.dp)" in mine
+      and "Box(modifier = Modifier.padding(horizontal = 16.dp))" not in mine
+      and ".padding(horizontal = 18.dp, vertical = 14.dp)" in mine
+      and ".padding(start = 58.dp, end = 18.dp)" in mine,
+      "外观深浅模式/背景图行被外层卡片内缩，涟漪到不了卡边")
+check("ripple-card-first-last",
+      ".padding(vertical = 6.dp)" not in mine
+      and "isFirst = index == 0" in mine
+      and "isLast = index == changelog.lastIndex" in mine
+      and ".padding(vertical = 4.dp)" not in read("SettingsScreen.kt")
+      and "i == userWords.lastIndex" in read("SettingsScreen.kt"),
+      "更新日志卡/过滤词卡首末行被卡片上下内缩，涟漪离卡边")
+check("ripple-switch-rows-whole-row",
+      ".clickable { vm.updateAutoCheck(!vm.autoCheckUpdate) }" in mine
+      and ".clickable { vm.updateMirrorSource(!vm.mirrorSourceEnabled) }" in store
+      and ".clickable { vm.setOnlyReachableFilter(!vm.onlyReachable) }"
+      in read("sheets/FilterSheet.kt")
+      and ".clickable { onToggle(!enabled) }" in read("ManageScreen.kt"),
+      "开关行未整行可点（自动检查/镜像源/仅看有效/规则详情头部）")
+
+check("ripple-icon-circle",
+      ".clip(CircleShape)\n                        .clickable { onFunnelClick() }"
+      in read("components/SearchBar.kt")
+      and ".clip(CircleShape)\n                                        .clickable { doSearch(h) }"
+      in read("screens/SearchPage.kt")
+      and ".clip(CircleShape)\n                            .clickable { onDelete(h) }"
+      in read("screens/HomeScreen.kt"),
+      "图标涟漪未圆形裁剪（漏斗/历史箭头/历史删除角标）")
+
+# 11. 冷启动静默复查失效规则（2026-12-23 用户定：只查失效的、测通解封、
+# 测不通保持原样不新标记、搜索时让路；防一次误检长期跳过可用规则）
+check("silent-recheck-dead-rules",
+      "silentRecheckDeadRules()" in vm
+      and "rules.filter { isDeadMarked(it) }" in vm
+      and "while (loading || testingAllRules) delay(300)" in vm
+      and "if (r != null && r.error == null)" in vm,
+      "冷启动静默复查失效规则口径被改回（只查失效/测通才解封/搜索让路）")
+
+# 12. 高斯悬浮底栏描边（2026-12-23 试样式：0.5dp 半透明描边深浅
+# 自动反色+轻柔阴影，只动高斯，液态保持 1dp 高光描边）
+check("gaussian-bar-border",
+      "width = 0.5.dp" in app
+      and "Color.Black.copy(alpha = 0.14f)" in app
+      and "Color.White.copy(alpha = 0.22f)" in app,
+      "高斯底栏 0.5dp 反色描边被改回，边缘不明确会复发")
+
 print()
 if failures:
     print(f"UI 审核未过：{len(failures)} 项 {failures}")
