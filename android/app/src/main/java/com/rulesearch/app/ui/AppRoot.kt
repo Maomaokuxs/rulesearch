@@ -371,8 +371,9 @@ fun AppRoot(
                             // 用户实证），保持真采样随按钮一起进出。
                             samplingFrozen -> Modifier
                             liquidGlass -> Modifier.layerBackdrop(liquidBackdrop)
-                            floatingBar -> Modifier.hazeSource(hazeState)
-                            else -> Modifier
+                            // 非悬浮底栏多选胶囊走高斯真采样：采样源恒挂，
+                            // 否则胶囊无源透明、滚动时闪烁（2026-12-23）
+                            else -> Modifier.hazeSource(hazeState)
                         },
                     ),
             ) {
