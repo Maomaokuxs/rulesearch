@@ -9,7 +9,7 @@ rulesearch://search?stress=1 触发，钩子在应用内循环切换全部设置
 
 用法：python3 tools/stress_test.py [adb序列号] [--selection-only]
 设备序列号传参数或设环境变量 RS_DEVICE。--selection-only 只跑多选胶囊项。
-覆盖：悬浮/非悬浮两种底栏模式下结果/收藏/足迹/规则管理/规则商店/
+覆盖：悬浮/非悬浮/经典三种底栏模式下结果/收藏/足迹/规则管理/规则商店/
 内容过滤逐个调出多选并验证胶囊出现（同类页面只测代表，不逐个重复）、
 全部页面/菜单项点击进出（我的 9 个二级页、关于->许可->详情抽测一条、
 搜索页、结果详情弹层、收藏/足迹增删、镜像开关、品牌筛选，HYPER+经典各一轮）、
@@ -119,7 +119,7 @@ HARNESS = r'''
             }
             // ---- 多选胶囊覆盖（2026-12-24）：悬浮底栏时二级页底栏被隐藏，
             // 多选胶囊曾调不出（足迹/规则管理/商店/过滤），人为测试难发现。
-            // 两种底栏模式逐页触发多选，验胶囊注册且容器真可见；
+            // 悬浮/非悬浮/经典三种底栏模式逐页触发多选，验胶囊注册且容器真可见；
             // 失败逐页收集，一次报清哪些页面调不出，不首错即停。
             suspend fun waitCapsule(prefix: String, floating: Boolean): Boolean {
                 var waited = 0
@@ -133,9 +133,9 @@ HARNESS = r'''
                 }
                 return false
             }
-            suspend fun capsuleTour(floating: Boolean): String {
+            suspend fun capsuleTour(floating: Boolean, classic: Boolean = false): String {
                 val failures = mutableListOf<String>()
-                setStyle(UiStyle.HYPER)
+                setStyle(if (classic) UiStyle.CLASSIC else UiStyle.HYPER)
                 setGlass(if (floating) GlassEffect.BLUR else GlassEffect.OFF)
                 delay(700)
                 // 结果页（一级页）：合成一条结果进结果页再开多选
@@ -198,13 +198,14 @@ HARNESS = r'''
                 }
                 goTab(0); delay(500)
                 check(failures.isEmpty()) {
-                    "多选胶囊调不出 floating=$floating: ${failures.joinToString()}"
+                    "多选胶囊调不出 floating=$floating classic=$classic: ${failures.joinToString()}"
                 }
-                return "6 pages capsule visible floating=$floating"
+                return "6 pages capsule visible floating=$floating classic=$classic"
             }
             if (selectionOnly) {
                 step("selectionCapsuleFloating") { capsuleTour(true) }
                 step("selectionCapsuleSolid") { capsuleTour(false) }
+                step("selectionCapsuleClassic") { capsuleTour(false, classic = true) }
                 setStyle(oStyle); setGlass(oGlass)
                 keyword = oKeyword; goTab(0); delay(500)
                 android.util.Log.i(tag, "DONE pass=$pass fail=$fail selectionOnly")
@@ -326,9 +327,10 @@ HARNESS = r'''
             }
             step("selection") { repeat(6) { toggleSelectionMode(); delay(180) }; selectionMode = false; "6" }
             step("selectionCapsuleFloating") { capsuleTour(true) }
-            step("selectionCapsuleSolid") {
-                val r = capsuleTour(false)
-                setGlass(oGlass); delay(400); r
+            step("selectionCapsuleSolid") { capsuleTour(false) }
+            step("selectionCapsuleClassic") {
+                val r = capsuleTour(false, classic = true)
+                setStyle(oStyle); setGlass(oGlass); delay(400); r
             }
             step("store") { val (list, err) = fetchStore(); "store=${list.size} err=$err" }
             step("delisted") {
