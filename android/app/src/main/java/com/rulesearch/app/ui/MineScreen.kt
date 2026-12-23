@@ -2428,42 +2428,46 @@ private fun UpdatePage(vm: SearchViewModel) {
                     modifier = Modifier.padding(top = 3.dp, bottom = 14.dp),
                 )
                 val checking = vm.updateState is com.rulesearch.app.UpdateState.Checking
-                Box(
-                    modifier = Modifier.fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(MiuixTheme.colorScheme.onPrimary)
-                        .clickable(enabled = !checking) { vm.checkForUpdate(); vm.loadChangelog() }
-                        .padding(vertical = 14.dp),
-                    contentAlignment = Alignment.Center,
+                // 左「重新下载」半透明胶囊 + 右「检查更新」白按钮同排：
+                // 同版本热修复重传时检查更新比不出新版，靠重新下载重下当前版本包
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Text(
-                        text = if (checking) "检查中…" else "检查更新",
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MiuixTheme.colorScheme.primary,
-                    )
+                    Box(
+                        modifier = Modifier.weight(1f)
+                            .clip(RoundedCornerShape(percent = 50))
+                            .background(MiuixTheme.colorScheme.onPrimary.copy(alpha = 0.2f))
+                            .clickable(
+                                enabled = !checking &&
+                                    vm.downloadState !is com.rulesearch.app.DownloadState.Downloading,
+                            ) { vm.reinstallCurrentVersion() }
+                            .padding(vertical = 14.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "重新下载",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MiuixTheme.colorScheme.onPrimary,
+                        )
+                    }
+                    Box(
+                        modifier = Modifier.weight(1f)
+                            .clip(RoundedCornerShape(percent = 50))
+                            .background(MiuixTheme.colorScheme.onPrimary)
+                            .clickable(enabled = !checking) { vm.checkForUpdate(); vm.loadChangelog() }
+                            .padding(vertical = 14.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = if (checking) "检查中…" else "检查更新",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MiuixTheme.colorScheme.primary,
+                        )
+                    }
                 }
-            }
-
-            // 重新下载安装：同版本热修复重传时检查更新比不出新版，靠这里重下当前版本包
-            Box(
-                modifier = Modifier.fillMaxWidth().padding(top = 12.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(cardBackground())
-                    .glassEdge(RoundedCornerShape(16.dp))
-                    .clickable(
-                        enabled = vm.updateState !is com.rulesearch.app.UpdateState.Checking &&
-                            vm.downloadState !is com.rulesearch.app.DownloadState.Downloading,
-                    ) { vm.reinstallCurrentVersion() }
-                    .padding(vertical = 14.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = "重新下载安装",
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MiuixTheme.colorScheme.primary,
-                )
             }
 
             // 设置组
