@@ -558,6 +558,8 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
     )
         private set
     var testingAllRules by mutableStateOf(false)
+    /** 冷启动静默复查失效规则的任务（只跑一次，见 silentRecheckDeadRules） */
+    private var silentRecheckJob: Job? = null
     var ruleTestProgress by mutableStateOf<Pair<Int, Int>?>(null) // (已测, 总数)
 
     /** 是否已发起过搜索（用于区分首页/结果页） */
@@ -1212,6 +1214,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             loadRules()
+            silentRecheckDeadRules()
             allBlockedWords = loadBlockedWords()
             refreshBlockedWordsDisplay()
         }
@@ -2006,6 +2009,68 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         throw e
     } catch (e: Exception) {
         RuleTestResult(emptyList(), "${e.javaClass.simpleName}: ${e.message}", 0)
+    }
+
+    /**
+     * 冷启动静默复查失效规则（2026-12-23 用户定）：只查已标记失效的，
+     * 测通即解封，测不通保持原标记原样（不刷新时间、不新标记），
+     * 防止一次误检（代理假活等）让可用规则一直被跳过。
+     * 全程后台不挡界面；用户开始搜索（或手动检测全部）时让路：
+     * 未派发的复查等搜索结束再续，已在跑的单条不打断（Python 调用
+     * 取消不了，硬取消只会丢结果还占着线程）。
+     */
+    private fun silentRecheckDeadRules() {
+        if (silentRecheckJob != null) return
+        val dead = rules.filter { isDeadMarked(it) }
+        if (dead.isEmpty()) return
+        silentRecheckJob = viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO.limitedParallelism(4)) {
+                    dead.map { rule ->
+                        async {
+                            // 搜索/手动检测优先：等它们结束再派发这一条
+                            while (loading || testingAllRules) delay(300)
+                            val r = try {
+                                testRule(rule.name, "三体", recordHealth = false)
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                null
+                            }
+                            // 只认测通：报错/异常一律不动原标记
+                            if (r != null && r.error == null) {
+                                withContext(Dispatchers.Main) {
+                                    // 复查期间规则可能已被删/更新/手动测过，
+                                    // 只在仍是失效标记时才解封，不覆盖新结果
+                                    val cur = rules.firstOrNull { it.name == rule.name }
+                                    if (cur != null && isDeadMarked(cur)) {
+                                        ruleHealth = ruleHealth + (rule.name to RuleHealth(
+                                            ok = true,
+                                            count = r.results.size,
+                                            elapsedMs = r.elapsedMs,
+                                            error = null,
+                                            checkedAt = System.currentTimeMillis(),
+                                            version = cur.version,
+                                            failStreak = 0,
+                                        ))
+                                        savePersistedHealthAsync(ruleHealth)
+                                        android.util.Log.i(
+                                            "RuleSearch",
+                                            "静默复查解封 ${rule.name}: ${r.results.size} 条",
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }.awaitAll()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // 静默复查失败不打扰用户，下次冷启动再试
+                android.util.Log.e("RuleSearch", "静默复查异常", e)
+            }
+        }
     }
 
     /** 一键检测全部搜索源：逐个试跑，实时更新每条的健康状态。 */
