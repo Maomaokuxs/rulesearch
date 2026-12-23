@@ -203,6 +203,16 @@ check("selection-capsule-all-modes",
       and "visible = !floatingBar && capsuleState.selection != null" in app,
       "多选胶囊可见性门控被改回，二级页多选会调不出")
 
+# 15. 点检查更新同时刷新更新日志（2026-12-24 用户定：日志有缓存时
+# loadChangelog 直接返回，镜像新同步的日志刷不出来；须 force 刷新，
+# 刷新失败保留旧列表）
+check("check-update-refreshes-changelog",
+      "fun loadChangelog(force: Boolean = false)" in vm
+      and "if (!force && changelog != null) return" in vm
+      and "loadChangelog(force = true)" in vm
+      and "vm.changelogLoading && changelog == null" in mine,
+      "检查更新未强制刷新更新日志，或刷新会清掉旧列表")
+
 print()
 if failures:
     print(f"UI 审核未过：{len(failures)} 项 {failures}")

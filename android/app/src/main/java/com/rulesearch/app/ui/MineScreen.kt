@@ -2456,7 +2456,7 @@ private fun UpdatePage(vm: SearchViewModel) {
                         modifier = Modifier.weight(1f)
                             .clip(RoundedCornerShape(percent = 50))
                             .background(MiuixTheme.colorScheme.onPrimary)
-                            .clickable(enabled = !checking) { vm.checkForUpdate(); vm.loadChangelog() }
+                            .clickable(enabled = !checking) { vm.checkForUpdate() }
                             .padding(vertical = 14.dp),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -2557,7 +2557,7 @@ private fun UpdatePage(vm: SearchViewModel) {
             ) {
                 val changelog = vm.changelog
                 when {
-                    vm.changelogLoading -> Text(
+                    vm.changelogLoading && changelog == null -> Text(
                         text = "正在加载…",
                         fontSize = 14.sp,
                         color = MiuixTheme.colorScheme.secondary,

@@ -714,9 +714,11 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
     var changelogError by mutableStateOf(false)
         private set
 
-    /** 拉取各版本更新日志（GitHub releases 列表），已缓存则不重复拉。 */
-    fun loadChangelog() {
-        if (changelog != null || changelogLoading) return
+    /** 拉取各版本更新日志。force=true 时无视缓存强制刷新（点检查更新时）；
+     *  刷新期间保留旧列表，失败也保留旧列表，不把已有日志清掉。 */
+    fun loadChangelog(force: Boolean = false) {
+        if (changelogLoading) return
+        if (!force && changelog != null) return
         changelogLoading = true
         changelogError = false
         viewModelScope.launch(Dispatchers.IO) {
@@ -729,7 +731,8 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
                 changelogLoading = false
                 if (result != null) {
                     changelog = result
-                } else {
+                    changelogError = false
+                } else if (changelog == null) {
                     changelogError = true
                 }
             }
@@ -886,6 +889,8 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
      *  404 means no release yet -> treated as up to date. No token is used. */
     fun checkForUpdate() {
         if (updateState is UpdateState.Checking) return
+        // 点检查更新同时刷新更新日志列表（无视缓存，镜像新同步的日志也能刷出来）
+        loadChangelog(force = true)
         updateState = UpdateState.Checking
         viewModelScope.launch(Dispatchers.IO) {
             val result = try {
