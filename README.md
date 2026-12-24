@@ -4,6 +4,8 @@
 
 <p align="center">让搜索更简单</p>
 
+<p align="center"><a href="https://maomaokuxs.github.io/rulesearch/">官网</a></p>
+
 RuleSearch 是一款规则引擎式聚合搜索 Android 应用。它把「去哪里搜、
 怎么解析结果」从应用本体里拆出来，做成一条条可安装、可启停、
 可更新的规则：应用只负责并发执行规则、聚合整理结果，
