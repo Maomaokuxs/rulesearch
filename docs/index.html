@@ -73,7 +73,9 @@ h2{font-size:26px;margin:10px 0 22px}
 #changelog-list .body hr{border:0;border-top:1px solid #dbe9f8;margin:16px 0}
 @media(max-width:640px){#changelog-list{padding:10px 16px 10px 42px}#changelog-list::before{left:22px}#changelog-list details::before{left:-25px}}
 .dl{text-align:center}
-footer{color:#8aa3ba;padding:44px 20px 54px;font-size:14px}
+body{padding-bottom:72px}
+footer{position:fixed;left:0;right:0;bottom:0;z-index:9;color:#8aa3ba;padding:14px 20px calc(14px + env(safe-area-inset-bottom));font-size:14px;background:linear-gradient(180deg,rgba(249,252,255,0),rgba(249,252,255,.92) 45%);backdrop-filter:blur(8px)}
+body.dark footer{background:linear-gradient(180deg,rgba(13,22,34,0),rgba(13,22,34,.92) 45%)}
 footer a{color:#2563eb;text-decoration:none}
 body.dark{background:radial-gradient(1100px 560px at 50% -120px,rgba(37,99,235,.26),rgba(37,99,235,0) 70%),linear-gradient(180deg,#0c1521 0,#0e1a29 30%,#101c2b 55%,#0f1926 80%,#0d1622 100%);background-attachment:fixed;color:#dce9f7}
 body.dark nav{background:rgba(24,38,56,.85)}body.dark nav button{color:#9db4cc}body.dark .corner .navlink{background:#1d324d;color:#dce9f7;box-shadow:0 4px 16px rgba(0,0,0,.30)}
