@@ -1,0 +1,17 @@
+name: "谷哥搜"
+type: pan
+enabled: true
+version: 1
+update_url: "https://raw.githubusercontent.com/Maomaokuxs/rulesearch/main/rules/pan-gugeso.yaml"
+
+request:
+  url: "https://gugeso.com/s/{keyword}.html"
+  method: GET
+  timeout: 20
+
+# 服务端渲染：div.g-result-item 的 data-url 即网盘分享链接
+parse:
+  list: "div.g-result-item"
+  fields:
+    title: {select: ".g-result-title", attr: text}
+    url: {attr: data-url}

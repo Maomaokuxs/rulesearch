@@ -124,6 +124,14 @@
       "sha256": "c54454e7294d59bbbab845ade9d7eee4a188c19d8017ae15b8a45b856a7c2572"
     },
     {
+      "name": "谷哥搜",
+      "type": "pan",
+      "version": "1",
+      "update_url": "https://raw.githubusercontent.com/Maomaokuxs/rulesearch/main/rules/pan-gugeso.yaml",
+      "file": "pan-gugeso.yaml",
+      "sha256": "c66d982849c65c5012b4e019dffba60932e3e0e1fb5dc00099d3b64813364fa7"
+    },
+    {
       "name": "夸克搜",
       "type": "pan",
       "version": "1",
@@ -170,6 +178,14 @@
       "update_url": "https://raw.githubusercontent.com/Maomaokuxs/rulesearch/main/rules/pan-pikasoo.yaml",
       "file": "pan-pikasoo.yaml",
       "sha256": "10b9f1404ad2ccb80e35a2a0a81f13b05b0602178b31d4234aae83e7e7a492ca"
+    },
+    {
+      "name": "搜盘鸭",
+      "type": "pan",
+      "version": "1",
+      "update_url": "https://raw.githubusercontent.com/Maomaokuxs/rulesearch/main/rules/pan-sopanya.yaml",
+      "file": "pan-sopanya.yaml",
+      "sha256": "8e4603d4a1c1849b9ae10ceb5f95320596bb61499f20970610e1b9b0036c41df"
     }
   ]
 }
