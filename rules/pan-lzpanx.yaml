@@ -1,7 +1,7 @@
 name: "懒盘搜索"
 type: pan
-enabled: true
-version: 1
+enabled: false  # 2026-12-24 站点链接改 WASM 签名+验证码/积分门控，无法直取，先停用
+version: 2
 update_url: "https://raw.githubusercontent.com/Maomaokuxs/rulesearch/main/rules/pan-lzpanx.yaml"
 
 request:

@@ -29,7 +29,7 @@ def parse(html: str, keyword: str, rule) -> list[dict]:
     for it in data if isinstance(data, list) else []:
         ih = (it.get("info_hash") or "").strip()
         name = (it.get("name") or "").strip()
-        if not ih or not name:
+        if not ih or not name or set(ih) == {"0"}:
             continue
         magnet = f"magnet:?xt=urn:btih:{ih}&dn={quote_plus(name)}"
         title = name

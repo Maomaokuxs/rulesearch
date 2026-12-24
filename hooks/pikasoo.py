@@ -1,39 +1,45 @@
-"""皮卡搜索 (pikasoo.top)：结果项里混有站内推广（非网盘链接），只保留网盘域名。"""
-from bs4 import BeautifulSoup
+"""皮卡搜索 (pikasoo.top)：新版站点 JSON API 解析。
 
-PAN_HOSTS = (
-    "pan.quark.cn",
-    "pan.baidu.com",
-    "pan.xunlei.com",
-    "aliyundrive.com",
-    "cloud.189.cn",
-    "pan.wo.cn",
-    "drive.uc.cn",
-    "pan.qq.com",
-    "caiyun.139.com",
-    "123pan.com",
-    "115.com",
-    "yun.360.cn",
-)
+旧搜索页 /search/?q= 已下线（404），现走 /api/search?q={kw}&provider=
+返回 {"items": [{title, url, pwd, size, shared, ...}]}。
+"""
+import json
 
 
-def _is_pan(url: str) -> bool:
-    return any(h in url for h in PAN_HOSTS)
+def _human_size(n) -> str:
+    try:
+        v = float(n)
+    except (TypeError, ValueError):
+        return ""
+    if v <= 0:
+        return ""
+    for unit in ("B", "KB", "MB", "GB", "TB"):
+        if v < 1024 or unit == "TB":
+            return f"{v:.1f}{unit}" if unit != "B" else f"{int(v)}B"
+        v /= 1024
+    return ""
 
 
 def parse(html: str, keyword: str, rule) -> list[dict]:
-    soup = BeautifulSoup(html, "html.parser")
+    try:
+        data = json.loads(html)
+    except Exception:  # noqa: BLE001
+        return []
     out = []
-    for item in soup.select("div.search-item"):
-        a = item.select_one("a")
-        title_el = item.select_one("h2.search-title")
-        if not a or not title_el:
+    for it in data.get("items") or []:
+        title = (it.get("title") or "").strip()
+        url = (it.get("url") or "").strip()
+        if not title or not url.startswith("http"):
             continue
-        url = (a.get("href") or "").strip()
-        title = title_el.get_text(strip=True)
-        if not url or not title or not _is_pan(url):
-            continue
-        size_el = item.select_one("div.search-file-size")
-        size = size_el.get_text(strip=True) if size_el else ""
-        out.append({"title": title, "url": url, "size": size})
+        pwd = (it.get("pwd") or "").strip()
+        if pwd and "pwd=" not in url:
+            url += ("&" if "?" in url else "?") + f"pwd={pwd}"
+        out.append(
+            {
+                "title": title,
+                "url": url,
+                "size": _human_size(it.get("size")),
+                "time": str(it.get("shared") or "")[:10],
+            }
+        )
     return out

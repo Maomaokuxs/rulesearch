@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated_at": "2026-12-18",
+  "updated_at": "2026-12-24",
   "manifest_url": "https://raw.githubusercontent.com/Maomaokuxs/rulesearch/main/rules/manifest.json",
   "rules": [
     {
@@ -22,10 +22,10 @@
     {
       "name": "海盗湾磁力",
       "type": "magnet",
-      "version": "1",
+      "version": "2",
       "update_url": "https://raw.githubusercontent.com/Maomaokuxs/rulesearch/main/rules/magnet-apibay.yaml",
       "file": "magnet-apibay.yaml",
-      "sha256": "326c18058e5ce5a021ff5acd41e202c3f2a665333ad15e6362d4d69b99d8502e"
+      "sha256": "5844391f9a5a48aa080fd902446cf63549b77c3438353226e65149be1a70d2bf"
     },
     {
       "name": "Internet Archive",
@@ -78,10 +78,10 @@
     {
       "name": "Nyaa 磁力",
       "type": "magnet",
-      "version": "1",
+      "version": "2",
       "update_url": "https://raw.githubusercontent.com/Maomaokuxs/rulesearch/main/rules/magnet-nyaa.yaml",
       "file": "magnet-nyaa.yaml",
-      "sha256": "6a869b6aba26b452bb3ddb845ed1d7caf3eec1838aa05f591ec7bd3931f4c61a"
+      "sha256": "b8b419f647f6a4230c699d3b0fc9256df7d24d00ff4246ec2b1d7d4bf7db2208"
     },
     {
       "name": "SubsPlease",
@@ -110,10 +110,10 @@
     {
       "name": "YTS",
       "type": "magnet",
-      "version": "1",
+      "version": "2",
       "update_url": "https://raw.githubusercontent.com/Maomaokuxs/rulesearch/main/rules/magnet-yts.yaml",
       "file": "magnet-yts.yaml",
-      "sha256": "4e24726498cc38d9c6d9aafefab4759c179b1180a23a5ec360bd363753efea89"
+      "sha256": "18acb681939c1592e10c0159d67505e7d0f52e7023ac526bc2fb61f0196b706b"
     },
     {
       "name": "大盘搜",
@@ -134,10 +134,10 @@
     {
       "name": "懒盘搜索",
       "type": "pan",
-      "version": "1",
+      "version": "2",
       "update_url": "https://raw.githubusercontent.com/Maomaokuxs/rulesearch/main/rules/pan-lzpanx.yaml",
       "file": "pan-lzpanx.yaml",
-      "sha256": "56ab8f0b9ddc41a02ca852ae4458a21e88b2eafab9d0439f85c5818a2456c708"
+      "sha256": "03417520387e7a0a2ad2c70c8ca74d84a6e3fd41ba388eb89b0f85f641f6b957"
     },
     {
       "name": "NASPT",
@@ -166,10 +166,10 @@
     {
       "name": "皮卡搜索",
       "type": "pan",
-      "version": "1",
+      "version": "2",
       "update_url": "https://raw.githubusercontent.com/Maomaokuxs/rulesearch/main/rules/pan-pikasoo.yaml",
       "file": "pan-pikasoo.yaml",
-      "sha256": "8ef2b6f628e4983acdd48c7f0303f5acb0c486d9a15c3f3815a306e56268073e"
+      "sha256": "10b9f1404ad2ccb80e35a2a0a81f13b05b0602178b31d4234aae83e7e7a492ca"
     }
   ]
 }

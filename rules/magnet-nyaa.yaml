@@ -1,7 +1,7 @@
 name: "Nyaa 磁力"
 type: magnet
 enabled: true
-version: 1
+version: 2
 update_url: "https://raw.githubusercontent.com/Maomaokuxs/rulesearch/main/rules/magnet-nyaa.yaml"
 
 request:
@@ -12,7 +12,7 @@ request:
 parse:
   list: "tr.default"
   fields:
-    title: {select: 'td[colspan="2"] a', attr: text}
+    title: {select: 'td[colspan="2"] a[href^="/view/"]:not([href$="#comments"])', attr: text}
     url: {select: 'a[href^="magnet:"]', attr: href}
     size: {select: "td:nth-of-type(4)", attr: text}
     time: {select: "td[data-timestamp]", attr: text}
