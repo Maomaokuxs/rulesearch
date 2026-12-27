@@ -1,15 +1,15 @@
 {
   "version": 1,
-  "updated_at": "2026-12-24",
+  "updated_at": "2026-12-27",
   "manifest_url": "https://raw.githubusercontent.com/Maomaokuxs/rulesearch/main/rules/manifest.json",
   "rules": [
     {
       "name": "爱盼",
       "type": "magnet",
-      "version": "1",
+      "version": "2",
       "update_url": "https://raw.githubusercontent.com/Maomaokuxs/rulesearch/main/rules/magnet-aipan.yaml",
       "file": "magnet-aipan.yaml",
-      "sha256": "886a448cba897b2de4ba6b888221478a62935114a981eca2607b58ef7cc83a59"
+      "sha256": "a664a31b027da7de3d4cbd93850a16e5966855d7cb050d2633b901c664cde583"
     },
     {
       "name": "AnimeTosho",
@@ -94,10 +94,10 @@
     {
       "name": "Sukebei 磁力",
       "type": "magnet",
-      "version": "1",
+      "version": "2",
       "update_url": "https://raw.githubusercontent.com/Maomaokuxs/rulesearch/main/rules/magnet-sukebei.yaml",
       "file": "magnet-sukebei.yaml",
-      "sha256": "e399795409dd4788b3b80369008ac179bfb1f6abddefc87df1d9909f395d16a7"
+      "sha256": "0f93c6483880ed8a2154cd8bc38f8f210c69bdae07bc1a85579e712f7d31086f"
     },
     {
       "name": "Tokyo Toshokan",

@@ -1,9 +1,10 @@
 name: "爱盼"
 type: magnet
-enabled: true
-version: 1
+enabled: false
+version: 2
 update_url: "https://raw.githubusercontent.com/Maomaokuxs/rulesearch/main/rules/magnet-aipan.yaml"
 
+# 2026-12-27 维护：搜索 API 持续 429 限流，停用等站点放开
 request:
   url: "https://www.aipan.me/api/movies/search?q={keyword}"
   method: GET

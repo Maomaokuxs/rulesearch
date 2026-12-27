@@ -1,9 +1,10 @@
 name: "Sukebei 磁力"
 type: magnet
-enabled: true
-version: 1
+enabled: false
+version: 2
 update_url: "https://raw.githubusercontent.com/Maomaokuxs/rulesearch/main/rules/magnet-sukebei.yaml"
 
+# 2026-12-27 维护：站点持续无法连接，停用等恢复
 request:
   url: "https://sukebei.nyaa.si/?f=0&c=0_0&q={keyword}"
   method: GET
