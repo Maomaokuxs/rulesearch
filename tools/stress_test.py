@@ -15,7 +15,7 @@ rulesearch://search?stress=1 触发，钩子在应用内循环切换全部设置
 搜索页、结果详情弹层、收藏/足迹增删、镜像开关、品牌筛选，HYPER+经典各一轮）、
 页面/设置循环、已下线提示、失效解封（过期/版本变化）、
 备份恢复（坏包拒绝+往返）、更新下载校验、搜索改词打断、
-零规则导入入口的导入路径、内置过滤强制生效等新逻辑。
+零规则导入入口的导入路径、内置过滤强制生效、浏览页切换/筛选/热门最新/独立页、主页历史开关等新逻辑。
 """
 import os
 import shutil
@@ -90,6 +90,8 @@ HARNESS = r'''
             val oDisabled = disabledRules
             val oHealth = ruleHealth; val oDelisted = delistedRules
             val oMirror = mirrorSourceEnabled; val oHiddenBrands = hiddenPanBrands
+            val oBrowseMode = browseMode; val oBrowseStandalone = browseStandalone
+            val oHomeHistory = homeHistoryVisible
             android.util.Log.i(tag, "BEGIN theme=$oTheme style=$oStyle glass=$oGlass global=$oGlobal pred=$oPred rules=${rules.size}")
             delay(800)
             step("pages") { repeat(10) { for (i in 0..2) { goTab(i); delay(320) } }; "30 switches" }
@@ -211,6 +213,72 @@ HARNESS = r'''
                 android.util.Log.i(tag, "DONE pass=$pass fail=$fail selectionOnly")
                 return@launch
             }
+            // ---- 浏览页新功能（2026-12-27）：切换/加载/筛选/独立页 ----
+            suspend fun waitBrowse(what: String) {
+                var waited = 0
+                while (browseLoading && waited < 900) { delay(100); waited++ }
+                check(!browseLoading) { "$what 浏览加载超时" }
+            }
+            step("browseSwitch") {
+                updateBrowseStandalone(false); updateBrowseMode(false); delay(400)
+                goTab(1); delay(500)
+                updateBrowseMode(true); delay(600)
+                waitBrowse("全部")
+                check(browseResults.isNotEmpty()) { "浏览无结果 err=$browseError" }
+                "browse=${browseResults.size} visibleZH=${browseVisibleResults.size} sources=${browseSources.size}"
+            }
+            step("browseFilters") {
+                val total = browseResults.size
+                val counts = mutableListOf<String>()
+                for (lang in BrowseLanguage.entries) {
+                    browseLanguage = lang; delay(250)
+                    counts += "${lang.label}=${browseVisibleResults.size}"
+                }
+                for (kind in BrowseKind.entries) {
+                    browseKind = kind; delay(250)
+                    counts += "${kind.label}=${browseVisibleResults.size}"
+                }
+                browseLanguage = BrowseLanguage.ALL; browseKind = BrowseKind.ALL
+                browseSource = browseSources.firstOrNull(); delay(250)
+                counts += "source=${browseVisibleResults.size}"
+                for (sort in SortMode.entries) {
+                    browseSort = sort; delay(250)
+                }
+                clearBrowseFilters(); delay(250)
+                check(browseLanguage == BrowseLanguage.ZH && !browseFilterActive) {
+                    "清除筛选未回默认汉语"
+                }
+                "total=$total " + counts.joinToString(" ")
+            }
+            step("browseTabs") {
+                updateBrowseFilter(1); delay(400); waitBrowse("热门")
+                val hot = browseResults.size
+                updateBrowseFilter(2); delay(400); waitBrowse("最新")
+                val latest = browseResults.size
+                updateBrowseFilter(0); delay(400); waitBrowse("全部")
+                check(hot > 0 && latest > 0 && browseResults.isNotEmpty()) {
+                    "热门/最新/全部有空 hot=$hot latest=$latest all=${browseResults.size} err=$browseError"
+                }
+                "hot=$hot latest=$latest all=${browseResults.size}"
+            }
+            step("browseStandalone") {
+                updateBrowseStandalone(true); delay(700)
+                goTab(2); delay(700) // 独立浏览页
+                goTab(1); delay(500) // 纯收藏
+                goTab(3); delay(600) // 我的
+                updateBrowseStandalone(false); delay(700)
+                goTab(1); delay(500)
+                "standalone on/off tabs ok mode=$browseMode"
+            }
+            step("homeHistorySwitch") {
+                repeat(4) { updateHomeHistoryVisible(it % 2 == 0); delay(200) }
+                updateHomeHistoryVisible(oHomeHistory)
+                "homeHistory restored=$homeHistoryVisible"
+            }
+            // 恢复浏览形态原状，后续 tourMinePages 认三标签
+            updateBrowseStandalone(false)
+            updateBrowseMode(oBrowseMode)
+            goTab(0); delay(500)
             step("minePages") { tourMinePages("hyper") }
             step("aboutLicense") {
                 goTab(2); delay(500)
@@ -505,6 +573,9 @@ HARNESS = r'''
             hiddenPanBrands = oHiddenBrands
             ruleHealth = oHealth
             if (onlyReachable != oOnly) setOnlyReachableFilter(oOnly)
+            updateBrowseStandalone(oBrowseStandalone)
+            updateBrowseMode(oBrowseMode)
+            updateHomeHistoryVisible(oHomeHistory)
             step("backupReject") {
                 // 备份恢复校验：坏包/版本不兼容拒绝且不伤现有数据
                 val rulesBefore = rules.size; val favBefore = favorites.size

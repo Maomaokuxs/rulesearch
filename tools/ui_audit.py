@@ -30,8 +30,8 @@ def read(rel):
 
 
 app = read("AppRoot.kt")
-mine = read("MineScreen.kt")
 search = read("SearchTab.kt")
+mine = read("MineScreen.kt")
 
 # 1. 二级页锁一级 Pager（2026-12-19：子菜单横滑穿透到收藏/搜索）
 check("pager-lock-state", "minePagerLocked" in app and "searchPageOpen" in app,
@@ -53,6 +53,15 @@ labels = re.findall(r'AppIconOption\("[^"]+",\s*"([^"]+)"', mine)
 bad = [x for x in labels if any(c in x for c in "腿拼")]
 check("icon-color-names", len(labels) == 9 and not bad,
       f"图标名应 9 个纯颜色名，现 {labels}")
+
+# 2b. 图标字形占高与清聆一致（2026-12-27）：清聆字形高占图标 72.7%，
+# 自适应可见区 72dp 内同占比 -> 108 画布内高 52.33dp，路径高 42 * 1.246。
+# 九款配色 + 默认前景同一缩放/居中，只缩放不改色形。
+_fg = sorted((ROOT / "android/app/src/main/res/drawable").glob("ic_launcher*_foreground.xml"))
+_transforms = [re.findall(r'android:(?:scaleX|scaleY|translateX|translateY)="([\d.]+)"', f.read_text()) for f in _fg]
+check("icon-glyph-scale", len(_fg) == 10 and all(
+    tr == ["1.246", "1.246", "17.87", "15.37"] for tr in _transforms),
+    f"图标前景缩放应 10 份统一 1.246 居中，现 {_transforms}")
 
 # 3. 自下而上弹窗底部不加模糊（2026-12-19）
 for rel in ["ResultSheet.kt", "sheets/FilterSheet.kt"]:
@@ -190,6 +199,11 @@ check("christmas-hat-title",
       "dayOfMonth in 24..26" in hat and "ChristmasTitle" in mine,
       "圣诞帽日期门控或标题接入被改")
 
+check("newyear-lantern-title",
+      "monthValue == 1 && today.dayOfMonth in 1..3" in hat
+      and "isNewYearSeason()" in hat,
+      "元旦灯笼日期门控（1月1-3日）被改")
+
 check("landscape-side-nav",
       "LocalLandscape" in app and "ClassicSideRail" in app
       and "vertical = landscape" in app,
@@ -232,6 +246,108 @@ check("announcement-spec",
       and "KEY_ANNOUNCEMENT_IMPORTANT_LAST" in vm
       and "!ann.important" in app,
       "公告规格被改回（类型/重要级/强制更新/范围）")
+
+# 17. 规则更新弹窗安装中/已安装禁用态配色（2026-12-27 用户报暗色反色异常：
+# 安装中曾用 primary 高亮，深色反白像仍可点；已安装灰底 outline 却配
+# onPrimary，深色黑字压 #404040 看不清。两态须灰底配 onSurface。）
+manage = read("ManageScreen.kt")
+check("update-dialog-installing-colors",
+      "if (installed || applying) MiuixTheme.colorScheme.outline" in manage
+      and "color = if (installed || applying)" in manage,
+      "更新弹窗安装中/已安装配色被改回（禁用态须灰底配 onSurface）")
+
+# 18. 商店批量安装与多选胶囊禁用态配色（2026-12-27 同类一并修：
+# 灰底 outline 曾配 onPrimary，深色黑字压深灰看不清，须 onSurface；
+# 多选胶囊横/竖两套都要带 enabled 门控。）
+check("disabled-state-colors",
+      "color = if (selected.isEmpty() || batchInstalling)" in store
+      and app.count("action.enabled && (primary || danger)") == 2,
+      "商店批量安装/多选胶囊禁用态配色被改回（灰底须配 onSurface）")
+
+# 19. 主页历史搜索开关（2026-12-27 用户定：默认开、落盘，关时主页
+# 三处布局都不显示历史；独立搜索页历史不受控制。）
+home = read("screens/HomeScreen.kt")
+search_page = read("screens/SearchPage.kt")
+check("home-history-switch",
+      "KEY_HOME_HISTORY_VISIBLE" in vm
+      and "getBoolean(KEY_HOME_HISTORY_VISIBLE, true)" in vm
+      and home.count("vm.homeHistoryVisible && vm.history.isNotEmpty()") == 3
+      and mine.count("vm.updateHomeHistoryVisible") >= 4
+      and "homeHistoryVisible" not in search_page,
+      "主页历史开关口径被改回（默认开/主页三处门控/搜索页不受控）")
+
+# 20. 收藏/浏览下拉切换（2026-12-27 用户定：标题旁下拉箭头、点任意
+# 位置关菜单不切换、底栏图标文字同步、收藏用现有图标；浏览全部/热门/
+# 最新胶囊，规则 browse_url 驱动。）
+fav = read("FavoritesScreen.kt")
+brand = read("Brand.kt")
+check("favorites-browse-switch",
+      "vm.updateBrowseMode(true)" in fav and "vm.updateBrowseMode(false)" in fav
+      and "menuOpen = false" in fav
+      and "BrowseContent" in fav
+      and app.count("browseMode = vm.browseMode") >= 3
+      and 'label = if (vm.browseMode && !vm.browseStandalone) "浏览" else "收藏"' in app
+      and "browse_one" in vm and "it.browse && it.enabledInFile" in vm,
+      "收藏/浏览切换口径被改回（下拉/点外关闭/底栏同步/browse_url）")
+
+# 21. 经典浅色色块与背景区分（2026-12-27 用户报默认色块像缺色：
+# cardGray 经典浅色曾与页面背景同为 #F2F3F5，须深一档。）
+# 22. 浏览筛选（2026-12-27 用户定：语言全部/汉语/英语/日语默认全部，
+# 类型磁力/网盘/全部，来源筛选，大小/时间排序；本地过滤不重新拉源。
+# 语言默认汉语，类型全档文案「全部」。）
+check("browse-filters",
+      "enum class BrowseLanguage" in vm and 'ALL("全部")' in vm
+      and "browseLanguageOf" in vm
+      and "enum class BrowseKind" in vm and 'ALL("全部")' in vm
+      and "mutableStateOf(BrowseLanguage.ZH)" in vm
+      and "browseLanguage != BrowseLanguage.ZH" in vm
+      and "browseVisibleResults" in vm and "browseSources" in vm
+      and "clearBrowseFilters" in vm
+      and "BrowseFilterSheet" in fav and "vm.browseVisibleResults" in fav
+      and "没有符合筛选的内容" in fav,
+      "浏览筛选口径被改回（语言/类型/来源/排序）")
+
+check("classic-cardgray-contrast",
+      "else -> Color(0xFFD8DDE6)" in brand
+      and brand.count("Color(0xFFF2F3F5)") == 1
+      and "Color(0xFF5B8DEF)" in mine,
+      "经典浅色 cardGray 与页面背景同色/默认色点画浅灰被改回")
+
+# 23. 浏览独立页与切换保持（2026-12-27 用户定：收藏/浏览切换落盘保持
+# 直到再改；设置「浏览页独立显示」默认关，开则底栏四项独立页，
+# 关则关闭独立恢复收藏页切换。）
+check("browse-standalone",
+      'KEY_BROWSE_MODE = "browse_mode"' in vm
+      and "getBoolean(KEY_BROWSE_MODE, false)" in vm
+      and "putBoolean(KEY_BROWSE_MODE, on)" in vm
+      and 'KEY_BROWSE_STANDALONE = "browse_standalone"' in vm
+      and "getBoolean(KEY_BROWSE_STANDALONE, false)" in vm
+      and "fun updateBrowseStandalone" in vm
+      and "fun ensureBrowseLoaded" in vm
+      and "pageCount = { if (vm.browseStandalone) 4 else 3 }" in app
+      and "browsePage = true" in app and "browsePage = if (vm.browseStandalone) false else null" in app
+      and "browsePage == null" in fav
+      and mine.count("浏览页独立显示") >= 2
+      and "vm.updateBrowseStandalone(!vm.browseStandalone)" in mine,
+      "浏览独立页/切换保持口径被改回")
+
+# 24. 主页合并一级菜单入口放外观下方 + 二级页三开关（2026-12-27 用户定：
+# 历史搜索/浏览页独立显示/预测性返回进主页二级页，外观页不再有预测性返回）
+check("home-group-on-mine",
+      'openPage("home")' in mine
+      and mine.count('title = "主页"') >= 2
+      and mine.index('title = "外观"') < mine.index('title = "主页"')
+      and "HomeSettingsPage" in mine
+      and mine.count('title = "历史搜索"') >= 2
+      and mine.count('title = "浏览页独立显示"') >= 2
+      and mine.count('title = "预测性返回"') == 2,
+      "主页入口/二级页三开关口径被改回")
+fav_text = read("FavoritesScreen.kt")
+check("browse-predictive-back",
+      "PredictiveBackPage(" in fav_text
+      and "menuOpen = false" in fav_text
+      and "showBrowseFilter = false" in fav_text,
+      "浏览/菜单/筛选预测性返回被改回")
 
 print()
 if failures:
