@@ -46,6 +46,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
@@ -110,6 +111,7 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Contacts
 import top.yukonga.miuix.kmp.icon.extended.FavoritesFill
+import top.yukonga.miuix.kmp.icon.extended.ListView
 import top.yukonga.miuix.kmp.icon.extended.Search
 import top.yukonga.miuix.kmp.theme.LocalContentColor
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -169,8 +171,10 @@ fun AppRoot(
     onInitialKeywordConsumed: () -> Unit = {},
     autoOpenDialog: Boolean = false,
 ) {
-    // 0=搜索，1=收藏，2=我的
-    val pagerState = rememberPagerState(pageCount = { 3 })
+    // 0=搜索，1=收藏，2=我的；浏览独立显示时 2=浏览、3=我的（底栏四项）
+    val pagerState = rememberPagerState(
+        pageCount = { if (vm.browseStandalone) 4 else 3 },
+    )
     val scope = rememberCoroutineScope()
     // tab 切换过渡：淡出 + 向目标方向轻移 -> 瞬间跳页（不经过中间页）-> 反向滑入 + 淡入，
     // FastOutSlowIn 缓动；从当前值起动画，快速连点取消前一个也不跳变
@@ -262,7 +266,19 @@ fun AppRoot(
 
     // 首页零规则提示请求打开规则商店：切到“我的”页，MineTab 再打开商店子页
     LaunchedEffect(vm.openStoreRequest) {
-        if (vm.openStoreRequest > 0) goTab(2)
+        if (vm.openStoreRequest > 0) goTab(if (vm.browseStandalone) 3 else 2)
+    }
+
+    // 独立浏览开关切换时「我的」索引 2↔3：当前在我的页（含外观设置里拨开关）
+    // 时跟随平移，不把人踢到浏览页；关独立恢复三标签切换形态。
+    var prevStandalone by remember { mutableStateOf(vm.browseStandalone) }
+    LaunchedEffect(vm.browseStandalone) {
+        if (vm.browseStandalone != prevStandalone) {
+            val was = prevStandalone
+            prevStandalone = vm.browseStandalone
+            if (!was && pagerState.currentPage == 2) pagerState.scrollToPage(3)
+            if (was && pagerState.currentPage == 3) pagerState.scrollToPage(2)
+        }
     }
 
     val context = LocalContext.current
@@ -451,7 +467,27 @@ fun AppRoot(
                                 .statusBarsPadding()
                                 .padding(bottom = solidInset),
                         ) {
-                            FavoritesTab(vm = vm)
+                            FavoritesTab(
+                                vm = vm,
+                                browsePage = if (vm.browseStandalone) false else null,
+                            )
+                        }
+                        2 -> if (vm.browseStandalone) {
+                            Box(
+                                modifier = Modifier.fillMaxSize()
+                                    .statusBarsPadding()
+                                    .padding(bottom = solidInset),
+                            ) {
+                                FavoritesTab(vm = vm, browsePage = true)
+                            }
+                        } else {
+                            MineTab(
+                                vm = vm,
+                                bottomInset = solidInset,
+                                onSecondaryChange = { mineSecondaryOpen = it },
+                                onPagerLockChange = { minePagerLocked = it },
+                                onTransitionChange = { mineTransitioning = it },
+                            )
                         }
                         // 我的：菜单在内部垫 insets，二级页整页盖满含状态栏区
                         else -> MineTab(
@@ -487,6 +523,8 @@ fun AppRoot(
                     glassFrozen = samplingFrozen,
                     selected = pagerState.currentPage,
                     selection = capsuleState.selection,
+                    browseMode = vm.browseMode,
+                    browseStandalone = vm.browseStandalone,
                     onSelect = { i ->
                         if (!secondaryLocked) {
                             registerTabClick(i)
@@ -499,6 +537,8 @@ fun AppRoot(
                 // 横屏经典：贴边侧栏
                 ClassicSideRail(
                     hyper = hyper,
+                    browseMode = vm.browseMode,
+                    browseStandalone = vm.browseStandalone,
                     selected = pagerState.currentPage,
                     onSelect = { i ->
                         if (!secondaryLocked) {
@@ -542,13 +582,33 @@ fun AppRoot(
                         NavigationBarItem(
                             selected = pagerState.currentPage == 1,
                             onClick = { registerTabClick(1); goTab(1) },
-                            icon = if (hyper) MiuixIcons.Demibold.FavoritesFill else Icons.Filled.FavoriteBorder,
-                            label = "收藏",
+                            icon = if (vm.browseMode && !vm.browseStandalone) {
+                                if (hyper) MiuixIcons.ListView else Icons.AutoMirrored.Filled.List
+                            } else if (hyper) {
+                                MiuixIcons.Demibold.FavoritesFill
+                            } else {
+                                Icons.Filled.FavoriteBorder
+                            },
+                            label = if (vm.browseMode && !vm.browseStandalone) "浏览" else "收藏",
                             colors = navColors,
                         )
+                        if (vm.browseStandalone) {
+                            NavigationBarItem(
+                                selected = pagerState.currentPage == 2,
+                                onClick = { registerTabClick(2); goTab(2) },
+                                icon = if (hyper) MiuixIcons.ListView
+                                    else Icons.AutoMirrored.Filled.List,
+                                label = "浏览",
+                                colors = navColors,
+                            )
+                        }
                         NavigationBarItem(
-                            selected = pagerState.currentPage == 2,
-                            onClick = { registerTabClick(2); goTab(2) },
+                            selected = pagerState.currentPage ==
+                                if (vm.browseStandalone) 3 else 2,
+                            onClick = {
+                                val i = if (vm.browseStandalone) 3 else 2
+                                registerTabClick(i); goTab(i)
+                            },
                             icon = if (hyper) MiuixIcons.Demibold.Contacts else Icons.Filled.Person,
                             label = "我的",
                             colors = navColors,
@@ -583,6 +643,8 @@ fun AppRoot(
                     glassFrozen = true,
                     selected = pagerState.currentPage,
                     selection = lastOverlaySelection,
+                    browseMode = vm.browseMode,
+                    browseStandalone = vm.browseStandalone,
                     onSelect = { },
                 )
             }
@@ -596,7 +658,7 @@ fun AppRoot(
                 val capsuleW = if (capsuleState.selection != null) {
                     screenW - 32.dp
                 } else {
-                    274.dp
+                    if (vm.browseStandalone) 320.dp else 274.dp
                 }
                 // 花图宽度等底栏宽：悬浮等胶囊宽，贴底等屏宽
                 val orchidW = if (floatingBar) capsuleW else screenW
@@ -728,13 +790,21 @@ private fun FloatingCapsuleBar(
     selection: CapsuleSelection?,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    browseMode: Boolean = false,
+    browseStandalone: Boolean = false,
 ) {
-    val tabs = listOf(
-        MiuixIcons.Demibold.Search to "搜索",
-        MiuixIcons.Demibold.FavoritesFill to "收藏",
-        MiuixIcons.Demibold.Contacts to "我的",
-    )
-    val tabWidth = 86.dp
+    val tabs = buildList {
+        add(MiuixIcons.Demibold.Search to "搜索")
+        if (browseMode && !browseStandalone) {
+            add(MiuixIcons.ListView to "浏览")
+        } else {
+            add(MiuixIcons.Demibold.FavoritesFill to "收藏")
+        }
+        if (browseStandalone) add(MiuixIcons.ListView to "浏览")
+        add(MiuixIcons.Demibold.Contacts to "我的")
+    }
+    // 四项时收窄单项，胶囊总宽不超小屏
+    val tabWidth = if (tabs.size > 3) 76.dp else 86.dp
     // 选中胶囊滑动：弹簧跟随当前标签
     val pillOffset by animateDpAsState(
         targetValue = tabWidth * selected,
@@ -777,7 +847,7 @@ private fun FloatingCapsuleBar(
         targetValue = when {
             vertical -> 68.dp
             selection != null -> screenWidth - 32.dp
-            else -> tabWidth * 3 + 16.dp
+            else -> tabWidth * tabs.size + 16.dp
         },
         animationSpec = capsuleSpring,
         label = "capsuleWidth",
@@ -786,7 +856,7 @@ private fun FloatingCapsuleBar(
         targetValue = when {
             vertical && selection != null ->
                 minOf(screenHeight - 32.dp, (118 + selection.actions.size * 52).dp)
-            vertical -> tabWidth * 3 + 16.dp
+            vertical -> tabWidth * tabs.size + 16.dp
             else -> 68.dp
         },
         animationSpec = capsuleSpring,
@@ -966,9 +1036,9 @@ private fun FloatingCapsuleBar(
                 ),
         )
         if (vertical) {
-            Column { CapsuleTabs(tabs, selected, vertical, hadSelection, onSelect) }
+            Column { CapsuleTabs(tabs, selected, vertical, hadSelection, onSelect, tabWidth) }
         } else {
-            Row { CapsuleTabs(tabs, selected, vertical, hadSelection, onSelect) }
+            Row { CapsuleTabs(tabs, selected, vertical, hadSelection, onSelect, tabWidth) }
         }
         if (false) {
         Row {
@@ -1026,6 +1096,7 @@ private fun CapsuleTabs(
     vertical: Boolean,
     hadSelection: Boolean,
     onSelect: (Int) -> Unit,
+    tabWidth: androidx.compose.ui.unit.Dp = 86.dp,
 ) {
     tabs.forEachIndexed { i, (icon, label) ->
         val isSelected = i == selected
@@ -1040,8 +1111,8 @@ private fun CapsuleTabs(
         Column(
             modifier = Modifier
                 .capsuleStaggerIn(i, hadSelection)
-                .width(if (vertical) 52.dp else 86.dp)
-                .height(if (vertical) 86.dp else 52.dp)
+                .width(if (vertical) 52.dp else tabWidth)
+                .height(if (vertical) tabWidth else 52.dp)
                 .clip(CircleShape)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
@@ -1072,12 +1143,25 @@ private fun ClassicSideRail(
     hyper: Boolean,
     selected: Int,
     onSelect: (Int) -> Unit,
+    browseMode: Boolean = false,
+    browseStandalone: Boolean = false,
 ) {
-    val items = listOf(
-        Triple(Icons.Filled.Search, MiuixIcons.Demibold.Search, "搜索"),
-        Triple(Icons.Filled.FavoriteBorder, MiuixIcons.Demibold.FavoritesFill, "收藏"),
-        Triple(Icons.Filled.Person, MiuixIcons.Demibold.Contacts, "我的"),
-    )
+    val items = buildList {
+        add(Triple(Icons.Filled.Search, MiuixIcons.Demibold.Search, "搜索"))
+        if (browseMode && !browseStandalone) {
+            add(Triple(Icons.AutoMirrored.Filled.List, MiuixIcons.ListView, "浏览"))
+        } else {
+            add(Triple(
+                Icons.Filled.FavoriteBorder,
+                MiuixIcons.Demibold.FavoritesFill,
+                "收藏",
+            ))
+        }
+        if (browseStandalone) {
+            add(Triple(Icons.AutoMirrored.Filled.List, MiuixIcons.ListView, "浏览"))
+        }
+        add(Triple(Icons.Filled.Person, MiuixIcons.Demibold.Contacts, "我的"))
+    }
     Row(modifier = Modifier.fillMaxHeight()) {
         Column(
             modifier = Modifier.width(84.dp).fillMaxHeight()
@@ -1195,7 +1279,8 @@ private fun CapsuleSelectionContent(
                     primary -> MiuixTheme.colorScheme.primary
                     else -> MiuixTheme.colorScheme.onSurface.copy(alpha = 0.08f)
                 }
-                val fg = if (primary || danger) {
+                // 禁用态灰底时文字须 onSurface，不能配 onPrimary
+                val fg = if (action.enabled && (primary || danger)) {
                     MiuixTheme.colorScheme.onPrimary
                 } else {
                     MiuixTheme.colorScheme.onSurface
@@ -1269,8 +1354,12 @@ private fun CapsuleSelectionContent(
                 primary -> MiuixTheme.colorScheme.primary.copy(alpha = if (liquid) 0.88f else 1f)
                 else -> MiuixTheme.colorScheme.onSurface.copy(alpha = 0.08f)
             }
-            val fg = if (primary || danger) MiuixTheme.colorScheme.onPrimary
-                else MiuixTheme.colorScheme.onSurface
+            // 禁用态灰底时文字须 onSurface，不能配 onPrimary
+            val fg = if (action.enabled && (primary || danger)) {
+                MiuixTheme.colorScheme.onPrimary
+            } else {
+                MiuixTheme.colorScheme.onSurface
+            }
             Row(
                 modifier = Modifier.weight(1f).capsuleStaggerIn(actionIndex + 1).height(44.dp)
                     .clip(CircleShape)

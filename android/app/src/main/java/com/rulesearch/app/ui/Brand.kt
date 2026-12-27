@@ -44,7 +44,8 @@ fun cardGray(): Color = when {
     LocalUiStyle.current == UiStyle.HYPER ->
         if (LocalIsDark.current) Color(0xFF2A2A2D) else Color(0xFFF5F5F7)
     LocalIsDark.current -> Color(0xFF3F3F3F)
-    else -> Color(0xFFF2F3F5)
+    // 经典浅色不能与页面背景 #F2F3F5 同色，否则色块像缺色（2026-12-27 用户反馈）
+    else -> Color(0xFFD8DDE6)
 }
 
 /** 页面背景：经典深色纯黑 / 浅色浅灰；澎湃浅 #F5F5F7 / 深 #101010。 */

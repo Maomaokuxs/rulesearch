@@ -152,6 +152,10 @@ data class RuleUi(
     val hasUpdateUrl: Boolean = false,
     /** 规则文件里 enabled:false（仍展示管理，只是不参与搜索） */
     val enabledInFile: Boolean = true,
+    /** 支持无关键词浏览（规则带 browse_url） */
+    val browse: Boolean = false,
+    /** 支持浏览热门（规则带 browse_hot_url） */
+    val browseHot: Boolean = false,
 )
 
 /** 链接归一：同磁力不同参数、同分享带追踪参数都认作同一条（收藏/足迹/去重用）。 */
@@ -297,6 +301,49 @@ enum class SortMode(val label: String) {
     SIZE_ASC("大小 ↑"),
     TIME_DESC("时间 ↓"),
     SOURCE("来源"),
+}
+
+/** 浏览语言筛选（按标题文字判定，默认汉语）。 */
+enum class BrowseLanguage(val label: String) {
+    ALL("全部"),
+    ZH("汉语"),
+    EN("英语"),
+    JA("日语"),
+}
+
+/** 浏览类型筛选。 */
+enum class BrowseKind(val label: String) {
+    ALL("全部"),
+    MAGNET("磁力"),
+    PAN("网盘"),
+}
+
+/**
+ * 按标题判定语言：先认显式标记（中字/CHS 等），再认文字系统
+ * （假名=日语、汉字=汉语、拉丁字母=英语）；判定不出返回 null，
+ * 只在「全部」档显示。纯汉字日文标题会归汉语，属已知取舍。
+ */
+fun browseLanguageOf(title: String): BrowseLanguage? {
+    val t = title.lowercase(Locale.ROOT)
+    if (listOf("简体", "繁体", "简中", "繁中", "中文", "中字", "国语", "汉语",
+            "chs", "cht", "双语").any { it in t }) return BrowseLanguage.ZH
+    if (listOf("english", "[eng]", " eng ").any { it in t }) return BrowseLanguage.EN
+    if ("日本語" in t || "日语" in t || "日文" in t) return BrowseLanguage.JA
+    var hasHan = false
+    var hasLatin = false
+    for (c in title) {
+        when {
+            c in '\u3040'..'\u30FF' || c in '\uFF66'..'\uFF9D' ->
+                return BrowseLanguage.JA
+            c in '\u4E00'..'\u9FFF' -> hasHan = true
+            c in 'a'..'z' || c in 'A'..'Z' -> hasLatin = true
+        }
+    }
+    return when {
+        hasHan -> BrowseLanguage.ZH
+        hasLatin -> BrowseLanguage.EN
+        else -> null
+    }
 }
 
 /** 文件大小筛选。 */
@@ -621,6 +668,9 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         private set
     /** 预测性返回开关（默认关，直接横移退出；打开才缩放预览） */
     var predictiveBack by mutableStateOf(prefs.getBoolean(KEY_PREDICTIVE_BACK, false))
+        private set
+    /** 主页历史搜索开关（默认开，落盘）：关时主页不显示历史；独立搜索页历史不受影响。 */
+    var homeHistoryVisible by mutableStateOf(prefs.getBoolean(KEY_HOME_HISTORY_VISIBLE, true))
         private set
     /** 应用字体（MiSans/系统，持久化，重启仍保持；默认 MiSans） */
     var appFont by mutableStateOf(AppFont.fromKey(prefs.getString(KEY_APP_FONT, null)))
@@ -1780,6 +1830,8 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
                     version = o.optString("version"),
                     hasUpdateUrl = o.optBoolean("has_update_url"),
                     enabledInFile = o.optBoolean("enabled", true),
+                    browse = o.optBoolean("browse", false),
+                    browseHot = o.optBoolean("browse_hot", false),
                 )
             }.distinctBy { it.name }
             loaded = true
@@ -2000,6 +2052,202 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
     fun removeFavorite(url: String) {
         favorites = favorites.filter { normalizeUrl(it.url) != normalizeUrl(url) }
         saveFavorites()
+    }
+
+    // ===== 浏览（收藏页下拉切换，无关键词自由浏览） =====
+
+    /** 收藏页当前形态：false=收藏，true=浏览（底栏图标/文字同步）；
+     *  落盘保持，切换后一直保持直到再改（2026-12-27 用户定）。 */
+    var browseMode by mutableStateOf(prefs.getBoolean(KEY_BROWSE_MODE, false))
+        private set
+    /** 浏览页独立显示（默认关，落盘）：开则底栏四项（搜索/收藏/浏览/我的），
+     *  收藏页不再切换；关则关闭独立、恢复收藏页内切换（2026-12-27 用户定）。 */
+    var browseStandalone by mutableStateOf(prefs.getBoolean(KEY_BROWSE_STANDALONE, false))
+        private set
+    /** 浏览筛选：0=全部 1=热门 2=最新 */
+    var browseFilter by mutableIntStateOf(0)
+        private set
+    var browseResults by mutableStateOf<List<SearchResultUi>>(emptyList())
+        private set
+    var browseLoading by mutableStateOf(false)
+        private set
+    var browseError by mutableStateOf<String?>(null)
+        private set
+    /** 浏览筛选：语言（默认汉语）/ 类型 / 来源（null=全部来源）/ 排序，本地过滤不重新拉源 */
+    var browseLanguage by mutableStateOf(BrowseLanguage.ZH)
+    var browseKind by mutableStateOf(BrowseKind.ALL)
+    var browseSource by mutableStateOf<String?>(null)
+    var browseSort by mutableStateOf(SortMode.DEFAULT)
+
+    /** 当前浏览结果里出现过的来源（按混排出现顺序，筛选框用） */
+    val browseSources: List<String>
+        get() = browseResults.map { it.source }.distinct()
+
+    val browseFilterActive: Boolean
+        get() = browseLanguage != BrowseLanguage.ZH ||
+            browseKind != BrowseKind.ALL ||
+            browseSource != null ||
+            browseSort != SortMode.DEFAULT
+
+    /** 浏览结果经语言/类型/来源筛选与大小/时间排序后的可见列表 */
+    val browseVisibleResults: List<SearchResultUi>
+        get() {
+            val filtered = browseResults.filter { r ->
+                (browseLanguage == BrowseLanguage.ALL ||
+                    browseLanguageOf(r.title) == browseLanguage) &&
+                    (browseKind == BrowseKind.ALL ||
+                        (browseKind == BrowseKind.MAGNET) == (r.kind == "magnet")) &&
+                    (browseSource == null || r.source == browseSource)
+            }
+            return when (browseSort) {
+                SortMode.SIZE_DESC ->
+                    filtered.sortedByDescending { parseSizeBytes(it.size) ?: -1L }
+                SortMode.SIZE_ASC ->
+                    filtered.sortedBy { parseSizeBytes(it.size) ?: Long.MAX_VALUE }
+                SortMode.TIME_DESC ->
+                    filtered.sortedByDescending { parseTimeMs(it.time) ?: -1L }
+                else -> filtered
+            }
+        }
+
+    fun clearBrowseFilters() {
+        browseLanguage = BrowseLanguage.ZH
+        browseKind = BrowseKind.ALL
+        browseSource = null
+        browseSort = SortMode.DEFAULT
+    }
+
+    private var browseJob: Job? = null
+    private var browseGen = 0
+    private var browseLoadedFilter = -1
+
+    fun updateBrowseMode(on: Boolean) {
+        browseMode = on
+        prefs.edit().putBoolean(KEY_BROWSE_MODE, on).apply()
+        if (on) ensureBrowseLoaded()
+    }
+
+    /** 浏览页可见时确保已加载（独立页/重启后保持浏览形态都走这里）。 */
+    fun ensureBrowseLoaded() {
+        if (browseLoadedFilter != browseFilter && !browseLoading) loadBrowse()
+    }
+
+    fun updateBrowseStandalone(v: Boolean) {
+        browseStandalone = v
+        prefs.edit().putBoolean(KEY_BROWSE_STANDALONE, v).apply()
+        if (v) ensureBrowseLoaded()
+    }
+
+    fun updateBrowseFilter(f: Int) {
+        if (f == browseFilter && browseLoadedFilter == f) return
+        browseFilter = f
+        loadBrowse()
+    }
+
+    fun refreshBrowse() = loadBrowse()
+
+    /** 并发拉各浏览源（只认已启用且带 browse_url 的规则），按源轮转混排。 */
+    private fun loadBrowse() {
+        browseJob?.cancel()
+        val gen = ++browseGen
+        val filter = browseFilter
+        browseLoading = true
+        browseError = null
+        browseJob = viewModelScope.launch {
+            try {
+                if (rules.isEmpty()) loadRules()
+                var targets = rules.filter {
+                    it.browse && it.enabledInFile && it.name !in disabledRules
+                }
+                if (targets.isEmpty()) {
+                    // 已装规则多半是加 browse_url 之前的旧版：静默拉规则更新，
+                    // 只应用带浏览地址且未被本地改过的，用户不用去商店手动更新
+                    val updates = checkRuleUpdates().filter {
+                        !it.isNew && !it.localModified && it.error == null &&
+                            it.newYaml.contains("browse_url")
+                    }
+                    var applied = false
+                    for (u in updates) {
+                        if (applyRuleUpdate(u.name, u.newYaml, u.file)) applied = true
+                    }
+                    if (applied) {
+                        targets = rules.filter {
+                            it.browse && it.enabledInFile && it.name !in disabledRules
+                        }
+                    }
+                }
+                // (规则名, 模式)：全部=最新全源+热门源的热门；热门=只热门；最新=只最新
+                val jobs = when (filter) {
+                    1 -> targets.filter { it.browseHot }.map { it.name to "hot" }
+                    2 -> targets.map { it.name to "latest" }
+                    else -> targets.map { it.name to "latest" } +
+                        targets.filter { it.browseHot }.map { it.name to "hot" }
+                }
+                if (jobs.isEmpty()) {
+                    if (browseGen == gen) {
+                        browseResults = emptyList()
+                        browseError = "没有可浏览的搜索源，请先在规则商店安装或更新规则"
+                        browseLoadedFilter = filter
+                    }
+                    return@launch
+                }
+                val semaphore = Semaphore(8)
+                val perSource = jobs.map { (name, mode) ->
+                    async {
+                        try {
+                            val jsonStr = semaphore.withPermit {
+                                withContext(Dispatchers.IO) {
+                                    Python.getInstance()
+                                        .getModule("engine_bridge")
+                                        .callAttr("browse_one", name, mode)
+                                        .toString()
+                                }
+                            }
+                            val o = JSONObject(jsonStr)
+                            if (o.isNull("error") || o.optString("error").isEmpty()) {
+                                parseResultArray(o.optJSONArray("results"))
+                            } else {
+                                emptyList()
+                            }
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            emptyList()
+                        }
+                    }
+                }.awaitAll()
+                if (browseGen != gen) return@launch
+                // 按源轮转混排 + url 去重，避免单源霸屏
+                val seen = mutableSetOf<String>()
+                val mixed = mutableListOf<SearchResultUi>()
+                var idx = 0
+                while (mixed.size < 400) {
+                    var added = false
+                    for (list in perSource) {
+                        if (idx < list.size) {
+                            added = true
+                            val r = list[idx]
+                            if (seen.add(normalizeUrl(r.url))) mixed.add(r)
+                        }
+                    }
+                    if (!added) break
+                    idx++
+                }
+                browseResults = mixed
+                // 换档后已选来源可能不在新结果里，失效就回到全部来源
+                if (browseSource != null && mixed.none { it.source == browseSource }) {
+                    browseSource = null
+                }
+                browseLoadedFilter = filter
+                if (mixed.isEmpty()) browseError = "浏览加载失败，请检查网络后重试"
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (browseGen == gen) browseError = "浏览加载失败，请检查网络后重试"
+            } finally {
+                if (browseGen == gen) browseLoading = false
+            }
+        }
     }
 
     private fun saveFavorites() {
@@ -3054,6 +3302,11 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         prefs.edit().putBoolean(KEY_PREDICTIVE_BACK, v).apply()
     }
 
+    fun updateHomeHistoryVisible(v: Boolean) {
+        homeHistoryVisible = v
+        prefs.edit().putBoolean(KEY_HOME_HISTORY_VISIBLE, v).apply()
+    }
+
     /** 切换应用字体：appFont 是 State，根部 Typography 立即换字体。 */
     fun setFont(font: AppFont) {
         appFont = font
@@ -3195,6 +3448,9 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         private const val KEY_GLASS_EFFECT = "glass_effect"
         private const val KEY_GLASS_GLOBAL = "glass_global"
         private const val KEY_PREDICTIVE_BACK = "predictive_back"
+        private const val KEY_HOME_HISTORY_VISIBLE = "home_history_visible"
+        private const val KEY_BROWSE_MODE = "browse_mode"
+        private const val KEY_BROWSE_STANDALONE = "browse_standalone"
         private const val KEY_BACKGROUND_MASK = "background_mask"
         private const val KEY_APP_FONT = "app_font"
         private const val KEY_AUTO_CHECK_UPDATE = "auto_check_update"

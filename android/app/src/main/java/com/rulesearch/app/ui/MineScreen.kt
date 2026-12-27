@@ -306,6 +306,7 @@ fun MineTab(
             onStore = { openPage("store") },
             onBlocklist = { openPage("blocklist") },
             onAppearance = { openPage("appearance") },
+            onHome = { openPage("home") },
             onBackup = { openPage("backup") },
             onSponsor = { openPage("sponsor") },
             onAbout = { openPage("about") },
@@ -509,6 +510,7 @@ fun MineTab(
                                 "store" -> MineSubPage(onBack = goBack) { RuleStoreScreen(vm = vm) }
                                 "blocklist" -> MineSubPage(onBack = goBack) { BlocklistPage(vm = vm) }
                                 "appearance" -> MineSubPage(onBack = goBack) { AppearancePage(vm = vm) }
+                                "home" -> MineSubPage(onBack = goBack) { HomeSettingsPage(vm = vm) }
                                 "backup" -> MineSubPage(onBack = goBack) { BackupPage(vm = vm) }
                                 "sponsor" -> MineSubPage(onBack = goBack) { SponsorPage() }
                                 "about" -> MineSubPage(onBack = goBack) { AboutPage(vm = vm, onLicense = { openPage("license") }) }
@@ -582,13 +584,14 @@ private fun MineMenu(
     onStore: () -> Unit,
     onBlocklist: () -> Unit,
     onAppearance: () -> Unit,
+    onHome: () -> Unit,
     onBackup: () -> Unit,
     onSponsor: () -> Unit,
     onAbout: () -> Unit,
     onUpdate: () -> Unit,
 ) {
     if (LocalUiStyle.current == UiStyle.HYPER) {
-        MineMenuHyper(vm, scrollState, onFootprints, onRules, onStore, onBlocklist, onAppearance, onBackup, onSponsor, onAbout, onUpdate)
+        MineMenuHyper(vm, scrollState, onFootprints, onRules, onStore, onBlocklist, onAppearance, onHome, onBackup, onSponsor, onAbout, onUpdate)
         return
     }
     val health = vm.ruleHealth
@@ -686,6 +689,13 @@ private fun MineMenu(
                         )
                     },
                 )
+            }
+            },
+            {
+            // 主页入口（2026-12-27 用户定：合并成一级菜单入口放外观下方，
+            // 二级页含历史搜索/浏览页独立显示/预测性返回）
+            MineCard(onClick = onHome) {
+                MineMenuRow(title = "主页", trailing = null)
             }
             },
             {
@@ -920,6 +930,7 @@ private fun MineMenuHyper(
     onStore: () -> Unit,
     onBlocklist: () -> Unit,
     onAppearance: () -> Unit,
+    onHome: () -> Unit,
     onBackup: () -> Unit,
     onSponsor: () -> Unit,
     onAbout: () -> Unit,
@@ -1011,6 +1022,15 @@ private fun MineMenuHyper(
                 )
                 },
                 {
+                // 主页入口放外观下方（2026-12-27 用户定）
+                HyperMenuRow(
+                    icon = MiuixIcons.Settings,
+                    title = "主页",
+                    summary = "历史搜索 / 浏览页 / 返回动画",
+                    onClick = onHome,
+                )
+                },
+                {
                 HyperMenuRow(
                     icon = MiuixIcons.Layers,
                     title = "备份",
@@ -1089,6 +1109,124 @@ private fun MineSubPage(onBack: () -> Unit, content: @Composable () -> Unit) {
         Box(modifier = Modifier.fillMaxSize().weight(1f).padding(top = 12.dp)) {
             content()
         }
+    }
+}
+
+/**
+ * 主页二级页（2026-12-27 用户定）：一级菜单入口在外观下方，
+ * 页内含历史搜索、浏览页独立显示、预测性返回三项开关。
+ */
+@Composable
+private fun HomeSettingsPage(vm: SearchViewModel) {
+    if (LocalUiStyle.current == UiStyle.HYPER) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            Text(
+                text = "主页",
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 32.sp,
+                modifier = Modifier.padding(start = 24.dp, top = 12.dp, bottom = 16.dp),
+            )
+            Column(
+                modifier = Modifier.weight(1f).fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp),
+            ) {
+                HyperGroupCard {
+                    HyperMenuRow(
+                        icon = MiuixIcons.Timer,
+                        title = "历史搜索",
+                        summary = "在主页显示历史搜索，搜索页不受影响",
+                        onClick = { vm.updateHomeHistoryVisible(!vm.homeHistoryVisible) },
+                        trailing = {
+                            Switch(
+                                checked = vm.homeHistoryVisible,
+                                onCheckedChange = { vm.updateHomeHistoryVisible(it) },
+                            )
+                        },
+                    )
+                    HyperMenuRow(
+                        icon = MiuixIcons.ListView,
+                        title = "浏览页独立显示",
+                        summary = "开启后底栏单独显示浏览，关闭后在收藏页切换",
+                        onClick = { vm.updateBrowseStandalone(!vm.browseStandalone) },
+                        trailing = {
+                            Switch(
+                                checked = vm.browseStandalone,
+                                onCheckedChange = { vm.updateBrowseStandalone(it) },
+                            )
+                        },
+                    )
+                    HyperMenuRow(
+                        icon = MiuixIcons.Layers,
+                        title = "预测性返回",
+                        summary = "返回时缩放预览下层，关掉直接横移退出",
+                        onClick = { vm.updatePredictiveBack(!vm.predictiveBack) },
+                        trailing = {
+                            Switch(
+                                checked = vm.predictiveBack,
+                                onCheckedChange = { vm.updatePredictiveBack(it) },
+                            )
+                        },
+                    )
+                }
+                Spacer(modifier = Modifier.height(24.dp + LocalFloatingBarInset.current))
+            }
+        }
+        return
+    }
+    Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        Text(
+            text = "主页",
+            fontWeight = FontWeight.ExtraBold,
+            fontSize = 32.sp,
+            modifier = Modifier.padding(start = 24.dp, top = 12.dp, bottom = 16.dp),
+        )
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                .clip(glassCardShape(16.dp))
+                .background(cardBackground())
+                .glassEdge(glassCardShape(16.dp)),
+        ) {
+            MineMenuRow(
+                title = "历史搜索",
+                trailing = {
+                    Switch(
+                        checked = vm.homeHistoryVisible,
+                        onCheckedChange = { vm.updateHomeHistoryVisible(it) },
+                    )
+                },
+                onClick = { vm.updateHomeHistoryVisible(!vm.homeHistoryVisible) },
+            )
+            Box(
+                modifier = Modifier.fillMaxWidth().padding(start = 16.dp)
+                    .height(0.5.dp).background(MiuixTheme.colorScheme.outline),
+            )
+            MineMenuRow(
+                title = "浏览页独立显示",
+                trailing = {
+                    Switch(
+                        checked = vm.browseStandalone,
+                        onCheckedChange = { vm.updateBrowseStandalone(it) },
+                    )
+                },
+                onClick = { vm.updateBrowseStandalone(!vm.browseStandalone) },
+            )
+            Box(
+                modifier = Modifier.fillMaxWidth().padding(start = 16.dp)
+                    .height(0.5.dp).background(MiuixTheme.colorScheme.outline),
+            )
+            MineMenuRow(
+                title = "预测性返回",
+                trailing = {
+                    Switch(
+                        checked = vm.predictiveBack,
+                        onCheckedChange = { vm.updatePredictiveBack(it) },
+                    )
+                },
+                onClick = { vm.updatePredictiveBack(!vm.predictiveBack) },
+            )
+        }
+        Spacer(modifier = Modifier.height(24.dp + LocalFloatingBarInset.current))
     }
 }
 
@@ -1256,33 +1394,6 @@ private fun AppearancePage(vm: SearchViewModel) {
         }
         Spacer(modifier = Modifier.height(16.dp))
 },
-{
-        // 返回动画组：预测性返回开关（关掉直接横移退出）
-        Text(
-            text = "返回动画",
-            fontWeight = FontWeight.Medium,
-            fontSize = 17.sp,
-            color = MiuixTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(start = 32.dp, bottom = 8.dp),
-        )
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
-                .clip(glassCardShape(16.dp))
-                .background(cardBackground())
-                .glassEdge(glassCardShape(16.dp)),
-        ) {
-            MineMenuRow(
-                title = "预测性返回",
-                trailing = {
-                    Switch(
-                        checked = vm.predictiveBack,
-                        onCheckedChange = { vm.updatePredictiveBack(it) },
-                    )
-                },
-                onClick = { vm.updatePredictiveBack(!vm.predictiveBack) },
-            )
-        }
-}
         )
         if (LocalLandscape.current) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(0.dp), verticalAlignment = Alignment.Top) {
@@ -1452,7 +1563,14 @@ private fun AccentColorRow(vm: SearchViewModel) {
                                 .clip(CircleShape)
                                 .background(
                                     accent.colorArgb?.let { Color(it) }
-                                        ?: MiuixTheme.colorScheme.outline
+                                        // 默认色点须画真实默认高亮色（经典蓝/Miuix黑白），
+                                        // 画 outline 浅灰与背景分不开像缺色（2026-12-27 用户反馈）
+                                        ?: if (LocalUiStyle.current == UiStyle.HYPER) {
+                                            if (LocalIsDark.current) Color(0xFFF2F2F4)
+                                            else Color(0xFF141414)
+                                        } else {
+                                            Color(0xFF5B8DEF)
+                                        }
                                 )
                                 .border(1.dp, MiuixTheme.colorScheme.outline, CircleShape),
                         )
@@ -1809,28 +1927,7 @@ private fun AppearanceHyper(vm: SearchViewModel) {
                     AppIconGroup()
                 }
             }
-            // 返回动画：预测性返回开关（关掉直接横移退出）
 },
-{
-            SmallTitle(
-                text = "返回动画",
-                insideMargin = PaddingValues(start = 4.dp, top = 16.dp, bottom = 8.dp),
-            )
-            HyperGroupCard {
-                HyperMenuRow(
-                    icon = MiuixIcons.Layers,
-                    title = "预测性返回",
-                    summary = "返回时缩放预览下层，关掉直接横移退出",
-                    onClick = { vm.updatePredictiveBack(!vm.predictiveBack) },
-                    trailing = {
-                        Switch(
-                            checked = vm.predictiveBack,
-                            onCheckedChange = { vm.updatePredictiveBack(it) },
-                        )
-                    },
-                )
-            }
-}
             )
             if (LocalLandscape.current) {
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top) {

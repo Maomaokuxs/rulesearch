@@ -130,8 +130,11 @@ def _run_hook(rule: Rule, html: str, keyword: str, deadline=None) -> list[Search
     return out
 
 
-def run_rule(rule: Rule, keyword: str) -> tuple[list[SearchResult], str | None]:
-    """执行单条规则，返回 (结果, 错误信息)。永不抛异常。"""
+def run_rule(rule: Rule, keyword: str, url_override: str = "") -> tuple[list[SearchResult], str | None]:
+    """执行单条规则，返回 (结果, 错误信息)。永不抛异常。
+
+    url_override 非空时用它代替 request.url（浏览页无关键词列表）。
+    """
     try:
         req = rule.request
         # 每条规则都有总时限（默认 35 秒，规则可调 total_timeout）：
@@ -142,7 +145,7 @@ def run_rule(rule: Rule, keyword: str) -> tuple[list[SearchResult], str | None]:
         read_timeout = min(60.0, max(1.0, float(req.get("timeout") or 20)))
         resp = new_session(req.get("headers")).request(
             str(req.get("method", "GET")).upper(),
-            build_url(rule, keyword),
+            url_override or build_url(rule, keyword),
             timeout=(5, read_timeout),
             params=_subst_keyword(req.get("params"), keyword),
             data=_subst_keyword(req.get("data"), keyword),

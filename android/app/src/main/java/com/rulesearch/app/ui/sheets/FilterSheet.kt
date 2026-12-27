@@ -26,6 +26,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.rulesearch.app.BrowseKind
+import com.rulesearch.app.BrowseLanguage
 import com.rulesearch.app.PAN_BRAND_DEFS
 import com.rulesearch.app.SearchViewModel
 import com.rulesearch.app.SortMode
@@ -176,6 +178,118 @@ internal fun FilterSheet(vm: SearchViewModel, onDismiss: () -> Unit) {
                     fontWeight = FontWeight.Medium,
                 )
             }
+        }
+    }
+}
+
+/**
+ * 浏览筛选 bottom sheet：语言（全部/汉语/英语/日语）+ 类型（全部/磁力/网盘）
+ * + 来源 + 排序（默认/大小/时间）。全部本地过滤，点选即生效不关 sheet。
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun BrowseFilterSheet(vm: SearchViewModel, onDismiss: () -> Unit) {
+    ModalBottomSheet(
+        sheetMaxWidth = 600.dp,
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MiuixTheme.colorScheme.surface,
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "筛选",
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier.weight(1f),
+                )
+                if (vm.browseFilterActive) {
+                    Text(
+                        text = "清除筛选",
+                        fontSize = 14.sp,
+                        color = MiuixTheme.colorScheme.primary,
+                        modifier = Modifier.clip(RoundedCornerShape(8.dp))
+                            .clickable { vm.clearBrowseFilters() }
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                    )
+                }
+            }
+            FilterSectionLabel("语言")
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(bottom = 4.dp),
+            ) {
+                BrowseLanguage.entries.forEach { lang ->
+                    FilterChip(
+                        label = lang.label,
+                        selected = vm.browseLanguage == lang,
+                        onClick = { vm.browseLanguage = lang },
+                    )
+                }
+            }
+            FilterSectionLabel("类型")
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(bottom = 4.dp),
+            ) {
+                BrowseKind.entries.forEach { kind ->
+                    FilterChip(
+                        label = kind.label,
+                        selected = vm.browseKind == kind,
+                        onClick = { vm.browseKind = kind },
+                    )
+                }
+            }
+            if (vm.browseSources.isNotEmpty()) {
+                FilterSectionLabel("来源")
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(bottom = 4.dp),
+                ) {
+                    item {
+                        FilterChip(
+                            label = "全部来源",
+                            selected = vm.browseSource == null,
+                            onClick = { vm.browseSource = null },
+                        )
+                    }
+                    items(vm.browseSources, key = { it }) { source ->
+                        FilterChip(
+                            label = source,
+                            selected = vm.browseSource == source,
+                            onClick = { vm.browseSource = source },
+                        )
+                    }
+                }
+            }
+            FilterSectionLabel("排序")
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(bottom = 12.dp),
+            ) {
+                listOf(
+                    SortMode.DEFAULT, SortMode.SIZE_DESC,
+                    SortMode.SIZE_ASC, SortMode.TIME_DESC,
+                ).forEach { mode ->
+                    FilterChip(
+                        label = mode.label,
+                        selected = vm.browseSort == mode,
+                        onClick = { vm.browseSort = mode },
+                    )
+                }
+            }
+            Text(
+                text = "共 ${vm.browseVisibleResults.size} 条",
+                fontSize = 13.sp,
+                color = MiuixTheme.colorScheme.secondary,
+            )
         }
     }
 }

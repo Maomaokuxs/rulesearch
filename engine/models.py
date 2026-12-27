@@ -36,4 +36,6 @@ class Rule:
     request: dict = field(default_factory=dict)
     parse: dict = field(default_factory=dict)
     hook: str | None = None  # "module:func"，复杂站点用 Python 钩子解析
+    browse_url: str = ""  # 无关键词浏览（最新）地址，空=不支持浏览
+    browse_hot_url: str = ""  # 浏览热门地址，空=无热门
     path: str = ""

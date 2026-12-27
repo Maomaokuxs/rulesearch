@@ -46,6 +46,11 @@ def validate(data: dict, path: str) -> Rule:
         and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*:[A-Za-z_][A-Za-z0-9_]*", hook)
     ):
         raise ValueError("hook 必须是 模块名:函数名 格式")
+    browse_url = data.get("browse_url") or ""
+    browse_hot_url = data.get("browse_hot_url") or ""
+    for key, val in (("browse_url", browse_url), ("browse_hot_url", browse_hot_url)):
+        if val and not (isinstance(val, str) and val.startswith(("http://", "https://"))):
+            raise ValueError(f"{key} 必须是 http(s) 地址")
     enabled = data.get("enabled", True)
     if isinstance(enabled, str):
         enabled = enabled.strip().lower() not in ("false", "0", "no", "off", "")
@@ -57,6 +62,8 @@ def validate(data: dict, path: str) -> Rule:
         request=req,
         parse=parse,
         hook=hook,
+        browse_url=browse_url if isinstance(browse_url, str) else "",
+        browse_hot_url=browse_hot_url if isinstance(browse_hot_url, str) else "",
         path=path,
     )
 

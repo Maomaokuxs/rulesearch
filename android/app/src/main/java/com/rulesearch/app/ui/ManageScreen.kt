@@ -1081,7 +1081,10 @@ private fun UpdateDialog(
                                 modifier = Modifier.padding(start = 12.dp)
                                     .clip(RoundedCornerShape(8.dp))
                                     .background(
-                                        if (installed) MiuixTheme.colorScheme.outline
+                                        // 安装中/已安装是禁用态：灰底配 onSurface，
+                                        // 不能再用 primary 高亮（深色反白像仍可点），
+                                        // 也不能灰底配 onPrimary（深色黑字压深灰看不清）
+                                        if (installed || applying) MiuixTheme.colorScheme.outline
                                         else MiuixTheme.colorScheme.primary,
                                     )
                                     .clickable(enabled = !installed && !applying) { onApplyOne(u) }
@@ -1095,7 +1098,11 @@ private fun UpdateDialog(
                                         u.isNew -> "安装"
                                         else -> "更新"
                                     },
-                                    color = MiuixTheme.colorScheme.onPrimary,
+                                    color = if (installed || applying) {
+                                        MiuixTheme.colorScheme.onSurface
+                                    } else {
+                                        MiuixTheme.colorScheme.onPrimary
+                                    },
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold,
                                 )

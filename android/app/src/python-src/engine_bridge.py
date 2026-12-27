@@ -224,6 +224,8 @@ def list_rules():
                 "version": meta["version"],
                 "has_update_url": bool(meta["update_url"]),
                 "enabled": bool(getattr(r, "enabled", True)),
+                "browse": bool(getattr(r, "browse_url", "")),
+                "browse_hot": bool(getattr(r, "browse_hot_url", "")),
             }
         )
     return json.dumps(items, ensure_ascii=False)
@@ -273,11 +275,16 @@ def search_one(name, keyword):
             {"results": [], "error": "找不到规则", "filtered": 0},
             ensure_ascii=False,
         )
+    return _run_filtered(rule, keyword)
+
+
+def _run_filtered(rule, keyword, url_override=""):
+    """跑一条规则并按搜索同口径过滤/去重，search_one 与 browse_one 共用。"""
     builtin, user, weak = _load_blocklists()
     strong = [w.strip().lower() for w in builtin + user if w.strip()]
     weak_words = [w.strip().lower() for w in weak if w.strip()]
     count_words = [w.strip().lower() for w in user if w.strip()]
-    results, error = run_rule(rule, keyword)
+    results, error = run_rule(rule, keyword, url_override=url_override)
     seen = set()
     uniq = []
     filtered = 0
@@ -302,6 +309,27 @@ def search_one(name, keyword):
         },
         ensure_ascii=False,
     )
+
+
+def browse_one(name, mode="latest"):
+    """浏览页单条：无关键词拉最新/热门列表，过滤口径与 search_one 相同。
+
+    mode: latest 用 browse_url，hot 用 browse_hot_url（无热门地址返回空）。
+    返回 {results, error, filtered, filtered_total}，永不抛异常。
+    """
+    rule = next((r for r in _rules() if r.name == name), None)
+    if rule is None:
+        return json.dumps(
+            {"results": [], "error": "找不到规则", "filtered": 0, "filtered_total": 0},
+            ensure_ascii=False,
+        )
+    url = rule.browse_hot_url if mode == "hot" else rule.browse_url
+    if not url:
+        return json.dumps(
+            {"results": [], "error": None, "filtered": 0, "filtered_total": 0},
+            ensure_ascii=False,
+        )
+    return _run_filtered(rule, "", url_override=url)
 
 
 def test_rule(name, keyword):

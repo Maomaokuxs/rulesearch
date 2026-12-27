@@ -479,7 +479,13 @@ fun RuleStoreScreen(vm: SearchViewModel) {
                     ) {
                         Text(
                             text = if (batchInstalling) "安装中…" else "安装所选（${selected.size}）",
-                            color = MiuixTheme.colorScheme.onPrimary,
+                            // 未选/安装中是禁用态灰底，文字须 onSurface，
+                            // 不能灰底配 onPrimary（深色黑字压深灰看不清）
+                            color = if (selected.isEmpty() || batchInstalling) {
+                                MiuixTheme.colorScheme.onSurface
+                            } else {
+                                MiuixTheme.colorScheme.onPrimary
+                            },
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
                         )

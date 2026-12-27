@@ -122,7 +122,7 @@ internal fun HomeView(
                     .verticalScroll(rememberScrollState())
                     .padding(top = 24.dp, bottom = 24.dp, end = 8.dp),
             ) {
-                if (vm.history.isNotEmpty()) {
+                if (vm.homeHistoryVisible && vm.history.isNotEmpty()) {
                     var histEdit by remember { mutableStateOf(false) }
                     BackHandler(enabled = com.rulesearch.app.ui.LocalPageActive.current && histEdit) { histEdit = false }
                     SmallTitle(
@@ -157,7 +157,7 @@ internal fun HomeView(
                     verticalArrangement = Arrangement.Top,
                 ) {
                     // 历史搜索
-                    if (vm.history.isNotEmpty()) {
+                    if (vm.homeHistoryVisible && vm.history.isNotEmpty()) {
                         var histEdit by remember { mutableStateOf(false) }
                         BackHandler(enabled = com.rulesearch.app.ui.LocalPageActive.current && histEdit) { histEdit = false }
                         SmallTitle(
@@ -239,7 +239,7 @@ internal fun HomeView(
                 animatedVisibilityScope = animatedVisibilityScope,
             )
             // 历史搜索：下拉已删，胶囊不再被盖
-            if (vm.history.isNotEmpty()) {
+            if (vm.homeHistoryVisible && vm.history.isNotEmpty()) {
                 var histEdit by remember { mutableStateOf(false) }
                 BackHandler(enabled = com.rulesearch.app.ui.LocalPageActive.current && histEdit) { histEdit = false }
                 HistoryFlow(

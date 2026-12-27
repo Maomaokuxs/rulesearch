@@ -18,9 +18,18 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.runtime.remember
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -30,6 +39,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
@@ -43,12 +53,17 @@ import com.rulesearch.app.FavoriteUi
 import com.rulesearch.app.SearchResultUi
 import com.rulesearch.app.SearchViewModel
 import com.rulesearch.app.UiStyle
+import com.rulesearch.app.ui.components.PredictiveBackPage
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Copy
+import top.yukonga.miuix.kmp.icon.extended.FavoritesFill
+import top.yukonga.miuix.kmp.icon.extended.ListView
+import top.yukonga.miuix.kmp.icon.extended.Play
+import top.yukonga.miuix.kmp.icon.extended.Refresh
 import top.yukonga.miuix.kmp.icon.extended.Delete
 import top.yukonga.miuix.kmp.icon.extended.SelectAll
 import top.yukonga.miuix.kmp.icon.extended.Share
@@ -57,9 +72,15 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 /** 收藏页（底部 dock 的"收藏"标签）。长按条目进入多选：全选 / 复制 / 分享 / 删除所选。 */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun FavoritesTab(vm: SearchViewModel) {
+fun FavoritesTab(vm: SearchViewModel, browsePage: Boolean? = null) {
+    // browsePage: null=收藏页内切换形态（认 vm.browseMode + 三角菜单）；
+    // true=独立浏览页；false=独立形态下的纯收藏页（两者都无三角）
     var opened by remember { mutableStateOf<FavoriteUi?>(null) }
+    var openedBrowse by remember { mutableStateOf<SearchResultUi?>(null) }
+    var menuOpen by remember { mutableStateOf(false) }
     val hyper = LocalUiStyle.current == UiStyle.HYPER
+    val isBrowse = browsePage ?: vm.browseMode
+    LaunchedEffect(isBrowse) { if (isBrowse) vm.ensureBrowseLoaded() }
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
 
@@ -75,6 +96,9 @@ fun FavoritesTab(vm: SearchViewModel) {
 
     // 多选模式下系统返回先退出多选，不直接回上一级
     BackHandler(enabled = LocalPageActive.current && multiSelect) { exitMultiSelect() }
+
+    // 收藏/浏览菜单开时返回先关菜单，不切页（2026-12-27 预测性返回适配）
+    BackHandler(enabled = LocalPageActive.current && menuOpen) { menuOpen = false }
 
     val allUrls = vm.favorites.map { it.url }.toSet()
     val allSelected = allUrls.isNotEmpty() && allUrls.all { it in selectedUrls }
@@ -143,11 +167,55 @@ fun FavoritesTab(vm: SearchViewModel) {
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ChristmasTitle(
-                text = if (multiSelect && !floating) "已选 ${selectedUrls.size} 项" else "收藏",
-                color = MiuixTheme.colorScheme.onSurface,
-                showHat = !(multiSelect && !floating),
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ChristmasTitle(
+                    text = if (multiSelect && !floating) {
+                        "已选 ${selectedUrls.size} 项"
+                    } else if (isBrowse) {
+                        "浏览"
+                    } else {
+                        "收藏"
+                    },
+                    color = MiuixTheme.colorScheme.onSurface,
+                    showHat = !(multiSelect && !floating),
+                )
+                if (!multiSelect && browsePage == null) {
+                    // 标题旁小胶囊圆点菜单钮：切换收藏/浏览。固定尺寸、
+                    // 开/关同形同位不跳动（旧下拉箭头字形丑且点击移位，
+                    // 2026-12-27 用户反馈）；点任意位置关菜单见下方覆盖层。
+                    // 实心三角指示器：固定尺寸胶囊内居中，开菜单时翻转朝上，
+                    // 位置不跳（2026-12-27 用户定）
+                    Box(
+                        modifier = Modifier.padding(start = 10.dp)
+                            .width(46.dp).height(28.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (menuOpen) {
+                                    MiuixTheme.colorScheme.primary.copy(alpha = 0.14f)
+                                } else {
+                                    cardGray()
+                                },
+                            )
+                            .clickable { menuOpen = !menuOpen },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        // Miuix 无专用实心三角/下拉箭头（ExpandMore 是全屏展开
+                        // 图形），用同库 Play 实心三角旋转 90° 朝下、开菜单
+                        // 朝上，与底栏等图标同源（2026-12-27 用户问来源统一）
+                        Icon(
+                            imageVector = MiuixIcons.Play,
+                            contentDescription = "切换收藏或浏览",
+                            tint = if (menuOpen) {
+                                MiuixTheme.colorScheme.primary
+                            } else {
+                                MiuixTheme.colorScheme.secondary
+                            },
+                            modifier = Modifier.size(15.dp)
+                                .graphicsLayer { rotationZ = if (menuOpen) -90f else 90f },
+                        )
+                    }
+                }
+            }
             if (multiSelect && !floating) {
                 Box(
                     modifier = Modifier.size(40.dp)
@@ -164,7 +232,18 @@ fun FavoritesTab(vm: SearchViewModel) {
                 }
             }
         }
-        if (vm.favorites.isEmpty()) {
+        if (isBrowse) {
+            // 浏览形态预测性返回：手势缩放预览，松手切回收藏；
+            // 独立浏览页返回归 AppRoot 回搜索页，不在此抢
+            PredictiveBackPage(
+                enabled = browsePage == null && !menuOpen && openedBrowse == null,
+                predictive = vm.predictiveBack,
+                onBack = { vm.updateBrowseMode(false); true },
+                modifier = Modifier.weight(1f),
+            ) {
+                BrowseContent(vm = vm, onOpen = { openedBrowse = it })
+            }
+        } else if (vm.favorites.isEmpty()) {
             Box(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center,
@@ -321,6 +400,94 @@ fun FavoritesTab(vm: SearchViewModel) {
         }
     }
 
+    // 收藏/浏览下拉菜单：点任意位置退出不切换，点菜单项切换
+    if (menuOpen && browsePage == null) {
+        Box(
+            modifier = Modifier.fillMaxSize()
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                ) { menuOpen = false },
+        ) {
+            Column(
+                modifier = Modifier
+                    .padding(
+                        start = 24.dp,
+                        top = if (LocalLandscape.current) 76.dp else 116.dp,
+                    )
+                    .width(168.dp)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(cardBackground())
+                    .glassEdge(RoundedCornerShape(20.dp))
+                    .padding(8.dp),
+            ) {
+                val menuItem: @Composable (Boolean, String, () -> Unit) -> Unit =
+                    { selected, label, onClick ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(
+                                    if (selected) {
+                                        MiuixTheme.colorScheme.primary.copy(alpha = 0.12f)
+                                    } else {
+                                        Color.Transparent
+                                    },
+                                )
+                                .clickable { onClick() }
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = if (label == "浏览") {
+                                    if (hyper) MiuixIcons.ListView
+                                    else Icons.AutoMirrored.Filled.List
+                                } else if (hyper) {
+                                    MiuixIcons.Demibold.FavoritesFill
+                                } else {
+                                    Icons.Filled.FavoriteBorder
+                                },
+                                contentDescription = label,
+                                tint = if (selected) {
+                                    MiuixTheme.colorScheme.primary
+                                } else {
+                                    MiuixTheme.colorScheme.onSurface
+                                },
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                text = label,
+                                fontSize = 16.sp,
+                                fontWeight = if (selected) {
+                                    FontWeight.Bold
+                                } else {
+                                    FontWeight.Medium
+                                },
+                                color = if (selected) {
+                                    MiuixTheme.colorScheme.primary
+                                } else {
+                                    MiuixTheme.colorScheme.onSurface
+                                },
+                            )
+                        }
+                    }
+                menuItem(!vm.browseMode, "收藏") {
+                    menuOpen = false
+                    vm.updateBrowseMode(false)
+                }
+                menuItem(vm.browseMode, "浏览") {
+                    menuOpen = false
+                    vm.updateBrowseMode(true)
+                }
+            }
+        }
+    }
+
+    // 浏览条目详情（可复制/打开/收藏）
+    openedBrowse?.let { r ->
+        ResultSheet(result = r, onDismiss = { openedBrowse = null }, vm = vm)
+    }
+
     // 删除确认（取消收藏，删前确认与规则管理删除一致）
     if (showDeleteConfirm) {
         ConfirmDialog(
@@ -350,5 +517,206 @@ fun FavoritesTab(vm: SearchViewModel) {
             onDismiss = { opened = null },
             vm = vm,
         )
+    }
+}
+
+/** 浏览页：全部/热门/最新胶囊 + 卡片流，点卡片进详情，星标收藏。 */
+@Composable
+private fun BrowseContent(vm: SearchViewModel, onOpen: (SearchResultUi) -> Unit) {
+    var showBrowseFilter by remember { mutableStateOf(false) }
+    val visible = vm.browseVisibleResults
+    Column(modifier = Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier.fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            listOf("全部", "热门", "最新").forEachIndexed { i, label ->
+                val selected = vm.browseFilter == i
+                Box(
+                    modifier = Modifier.clip(CircleShape)
+                        .background(
+                            if (selected) MiuixTheme.colorScheme.primary
+                            else cardGray(),
+                        )
+                        .clickable { vm.updateBrowseFilter(i) }
+                        .padding(horizontal = 18.dp, vertical = 9.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = label,
+                        fontSize = 15.sp,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        color = if (selected) {
+                            MiuixTheme.colorScheme.onPrimary
+                        } else {
+                            MiuixTheme.colorScheme.onSurface
+                        },
+                    )
+                }
+            }
+            Spacer(Modifier.weight(1f))
+            // 筛选钮：有筛选条件时漏斗染主色（与结果页一致）
+            Box(
+                modifier = Modifier.size(38.dp).clip(CircleShape)
+                    .background(cardGray())
+                    .clickable { showBrowseFilter = true },
+                contentAlignment = Alignment.Center,
+            ) {
+                FunnelIcon(
+                    tint = if (vm.browseFilterActive) {
+                        MiuixTheme.colorScheme.primary
+                    } else {
+                        MiuixTheme.colorScheme.onSurface
+                    },
+                    modifier = Modifier.size(19.dp),
+                )
+            }
+            Box(
+                modifier = Modifier.size(38.dp).clip(CircleShape)
+                    .background(cardGray())
+                    .clickable { vm.refreshBrowse() },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = MiuixIcons.Refresh,
+                    contentDescription = "刷新",
+                    tint = MiuixTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(19.dp),
+                )
+            }
+        }
+        when {
+            vm.browseLoading && vm.browseResults.isEmpty() -> Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "正在加载…",
+                    color = MiuixTheme.colorScheme.secondary,
+                    fontSize = 14.sp,
+                )
+            }
+            vm.browseResults.isEmpty() -> Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = vm.browseError ?: "暂无内容",
+                        color = MiuixTheme.colorScheme.secondary,
+                        fontSize = 14.sp,
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    Box(
+                        modifier = Modifier.clip(CircleShape)
+                            .background(MiuixTheme.colorScheme.primary)
+                            .clickable { vm.refreshBrowse() }
+                            .padding(horizontal = 22.dp, vertical = 10.dp),
+                    ) {
+                        Text(
+                            text = "重试",
+                            color = MiuixTheme.colorScheme.onPrimary,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 15.sp,
+                        )
+                    }
+                }
+            }
+            visible.isEmpty() -> Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = "没有符合筛选的内容",
+                        color = MiuixTheme.colorScheme.secondary,
+                        fontSize = 14.sp,
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    Box(
+                        modifier = Modifier.clip(CircleShape)
+                            .background(MiuixTheme.colorScheme.primary)
+                            .clickable { vm.clearBrowseFilters() }
+                            .padding(horizontal = 22.dp, vertical = 10.dp),
+                    ) {
+                        Text(
+                            text = "清除筛选",
+                            color = MiuixTheme.colorScheme.onPrimary,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 15.sp,
+                        )
+                    }
+                }
+            }
+            else -> {
+                val browseLandscape = LocalLandscape.current
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        start = 16.dp, end = 16.dp, top = 4.dp,
+                        bottom = 16.dp + LocalFloatingBarInset.current,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    val columns = if (browseLandscape) 2 else 1
+                    items(visible.chunked(columns)) { chunk ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            chunk.forEach { r ->
+                                Row(
+                                    modifier = Modifier.weight(1f)
+                                        .clip(glassCardShape(16.dp))
+                                        .background(cardBackground())
+                                        .glassEdge(glassCardShape(16.dp))
+                                        .clickable { onOpen(r) }
+                                        .padding(horizontal = 16.dp, vertical = 16.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(
+                                        modifier = Modifier.weight(1f).padding(end = 8.dp),
+                                    ) {
+                                        Text(
+                                            text = r.title,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                            fontWeight = FontWeight.Medium,
+                                            fontSize = 17.sp,
+                                            lineHeight = 23.8.sp,
+                                            color = MiuixTheme.colorScheme.onSurface,
+                                        )
+                                        Box(modifier = Modifier.padding(top = 6.dp)) {
+                                            ResultMetaLine(r)
+                                        }
+                                    }
+                                    val fav = vm.isFavorite(r.url)
+                                    Box(
+                                        modifier = Modifier.size(36.dp).clip(CircleShape)
+                                            .clickable { vm.toggleFavorite(r) },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = if (fav) "★" else "☆",
+                                            fontSize = 20.sp,
+                                            color = if (fav) {
+                                                MiuixTheme.colorScheme.primary
+                                            } else {
+                                                MiuixTheme.colorScheme.secondary
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                            if (chunk.size < columns) Box(Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // 筛选开时返回先关筛选，不退浏览页（2026-12-27 预测性返回适配）
+    BackHandler(enabled = showBrowseFilter) { showBrowseFilter = false }
+    if (showBrowseFilter) {
+        BrowseFilterSheet(vm = vm, onDismiss = { showBrowseFilter = false })
     }
 }
