@@ -14,26 +14,26 @@
     {
       "name": "AnimeTosho",
       "type": "magnet",
-      "version": "2",
+      "version": "3",
       "update_url": "https://raw.githubusercontent.com/Maomaokuxs/rulesearch/main/rules/magnet-animetosho.yaml",
       "file": "magnet-animetosho.yaml",
-      "sha256": "6fe9ab1d995d8c03a6ac2cc35a4cf97736622ab52192d096ca3075564162dd9e"
+      "sha256": "f7aa3f9f4493fb420918b511a38ae7b500a886d702027ed22c1947d937043ab4"
     },
     {
       "name": "海盗湾磁力",
       "type": "magnet",
-      "version": "2",
+      "version": "3",
       "update_url": "https://raw.githubusercontent.com/Maomaokuxs/rulesearch/main/rules/magnet-apibay.yaml",
       "file": "magnet-apibay.yaml",
-      "sha256": "5844391f9a5a48aa080fd902446cf63549b77c3438353226e65149be1a70d2bf"
+      "sha256": "e54ae92c3669ccb115d5a255b33825ca87370222314efa55987b202d92c2a8df"
     },
     {
       "name": "Internet Archive",
       "type": "magnet",
-      "version": "1",
+      "version": "2",
       "update_url": "https://raw.githubusercontent.com/Maomaokuxs/rulesearch/main/rules/magnet-archiveorg.yaml",
       "file": "magnet-archiveorg.yaml",
-      "sha256": "5562c5f0e4164ccb9e33c7252efbf35f5f60239fc6b67b9ce006535ba696d51d"
+      "sha256": "a5b315cea879538772322dbb091ee82a35ffe0d31c5e24111151db928445d98c"
     },
     {
       "name": "萌番组",
@@ -54,10 +54,10 @@
     {
       "name": "动漫花园",
       "type": "magnet",
-      "version": "1",
+      "version": "2",
       "update_url": "https://raw.githubusercontent.com/Maomaokuxs/rulesearch/main/rules/magnet-dmhy.yaml",
       "file": "magnet-dmhy.yaml",
-      "sha256": "436d30d853902ca8dc2f6fdadddb896eef0aa658202be1ae5260b45b53f62e04"
+      "sha256": "741be2c7b56903e8e788e80b3dbb9683fbc7773fca8a4c7115c3da4819b36784"
     },
     {
       "name": "Knaben",
@@ -78,18 +78,18 @@
     {
       "name": "Nyaa 磁力",
       "type": "magnet",
-      "version": "2",
+      "version": "3",
       "update_url": "https://raw.githubusercontent.com/Maomaokuxs/rulesearch/main/rules/magnet-nyaa.yaml",
       "file": "magnet-nyaa.yaml",
-      "sha256": "b8b419f647f6a4230c699d3b0fc9256df7d24d00ff4246ec2b1d7d4bf7db2208"
+      "sha256": "d949f51fdafd72692b502206b78cf9bd2506fbd88d4a537e7656726ca5c7f23c"
     },
     {
       "name": "SubsPlease",
       "type": "magnet",
-      "version": "1",
+      "version": "2",
       "update_url": "https://raw.githubusercontent.com/Maomaokuxs/rulesearch/main/rules/magnet-subsplease.yaml",
       "file": "magnet-subsplease.yaml",
-      "sha256": "d3182d887feec2d1649dced045cbcc8a5fdbe9997174c6085affe1433d8b3293"
+      "sha256": "a6fc6810b8eb376d68e2e8b21ba508a0db341b5ec3312a3106a50f686d8c79a3"
     },
     {
       "name": "Sukebei 磁力",
@@ -102,26 +102,26 @@
     {
       "name": "Tokyo Toshokan",
       "type": "magnet",
-      "version": "1",
+      "version": "2",
       "update_url": "https://raw.githubusercontent.com/Maomaokuxs/rulesearch/main/rules/magnet-tokyotosho.yaml",
       "file": "magnet-tokyotosho.yaml",
-      "sha256": "004c1457f34a0fb0f47690596575138e7b206274cd12c41d843ff51068bdd4c7"
+      "sha256": "a981d3adcfd8e3df59b311f787295043c5b8864112e70ddbf17a43713c2110ce"
     },
     {
       "name": "YTS",
       "type": "magnet",
-      "version": "2",
+      "version": "3",
       "update_url": "https://raw.githubusercontent.com/Maomaokuxs/rulesearch/main/rules/magnet-yts.yaml",
       "file": "magnet-yts.yaml",
-      "sha256": "18acb681939c1592e10c0159d67505e7d0f52e7023ac526bc2fb61f0196b706b"
+      "sha256": "95b63852b68af662d09bd83aada2512ec850ed2f39389798c562f6ac6abe5a05"
     },
     {
       "name": "大盘搜",
       "type": "pan",
-      "version": "1",
+      "version": "2",
       "update_url": "https://raw.githubusercontent.com/Maomaokuxs/rulesearch/main/rules/pan-dapanso.yaml",
       "file": "pan-dapanso.yaml",
-      "sha256": "c54454e7294d59bbbab845ade9d7eee4a188c19d8017ae15b8a45b856a7c2572"
+      "sha256": "0a57b92a4e67225d6de27596c9cef017d9380c9d8d6961896593bde193d92da8"
     },
     {
       "name": "谷哥搜",
@@ -174,10 +174,10 @@
     {
       "name": "皮卡搜索",
       "type": "pan",
-      "version": "2",
+      "version": "3",
       "update_url": "https://raw.githubusercontent.com/Maomaokuxs/rulesearch/main/rules/pan-pikasoo.yaml",
       "file": "pan-pikasoo.yaml",
-      "sha256": "10b9f1404ad2ccb80e35a2a0a81f13b05b0602178b31d4234aae83e7e7a492ca"
+      "sha256": "2d7d1b3d8c1cae70b352ac3bb0dba4a989dfd1fc92c4b0a48a2045cc8373e209"
     },
     {
       "name": "搜盘鸭",

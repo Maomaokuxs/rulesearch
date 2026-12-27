@@ -1,8 +1,9 @@
 name: "皮卡搜索"
 type: pan
 enabled: true
-version: 2
+version: 3
 update_url: "https://raw.githubusercontent.com/Maomaokuxs/rulesearch/main/rules/pan-pikasoo.yaml"
+browse_url: "https://pikasoo.top/api/search?q=&provider="
 
 request:
   url: "https://pikasoo.top/api/search?q={keyword}&provider="

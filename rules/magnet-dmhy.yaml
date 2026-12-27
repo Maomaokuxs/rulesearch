@@ -1,8 +1,9 @@
 name: "动漫花园"
 type: magnet
 enabled: true
-version: 1
+version: 2
 update_url: "https://raw.githubusercontent.com/Maomaokuxs/rulesearch/main/rules/magnet-dmhy.yaml"
+browse_url: "https://share.dmhy.org/topics/list?keyword="
 
 request:
   url: "https://share.dmhy.org/topics/list?keyword={keyword}"

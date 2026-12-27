@@ -1,8 +1,10 @@
 name: "YTS"
 type: magnet
 enabled: true
-version: 2
+version: 3
 update_url: "https://raw.githubusercontent.com/Maomaokuxs/rulesearch/main/rules/magnet-yts.yaml"
+browse_url: "https://movies-api.accel.li/api/v2/list_movies.json?query_term="
+browse_hot_url: "https://movies-api.accel.li/api/v2/list_movies.json?sort_by=download_count"
 
 request:
   url: "https://movies-api.accel.li/api/v2/list_movies.json?query_term={keyword}"

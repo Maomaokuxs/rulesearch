@@ -1,8 +1,9 @@
 name: "SubsPlease"
 type: magnet
 enabled: true
-version: 1
+version: 2
 update_url: "https://raw.githubusercontent.com/Maomaokuxs/rulesearch/main/rules/magnet-subsplease.yaml"
+browse_url: "https://subsplease.org/api/?f=latest&tz=Asia/Shanghai"
 
 request:
   url: "https://subsplease.org/api/?f=search&tz=Asia/Shanghai&s={keyword}"
