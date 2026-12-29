@@ -1,9 +1,10 @@
 {
-  "tag_name": "v0.3.0",
-  "date": "12月27日",
-  "html_url": "https://gitee.com/Maomaokuxs/rulesearch/releases/tag/v0.3.0",
-  "body": "# RuleSearch 0.3.0\n\n- 新增浏览页：无关键词浏览热门/最新，语言/类型/来源筛选\n- 收藏与浏览可切换，设置可独立显示\n- 主页设置入口，历史搜索开关\n- 元旦灯笼装饰，图标留白优化\n- 暗色按钮与经典色块修复",
-  "apk_name": "RuleSearch-0.3.0-arm64.apk",
-  "apk_url": "https://gitee.com/Maomaokuxs/rulesearch/releases/download/v0.3.0/RuleSearch-0.3.0-arm64.apk",
-  "apk_size": 44098625
+  "tag_name": "v0.3.1",
+  "date": "12月29日",
+  "html_url": "https://gitee.com/Maomaokuxs/rulesearch/releases/tag/v0.3.1",
+  "body": "# RuleSearch 0.3.1\n\n- 收藏与浏览切换动画优化，浅色模式指示更清晰，切换处藏了个小彩蛋\n- 安全加固：更新包与规则校验、导入限额、链接检测内网拦截\n- 细节优化：去除多余分割线",
+  "apk_name": "RuleSearch-0.3.1-arm64.apk",
+  "apk_url": "https://gitee.com/Maomaokuxs/rulesearch/releases/download/v0.3.1/RuleSearch-0.3.1-arm64.apk",
+  "apk_size": 44115001,
+  "apk_sha256": "b2428b8ee1f0f32057c1b44a2f844c4a68e24a26e8a7b900dc595f41883e6dd5"
 }
