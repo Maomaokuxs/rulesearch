@@ -36,8 +36,8 @@ android {
         applicationId = "com.rulesearch.app"
         minSdk = 26 // Chaquopy 17 要求 minSdk >= 24；26 起可用自适应图标
         targetSdk = 37
-        versionCode = 9
-        versionName = "0.3.0"
+        versionCode = 10
+        versionName = "0.3.1"
         buildConfigField("String", "BUILD_ID", "\"$buildId\"")
 
         ndk {
