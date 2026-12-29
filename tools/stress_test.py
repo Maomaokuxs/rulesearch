@@ -605,6 +605,40 @@ HARNESS = r'''
                 check(ok) { "备份往返失败 $msg" }
                 "bytes=${bytes.size} import=$ok $msg"
             }
+            step("zipBombAndIntranet") {
+                // 恶意压缩包：单条解压 65MB 超备份上限，先查后解整包拒绝
+                val bomb = java.io.ByteArrayOutputStream().also { bos ->
+                    java.util.zip.ZipOutputStream(bos).use { zip ->
+                        zip.putNextEntry(java.util.zip.ZipEntry("background/background.jpg"))
+                        val chunk = ByteArray(1024 * 1024)
+                        repeat(65) { zip.write(chunk) }
+                        zip.closeEntry()
+                    }
+                }.toByteArray()
+                val (okB, msgB) = importBackupZip(bomb)
+                check(!okB && msgB.contains("过大")) { "压缩包炸弹未拒绝 ok=$okB msg=$msgB" }
+                // 规则包总量超 20MB 同样整包拒绝
+                val ruleBomb = java.io.ByteArrayOutputStream().also { bos ->
+                    java.util.zip.ZipOutputStream(bos).use { zip ->
+                        zip.putNextEntry(java.util.zip.ZipEntry("rules/big.yaml"))
+                        val chunk = ByteArray(1024 * 1024)
+                        repeat(21) { zip.write(chunk) }
+                        zip.closeEntry()
+                    }
+                }.toByteArray()
+                val rb = importRuleZip(ruleBomb)
+                check(rb.imported == 0 && rb.message.contains("过大")) {
+                    "规则包炸弹未拒绝 ${rb.message}"
+                }
+                // 内网拦截：直写私网/回环/混淆整数 IP 不发请求按失效
+                val lan = checkLink("http://192.168.1.1/")
+                val loop = checkLink("http://127.0.0.1:9/")
+                val obfuscated = checkLink("http://2130706433/")
+                check(lan == LinkStatus.Unreachable) { "私网未拦截 $lan" }
+                check(loop == LinkStatus.Unreachable) { "回环未拦截 $loop" }
+                check(obfuscated == LinkStatus.Unreachable) { "混淆IP未拦截 $obfuscated" }
+                "bomb=${bomb.size} msg=$msgB rule=${rb.message} lan=$lan loop=$loop obf=$obfuscated"
+            }
             // 恢复搜索痕迹：清结果、删测试历史、还原关键词与页面
             clearResults()
             for (kw in listOf("三体", "爱盼")) if (kw !in oHistory) deleteHistoryItem(kw)

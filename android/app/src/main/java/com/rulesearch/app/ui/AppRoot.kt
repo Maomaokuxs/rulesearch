@@ -1,6 +1,7 @@
 package com.rulesearch.app.ui
 
 import android.os.Build
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -215,6 +216,7 @@ fun AppRoot(
     // 兰花底栏生长动画（2026-12-23 用户定）：连点同一底栏按钮 3 次
     // 开始慢慢生长（120 帧约 8 秒），播完停在开满状态；再连点重播。
     var orchidFrame by remember { mutableIntStateOf(-1) }
+    val toastContext = LocalContext.current
     var orchidJob by remember { mutableStateOf<Job?>(null) }
     val orchidCache = remember { OrchidFrameCache() }
     var lastTabClickIndex by remember { mutableIntStateOf(-1) }
@@ -236,6 +238,11 @@ fun AppRoot(
             orchidJob?.cancel()
             // 开满后再连点五次倒放消失，否则正放生长
             val reverse = orchidFrame >= ORCHID_FRAME_COUNT - 1
+            // 气泡用应用内既有 Toast（复制成功/已是最新版本同款），
+            // 不用更新弹窗玻璃卡（2026-12-28 用户定）
+            if (!reverse) Toast.makeText(
+                toastContext, "送你的小花花🌸", Toast.LENGTH_SHORT,
+            ).show()
             orchidJob = scope.launch {
                 if (reverse) {
                     for (f in ORCHID_FRAME_COUNT - 1 downTo 0) {

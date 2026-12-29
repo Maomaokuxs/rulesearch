@@ -89,13 +89,12 @@ def _run_hook(rule: Rule, html: str, keyword: str, deadline=None) -> list[Search
     origin = os.path.abspath(spec.origin) if spec and spec.origin else ""
     if os.path.basename(os.path.dirname(origin)) != "hooks":
         raise ValueError(f"hook 模块不在 hooks 目录: {mod_name}")
-    fn = getattr(importlib.import_module(mod_name), func_name)
-    # hook 可能逐条跟详情页串行请求：放守护线程跑，总时限到了就放弃等待，
-    # 不让一条慢规则无限拖住整搜（线程本身无法强杀，但不再阻塞聚合）
+    # import 也进守护线程：hook 顶层死循环同样受总时限约束，不楔死引擎
     box = {}
 
     def _call():
         try:
+            fn = getattr(importlib.import_module(mod_name), func_name)
             box["rows"] = fn(html, keyword, rule) or []
         except Exception as e:  # noqa: BLE001
             box["error"] = e

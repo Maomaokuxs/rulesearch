@@ -3,6 +3,14 @@ package com.rulesearch.app.ui
 import android.content.Intent
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -34,6 +42,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
@@ -78,6 +89,19 @@ fun FavoritesTab(vm: SearchViewModel, browsePage: Boolean? = null) {
     var opened by remember { mutableStateOf<FavoriteUi?>(null) }
     var openedBrowse by remember { mutableStateOf<SearchResultUi?>(null) }
     var menuOpen by remember { mutableStateOf(false) }
+    // 三角顺时针累积旋转：每次点击 +180°，一直转圈不回摆（2026-12-28 用户定）
+    var triangleTarget by remember { mutableFloatStateOf(90f) }
+    var menuSpinTarget by remember { mutableFloatStateOf(0f) }
+    var switchClickStreak by remember { mutableIntStateOf(0) }
+    var lastSwitchClick by remember { mutableLongStateOf(0L) }
+    // 菜单收回（点任意位置/选菜单项/返回）三角顺时针转回倒三角（朝下），
+    // 不只点三角关闭时才回位（2026-12-28 用户反馈收回不回倒三角）
+    fun closeMenu() {
+        if (!menuOpen) return
+        menuOpen = false
+        val mod = ((triangleTarget % 360f) + 360f) % 360f
+        if (mod != 90f) triangleTarget += 180f
+    }
     val hyper = LocalUiStyle.current == UiStyle.HYPER
     val isBrowse = browsePage ?: vm.browseMode
     LaunchedEffect(isBrowse) { if (isBrowse) vm.ensureBrowseLoaded() }
@@ -98,7 +122,7 @@ fun FavoritesTab(vm: SearchViewModel, browsePage: Boolean? = null) {
     BackHandler(enabled = LocalPageActive.current && multiSelect) { exitMultiSelect() }
 
     // 收藏/浏览菜单开时返回先关菜单，不切页（2026-12-27 预测性返回适配）
-    BackHandler(enabled = LocalPageActive.current && menuOpen) { menuOpen = false }
+    BackHandler(enabled = LocalPageActive.current && menuOpen) { closeMenu() }
 
     val allUrls = vm.favorites.map { it.url }.toSet()
     val allSelected = allUrls.isNotEmpty() && allUrls.all { it in selectedUrls }
@@ -180,6 +204,20 @@ fun FavoritesTab(vm: SearchViewModel, browsePage: Boolean? = null) {
                     showHat = !(multiSelect && !floating),
                 )
                 if (!multiSelect && browsePage == null) {
+                    val triangleRotation by animateFloatAsState(
+                        targetValue = triangleTarget,
+                        animationSpec = tween(durationMillis = 220),
+                        label = "browseSwitchTriangleRotation",
+                    )
+                    val triangleTint by animateColorAsState(
+                        targetValue = if (menuOpen) {
+                            MiuixTheme.colorScheme.primary
+                        } else {
+                            MiuixTheme.colorScheme.secondary
+                        },
+                        animationSpec = tween(durationMillis = 180),
+                        label = "browseSwitchTriangleTint",
+                    )
                     // 标题旁小胶囊圆点菜单钮：切换收藏/浏览。固定尺寸、
                     // 开/关同形同位不跳动（旧下拉箭头字形丑且点击移位，
                     // 2026-12-27 用户反馈）；点任意位置关菜单见下方覆盖层。
@@ -193,10 +231,33 @@ fun FavoritesTab(vm: SearchViewModel, browsePage: Boolean? = null) {
                                 if (menuOpen) {
                                     MiuixTheme.colorScheme.primary.copy(alpha = 0.14f)
                                 } else {
-                                    cardGray()
+                                    switchCapsuleGray()
                                 },
                             )
-                            .clickable { menuOpen = !menuOpen },
+                            .clickable {
+                                triangleTarget += 180f
+                                val now = System.currentTimeMillis()
+                                switchClickStreak = if (now - lastSwitchClick < 2000L) {
+                                    switchClickStreak + 1
+                                } else { 1 }
+                                lastSwitchClick = now
+                                if (switchClickStreak >= 5) {
+                                    // 一直连点：带着下拉栏一起转一圈 + 底部气泡整活
+                                    switchClickStreak = 0
+                                    menuOpen = true
+                                    // 整活强制开菜单：三角须朝上，奇偶不对再顺时针补半圈
+                                    val mod = ((triangleTarget % 360f) + 360f) % 360f
+                                    if (mod != 270f) triangleTarget += 180f
+                                    menuSpinTarget += 360f
+                                    // 气泡用应用内既有 Toast（复制成功/已是最新版本同款），
+                                    // 不用更新弹窗玻璃卡（2026-12-28 用户定）
+                                    Toast.makeText(
+                                        context, "看我给你整个活🌀", Toast.LENGTH_SHORT,
+                                    ).show()
+                                } else {
+                                    menuOpen = !menuOpen
+                                }
+                            },
                         contentAlignment = Alignment.Center,
                     ) {
                         // Miuix 无专用实心三角/下拉箭头（ExpandMore 是全屏展开
@@ -205,13 +266,9 @@ fun FavoritesTab(vm: SearchViewModel, browsePage: Boolean? = null) {
                         Icon(
                             imageVector = MiuixIcons.Play,
                             contentDescription = "切换收藏或浏览",
-                            tint = if (menuOpen) {
-                                MiuixTheme.colorScheme.primary
-                            } else {
-                                MiuixTheme.colorScheme.secondary
-                            },
+                            tint = triangleTint,
                             modifier = Modifier.size(15.dp)
-                                .graphicsLayer { rotationZ = if (menuOpen) -90f else 90f },
+                                .graphicsLayer { rotationZ = triangleRotation },
                         )
                     }
                 }
@@ -400,17 +457,38 @@ fun FavoritesTab(vm: SearchViewModel, browsePage: Boolean? = null) {
         }
     }
 
-    // 收藏/浏览下拉菜单：点任意位置退出不切换，点菜单项切换
-    if (menuOpen && browsePage == null) {
+    // 收藏/浏览下拉菜单：点任意位置退出不切换，点菜单项切换；
+    // 弹出/收起带缩放淡入动画，锚点在标题三角下方（2026-12-28 用户要）
+    val menuSpin by animateFloatAsState(
+        targetValue = menuSpinTarget,
+        animationSpec = tween(durationMillis = 700),
+        label = "browseSwitchMenuSpin",
+    )
+    AnimatedVisibility(
+        visible = menuOpen && browsePage == null,
+        enter = fadeIn(animationSpec = tween(durationMillis = 160)) +
+            scaleIn(
+                initialScale = 0.88f,
+                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.18f, 0f),
+                animationSpec = tween(durationMillis = 200),
+            ),
+        exit = fadeOut(animationSpec = tween(durationMillis = 130)) +
+            scaleOut(
+                targetScale = 0.92f,
+                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.18f, 0f),
+                animationSpec = tween(durationMillis = 150),
+            ),
+    ) {
         Box(
             modifier = Modifier.fillMaxSize()
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
-                ) { menuOpen = false },
+                ) { closeMenu() },
         ) {
             Column(
                 modifier = Modifier
+                    .graphicsLayer { rotationZ = menuSpin }
                     .padding(
                         start = 24.dp,
                         top = if (LocalLandscape.current) 76.dp else 116.dp,
@@ -472,11 +550,11 @@ fun FavoritesTab(vm: SearchViewModel, browsePage: Boolean? = null) {
                         }
                     }
                 menuItem(!vm.browseMode, "收藏") {
-                    menuOpen = false
+                    closeMenu()
                     vm.updateBrowseMode(false)
                 }
                 menuItem(vm.browseMode, "浏览") {
-                    menuOpen = false
+                    closeMenu()
                     vm.updateBrowseMode(true)
                 }
             }

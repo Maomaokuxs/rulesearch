@@ -92,6 +92,7 @@ fun ManageTab(vm: SearchViewModel, onOpenStore: () -> Unit = {}) {
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var batchDeleting by remember { mutableStateOf(false) }
     var pendingDeleteRule by remember { mutableStateOf<RuleUi?>(null) }
+    var pendingImport by remember { mutableStateOf<Pair<String, ByteArray>?>(null) }
 
     // 进管理页对比一次商店清单：本地有、清单无的官方规则标已下线
     LaunchedEffect(Unit) {
@@ -173,16 +174,8 @@ fun ManageTab(vm: SearchViewModel, onOpenStore: () -> Unit = {}) {
                 toast("文件读取失败")
                 return@launch
             }
-            val isZip = displayName.endsWith(".zip", ignoreCase = true) ||
-                (bytes.size > 2 && bytes[0] == 'P'.code.toByte() &&
-                    bytes[1] == 'K'.code.toByte())
-            if (isZip) {
-                toast(vm.importRuleZip(bytes).message)
-            } else {
-                val res: ImportResult =
-                    vm.importRule(displayName, bytes.toString(Charsets.UTF_8))
-                toast(if (res.ok) "已导入规则：${res.name}" else "导入失败：${res.error}")
-            }
+            // 规则包可能含可执行代码（hook），导入前先确认来源可信
+            pendingImport = displayName to bytes
         }
     }
 
@@ -556,7 +549,7 @@ fun ManageTab(vm: SearchViewModel, onOpenStore: () -> Unit = {}) {
                 if (u.name !in applyingUpdates && u.name !in installedUpdates) {
                     scope.launch {
                         applyingUpdates = applyingUpdates + u.name
-                        val ok = vm.applyRuleUpdate(u.name, u.newYaml, u.file)
+                        val ok = vm.applyRuleUpdate(u.name, u.newYaml, u.file, u.hookSha256)
                         applyingUpdates = applyingUpdates - u.name
                         if (ok) installedUpdates = installedUpdates + u.name
                         else toast("安装失败，请稍后再试")
@@ -575,7 +568,7 @@ fun ManageTab(vm: SearchViewModel, onOpenStore: () -> Unit = {}) {
                             it.name !in applyingUpdates && it.name !in installedUpdates
                     }.forEach { u ->
                         applyingUpdates = applyingUpdates + u.name
-                        val ok = vm.applyRuleUpdate(u.name, u.newYaml, u.file)
+                        val ok = vm.applyRuleUpdate(u.name, u.newYaml, u.file, u.hookSha256)
                         applyingUpdates = applyingUpdates - u.name
                         if (ok) {
                             installedUpdates = installedUpdates + u.name
@@ -590,6 +583,30 @@ fun ManageTab(vm: SearchViewModel, onOpenStore: () -> Unit = {}) {
                     if (updated > 0) parts += "已更新 $updated 条"
                     if (failed > 0) parts += "$failed 条失败"
                     toast(parts.joinToString("，"))
+                }
+            },
+        )
+    }
+
+    pendingImport?.let { (displayName, bytes) ->
+        ConfirmDialog(
+            title = "导入规则包？",
+            message = "规则包可能含可执行代码（hook），导入后搜索时会运行。只导入你信任来源的规则包。",
+            confirmText = "导入",
+            onDismiss = { pendingImport = null },
+            onConfirm = {
+                pendingImport = null
+                scope.launch {
+                    val isZip = displayName.endsWith(".zip", ignoreCase = true) ||
+                        (bytes.size > 2 && bytes[0] == 'P'.code.toByte() &&
+                            bytes[1] == 'K'.code.toByte())
+                    if (isZip) {
+                        toast(vm.importRuleZip(bytes).message)
+                    } else {
+                        val res: ImportResult =
+                            vm.importRule(displayName, bytes.toString(Charsets.UTF_8))
+                        toast(if (res.ok) "已导入规则：${res.name}" else "导入失败：${res.error}")
+                    }
                 }
             },
         )

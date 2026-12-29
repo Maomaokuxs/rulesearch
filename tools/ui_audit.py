@@ -349,6 +349,63 @@ check("browse-predictive-back",
       and "showBrowseFilter = false" in fav_text,
       "浏览/菜单/筛选预测性返回被改回")
 
+check("browse-switch-capsule-contrast",
+      "fun switchCapsuleGray" in brand and "Color(0xFFE4E4EA)" in brand
+      and "switchCapsuleGray()" in fav,
+      "浅色收藏/浏览三角胶囊底与页面背景同色被改回")
+
+check("browse-switch-animation",
+      "animateFloatAsState" in fav and "browseSwitchTriangleRotation" in fav
+      and "AnimatedVisibility" in fav and "scaleIn" in fav and "scaleOut" in fav
+      and "triangleTarget += 180f" in fav and "menuSpinTarget += 360f" in fav
+      and "看我给你整个活🌀" in fav and "你现在是不是很无聊" not in fav
+      and "switchClickStreak >= 5" in fav and "lastSwitchClick < 2000L" in fav
+      and 'Toast.makeText(\n                                        context, "看我给你整个活🌀"' in fav
+      and "fun closeMenu()" in fav and fav.count("closeMenu()") >= 4,
+      "收藏/浏览三角顺时针旋转/弹出/连点整活Toast/收回倒三角被改回")
+
+check("orchid-bubble",
+      "送你的小花花🌸" in app and "Toast.makeText(" in app
+      and "showOrchidBubble" not in app and "showTrickBubble" not in fav,
+      "兰花/整活气泡应为应用内既有Toast而非玻璃卡")
+
+manage = read("ManageScreen.kt")
+runner = (ROOT / "engine/runner.py").read_text()
+check("security-high-fixes",
+      "apk_sha256" in vm and "更新包校验失败" in vm
+      and 'startsWith("https://")' in vm and "RuleSearch-[A-Za-z0-9._-]+" in vm
+      and "prefTypes" in vm and "备份设置数据损坏" in vm
+      and "只恢复你信任来源的备份" in mine
+      and "只导入你信任来源的规则包" in manage
+      and "hook_sha256" in bridge and "hook_sha256" in vm
+      and runner.index("def _call") < runner.index("import_module(mod_name)"),
+      "高危修复口径被改回（更新哈希/文件名/https、备份白名单、hook提示/哈希/import时限）")
+
+
+
+# 关于页与自动检查更新开关下不留细分割线（2026-12-28 用户定：与整体不搭）
+_about_seg = mine[mine.index("private fun AboutPage"):mine.index("private fun AboutGradientHeader")]
+_auto_idx = mine.index('text = "自动检查更新"')
+_auto_seg = mine[_auto_idx:mine.index("WindowDropdownPreference", _auto_idx)]
+check("no-thin-divider-about-autoupdate",
+      ".height(0.5.dp)" not in _about_seg
+      and ".height(0.5.dp)" not in _auto_seg,
+      "关于页/自动检查更新下细线被加回")
+
+# 恶意压缩包先查后解 + 链接探测内网拦截（2026-12-29）
+check("zip-precheck-before-extract",
+      "zipWithinLimits" in vm
+      and vm.index("zipWithinLimits(\n                        bytes, 1000")
+          < vm.index("ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->\n                    var e = zip.nextEntry")
+      and "zip.readBytes()" not in vm
+      and "备份文件过大" in mine,
+      "压缩包限额预检被改回先解后查或备份读入无限额")
+check("link-probe-intranet-block",
+      "isPublicHttpTarget" in vm and "isNonPublicAddress" in vm
+      and "instanceFollowRedirects = false" in vm
+      and "手动跟重定向" in vm,
+      "链接探测内网拦截/重定向逐跳校验被去掉")
+
 print()
 if failures:
     print(f"UI 审核未过：{len(failures)} 项 {failures}")

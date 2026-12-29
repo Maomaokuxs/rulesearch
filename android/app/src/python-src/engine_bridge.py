@@ -487,6 +487,7 @@ def check_updates(mirror_enabled=True):
                         "new_yaml": new_yaml,
                         "file": filename,
                         "is_new": True,
+                        "hook_sha256": str(entry.get("hook_sha256") or ""),
                     }
                 )
             else:
@@ -501,6 +502,7 @@ def check_updates(mirror_enabled=True):
                             "file": filename,
                             "is_new": False,
                             "local_modified": local_modified,
+                            "hook_sha256": str(entry.get("hook_sha256") or ""),
                         }
                     )
         except Exception:  # noqa: BLE001 —— 单条查不到就跳过
@@ -711,7 +713,7 @@ _HOOKS_URL_BASE = (
 _MODULE_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 
-def _download_hook_if_missing(yaml_text):
+def _download_hook_if_missing(yaml_text, expected_sha=""):
     """yaml 声明了 hook 时同步最新 hook（不只缺失时）。
 
     下载的 py 先编译校验再写入用户目录；下载失败保留旧 hook 不报错，
@@ -727,14 +729,20 @@ def _download_hook_if_missing(yaml_text):
     module = hook.split(":", 1)[0].strip()
     if not _MODULE_RE.match(module):
         return
-    try:
-        text = _http_get_text(_HOOKS_URL_BASE + module + ".py")
-        compile(text, module + ".py", "exec")
-    except Exception:  # noqa: BLE001 —— 拉不到就用现有 hook
-        return
     hooks_dir = _user_hooks_dir() or os.path.join(_HERE, "hooks")
     os.makedirs(hooks_dir, exist_ok=True)
     target = os.path.join(hooks_dir, module + ".py")
+    # 无清单哈希时不覆盖已有 hook（防旧清单/回落路径静默换代码），缺失才补
+    if not expected_sha and os.path.exists(target):
+        return
+    try:
+        raw = _http_get_bytes(_HOOKS_URL_BASE + module + ".py")
+        if expected_sha and hashlib.sha256(raw).hexdigest() != expected_sha:
+            return
+        text = raw.decode("utf-8")
+        compile(text, module + ".py", "exec")
+    except Exception:  # noqa: BLE001 —— 拉不到/校验不过就用现有 hook
+        return
     try:
         with open(target, encoding="utf-8") as f:
             if f.read() == text:
@@ -760,7 +768,7 @@ def _install_one(entry):
         )
         if remote_name != name:
             return False, "规则名不匹配"
-        _download_hook_if_missing(new_yaml)
+        _download_hook_if_missing(new_yaml, str(entry.get("hook_sha256") or ""))
         if not apply_rule_update(name, new_yaml, filename):
             return False, "写入失败"
         return True, ""
@@ -833,7 +841,7 @@ def delete_user_rule(name):
     return True
 
 
-def apply_rule_update(name, new_yaml, filename=""):
+def apply_rule_update(name, new_yaml, filename="", hook_sha256=""):
     """写入新版规则 YAML 并重载，返回是否成功。
 
     一律写用户规则目录（_user_rules_dir）：新规则、或覆盖内置规则时
@@ -871,6 +879,6 @@ def apply_rule_update(name, new_yaml, filename=""):
         os.replace(tmp, path)
     except Exception:  # noqa: BLE001
         return False
-    _download_hook_if_missing(new_yaml)
+    _download_hook_if_missing(new_yaml, hook_sha256 or "")
     reload_rules()
     return True

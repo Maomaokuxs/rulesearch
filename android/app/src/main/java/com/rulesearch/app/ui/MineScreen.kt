@@ -2005,10 +2005,6 @@ private fun AboutPage(vm: SearchViewModel, onLicense: () -> Unit) {
                 title = "开源许可",
                 onClick = onLicense,
             )
-            Box(
-                modifier = Modifier.fillMaxWidth().padding(start = 16.dp)
-                    .height(0.5.dp).background(MiuixTheme.colorScheme.outline),
-            )
             MineMenuRow(
                 title = "GitHub 仓库",
                 trailing = {
@@ -2030,10 +2026,6 @@ private fun AboutPage(vm: SearchViewModel, onLicense: () -> Unit) {
                         Toast.makeText(context, "无法打开浏览器", Toast.LENGTH_SHORT).show()
                     }
                 },
-            )
-            Box(
-                modifier = Modifier.fillMaxWidth().padding(start = 16.dp)
-                    .height(0.5.dp).background(MiuixTheme.colorScheme.outline),
             )
             MineMenuRow(
                 title = "问题反馈",
@@ -2103,10 +2095,6 @@ private fun AboutPage(vm: SearchViewModel, onLicense: () -> Unit) {
                 title = "开源许可",
                 onClick = onLicense,
             )
-            Box(
-                modifier = Modifier.fillMaxWidth().padding(start = 16.dp)
-                    .height(0.5.dp).background(MiuixTheme.colorScheme.outline),
-            )
             MineMenuRow(
                 title = "GitHub 仓库",
                 trailing = {
@@ -2128,10 +2116,6 @@ private fun AboutPage(vm: SearchViewModel, onLicense: () -> Unit) {
                         Toast.makeText(context, "无法打开浏览器", Toast.LENGTH_SHORT).show()
                     }
                 },
-            )
-            Box(
-                modifier = Modifier.fillMaxWidth().padding(start = 16.dp)
-                    .height(0.5.dp).background(MiuixTheme.colorScheme.outline),
             )
             MineMenuRow(
                 title = "问题反馈",
@@ -2414,6 +2398,7 @@ fun UpdateDialogHost(vm: SearchViewModel) {
                                                                 updateState.apkName,
                                                                 updateState.apkSize,
                                                                 updateState.latest,
+                                                                updateState.apkSha256,
                                                                 force = updateState.reinstall,
                                                             )
                                                         else -> {
@@ -2611,12 +2596,6 @@ private fun UpdatePage(vm: SearchViewModel) {
                         onCheckedChange = { vm.updateAutoCheck(it) },
                     )
                 }
-                Box(
-                    modifier = Modifier.fillMaxWidth()
-                        .padding(horizontal = 18.dp)
-                        .height(0.5.dp)
-                        .background(MiuixTheme.colorScheme.outline),
-                )
                 // 更新源下拉两档：自动（GitHub 为主、慢/失败切镜像）/ 仅镜像源
                 top.yukonga.miuix.kmp.preference.WindowDropdownPreference(
                     title = "更新源",
@@ -3569,14 +3548,33 @@ private fun BackupSection(vm: SearchViewModel, hyper: Boolean) {
     ) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
+            // 限读：压缩包本身超 64MB 直接拒，不整文件读进内存
+            var tooLarge = false
             val bytes = withContext(kotlinx.coroutines.Dispatchers.IO) {
                 try {
-                    context.contentResolver.openInputStream(uri)?.readBytes()
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        val out = java.io.ByteArrayOutputStream()
+                        val buf = ByteArray(8192)
+                        var total = 0L
+                        while (true) {
+                            val n = input.read(buf)
+                            if (n < 0) break
+                            total += n
+                            if (total > 64L * 1024 * 1024) {
+                                tooLarge = true
+                                return@use null
+                            }
+                            out.write(buf, 0, n)
+                        }
+                        out.toByteArray()
+                    }
                 } catch (e: Exception) {
                     null
                 }
             }
-            if (bytes == null || bytes.isEmpty()) {
+            if (tooLarge) {
+                toast("备份文件过大")
+            } else if (bytes == null || bytes.isEmpty()) {
                 toast("文件读取失败")
             } else {
                 pendingImport = bytes
@@ -3670,7 +3668,7 @@ private fun BackupSection(vm: SearchViewModel, hyper: Boolean) {
                     )
                     Spacer(modifier = Modifier.height(10.dp))
                     Text(
-                        text = "恢复将覆盖现有规则、收藏、历史与设置，确定继续吗？",
+                        text = "恢复将覆盖现有规则、收藏、历史与设置。备份可能含可执行代码（规则 hook），只恢复你信任来源的备份。确定继续吗？",
                         fontSize = 14.sp,
                         color = MiuixTheme.colorScheme.secondary,
                     )

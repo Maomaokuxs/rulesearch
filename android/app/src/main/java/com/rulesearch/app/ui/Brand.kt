@@ -48,6 +48,15 @@ fun cardGray(): Color = when {
     else -> Color(0xFFD8DDE6)
 }
 
+/** Title switch capsule: must contrast page background in light mode. HYPER light cardGray equals page bg, so use deeper gray here. */
+@Composable
+fun switchCapsuleGray(): Color = when {
+    LocalUiStyle.current == UiStyle.HYPER ->
+        if (LocalIsDark.current) Color(0xFF2A2A2D) else Color(0xFFE4E4EA)
+    LocalIsDark.current -> Color(0xFF3F3F3F)
+    else -> Color(0xFFD8DDE6)
+}
+
 /** 页面背景：经典深色纯黑 / 浅色浅灰；澎湃浅 #F5F5F7 / 深 #101010。 */
 @Composable
 fun pageBackground(): Color = when {

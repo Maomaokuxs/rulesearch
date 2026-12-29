@@ -33,6 +33,7 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 import java.net.HttpURLConnection
+import java.net.InetAddress
 import java.net.URL
 import java.net.URLEncoder
 import java.text.SimpleDateFormat
@@ -77,61 +78,241 @@ private val DEAD_BODY_MARKERS = listOf(
 /** 失效页落地 URL 特征：百度死链会 302 到 /wap/error。 */
 private val DEAD_URL_MARKERS = listOf("/wap/error", "errortype=", "/share/error", "error.html")
 
+/** IPv4 是否非公网：回环/私网/链路本地/CGNAT/文档/基准/保留段一律算内网。 */
+private fun isNonPublicV4(b: ByteArray): Boolean {
+    val a = b[0].toInt() and 0xFF
+    val c = b[1].toInt() and 0xFF
+    val d = b[2].toInt() and 0xFF
+    return a == 0 || a == 10 || a == 127 ||
+        (a == 100 && c in 64..127) ||               // CGNAT 100.64/10
+        (a == 169 && c == 254) ||                   // 链路本地
+        (a == 172 && c in 16..31) ||                // 私网
+        (a == 192 && c == 0 && d in 0..2) ||        // 192.0.0/24 + TEST-NET-1
+        (a == 192 && c == 88 && d == 99) ||         // 6to4 中继（已弃用）
+        (a == 192 && c == 168) ||                   // 私网
+        (a == 198 && c in 18..19) ||                // 基准测试 198.18/15
+        (a == 198 && c == 51 && d == 100) ||        // TEST-NET-2
+        (a == 203 && c == 0 && d == 113) ||         // TEST-NET-3
+        a >= 240                                    // 保留段 + 广播
+}
+
+/** 地址是否非公网（含 IPv4 映射/NAT64 内嵌的 IPv4）。 */
+private fun isNonPublicAddress(addr: InetAddress): Boolean {
+    if (addr.isLoopbackAddress || addr.isLinkLocalAddress ||
+        addr.isSiteLocalAddress || addr.isMulticastAddress ||
+        addr.isAnyLocalAddress
+    ) return true
+    val b = addr.address
+    if (b.size == 4) return isNonPublicV4(b)
+    if (b.size == 16) {
+        val first = b[0].toInt() and 0xFF
+        val second = b[1].toInt() and 0xFF
+        if (first == 0xFF) return true                       // 组播
+        if (first == 0xFE && (second and 0xC0) == 0x80) return true  // fe80::/10
+        if ((first and 0xFE) == 0xFC) return true            // fc00::/7 唯一本地
+        if (first == 0x20 && second == 0x01 &&
+            (b[2].toInt() and 0xFF) == 0x0D && (b[3].toInt() and 0xFF) == 0xB8
+        ) return true                                        // 文档段
+        // ::ffff:a.b.c.d 与 64:ff9b::a.b.c.d 按内嵌 IPv4 判
+        val mapped = (0..9).all { b[it] == 0.toByte() } &&
+            b[10] == 0xFF.toByte() && b[11] == 0xFF.toByte()
+        val nat64 = first == 0x00 && second == 0x64 &&
+            (b[2].toInt() and 0xFF) == 0xFF && (b[3].toInt() and 0xFF) == 0x9B &&
+            (4..11).all { b[it] == 0.toByte() }
+        if (mapped || nat64) return isNonPublicV4(b.copyOfRange(12, 16))
+        if (b.all { it == 0.toByte() }) return true          // ::
+    }
+    return false
+}
+
+/**
+ * 探测前内网拦截：只放行 http(s) 且主机解析结果全为公网地址。
+ * 恶意搜索源可塞 192.168.x.x 之类结果借手机探测内网，自动检测绝不连。
+ * 返回 true=可探测；false=内网/非法主机（按失效处理）；null=DNS 失败测不出。
+ * 注：解析与连接之间仍有 DNS 重绑定窗口，HttpURLConnection 无法钉 IP，
+ * 此处先挡直写内网地址与解析到内网的域名，残余风险靠来源可信度。
+ */
+private fun isPublicHttpTarget(url: URL): Boolean? {
+    if (url.protocol != "http" && url.protocol != "https") return false
+    val host = url.host?.trim()?.trim('[', ']')?.lowercase().orEmpty()
+    if (host.isEmpty() || host == "localhost" || host.endsWith(".localhost") ||
+        host.endsWith(".local")
+    ) return false
+    // 混淆 IP 写法（整数/十六进制/八进制/缩写）一律拒，正常结果链接不会这样写
+    if (host.matches(Regex("[0-9.]+")) || host.startsWith("0x")) {
+        val parts = host.split('.')
+        val standard = parts.size == 4 && parts.all {
+            it.isNotEmpty() && (it.length == 1 || !it.startsWith("0")) &&
+                (it.toIntOrNull() ?: -1) in 0..255
+        }
+        if (!standard) return false
+    }
+    val addrs = try {
+        InetAddress.getAllByName(host)
+    } catch (e: Exception) {
+        return null
+    }
+    if (addrs.isEmpty()) return null
+    return addrs.none { isNonPublicAddress(it) }
+}
+
 /**
  * 链接有效性检测：GET 正文 + 状态码 + 落地 URL 三重判断。
  * 200 且正文无失效标记 -> Reachable；404/410、落地到错误页、正文含失效标记 -> Unreachable；
  * 网络异常/超时/403/429/5xx -> Unknown（测不出来，不算失效）。
  * 只读正文前 128KB，不下载整个文件。
+ * 内网拦截：每一跳（含重定向目标）先验公网地址，内网目标不发请求、按失效处理。
  */
 suspend fun checkLink(url: String): LinkStatus = withContext(Dispatchers.IO) {
-    val conn = try {
-        (URL(url).openConnection() as HttpURLConnection).apply {
-            requestMethod = "GET"
-            connectTimeout = 8000
-            readTimeout = 8000
-            instanceFollowRedirects = true
-            setRequestProperty(
-                "User-Agent",
-                "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36",
-            )
-        }
+    var current = try {
+        URL(url)
     } catch (e: Exception) {
         return@withContext LinkStatus.Unknown
     }
-    try {
-        val code = conn.responseCode
-        if (code == 404 || code == 410) return@withContext LinkStatus.Unreachable
-        if (code == 403 || code == 429 || code >= 500) return@withContext LinkStatus.Unknown
-        if (code !in 200..399) return@withContext LinkStatus.Unknown
-        val finalUrl = conn.url.toString()
-        if (DEAD_URL_MARKERS.any { finalUrl.contains(it) }) return@withContext LinkStatus.Unreachable
-        val body = try {
-            conn.inputStream.bufferedReader(Charsets.UTF_8).use { r ->
-                val sb = StringBuilder()
-                val buf = CharArray(8192)
-                var total = 0
-                val deadline = SystemClock.uptimeMillis() + 15_000
-                while (total < 128 * 1024 && SystemClock.uptimeMillis() < deadline) {
-                    val n = r.read(buf)
-                    if (n < 0) break
-                    sb.append(buf, 0, n)
-                    total += n
-                }
-                sb.toString()
+    var hops = 0
+    while (true) {
+        when (isPublicHttpTarget(current)) {
+            false -> return@withContext LinkStatus.Unreachable
+            null -> return@withContext LinkStatus.Unknown
+            true -> Unit
+        }
+        val conn = try {
+            (current.openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 8000
+                readTimeout = 8000
+                // 手动跟重定向：每一跳都要过内网拦截，不能自动跳进内网
+                instanceFollowRedirects = false
+                setRequestProperty(
+                    "User-Agent",
+                    "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36",
+                )
             }
         } catch (e: Exception) {
-            ""
+            return@withContext LinkStatus.Unknown
         }
-        if (body.isNotEmpty() && DEAD_BODY_MARKERS.any { body.contains(it, ignoreCase = true) }) {
-            LinkStatus.Unreachable
-        } else {
-            LinkStatus.Reachable
+        try {
+            val code = conn.responseCode
+            if (code in listOf(301, 302, 303, 307, 308)) {
+                val loc = conn.getHeaderField("Location")
+                if (loc.isNullOrBlank() || ++hops > 5) {
+                    return@withContext LinkStatus.Unknown
+                }
+                current = try {
+                    URL(current, loc)
+                } catch (e: Exception) {
+                    return@withContext LinkStatus.Unknown
+                }
+                continue
+            }
+            if (code == 404 || code == 410) return@withContext LinkStatus.Unreachable
+            if (code == 403 || code == 429 || code >= 500) {
+                return@withContext LinkStatus.Unknown
+            }
+            if (code !in 200..399) return@withContext LinkStatus.Unknown
+            val finalUrl = conn.url.toString()
+            if (DEAD_URL_MARKERS.any { finalUrl.contains(it) }) {
+                return@withContext LinkStatus.Unreachable
+            }
+            val body = try {
+                conn.inputStream.bufferedReader(Charsets.UTF_8).use { r ->
+                    val sb = StringBuilder()
+                    val buf = CharArray(8192)
+                    var total = 0
+                    val deadline = SystemClock.uptimeMillis() + 15_000
+                    while (total < 128 * 1024 && SystemClock.uptimeMillis() < deadline) {
+                        val n = r.read(buf)
+                        if (n < 0) break
+                        sb.append(buf, 0, n)
+                        total += n
+                    }
+                    sb.toString()
+                }
+            } catch (e: Exception) {
+                ""
+            }
+            return@withContext if (
+                body.isNotEmpty() &&
+                DEAD_BODY_MARKERS.any { body.contains(it, ignoreCase = true) }
+            ) {
+                LinkStatus.Unreachable
+            } else {
+                LinkStatus.Reachable
+            }
+        } catch (e: Exception) {
+            return@withContext LinkStatus.Unknown
+        } finally {
+            conn.disconnect()
         }
-    } catch (e: Exception) {
-        LinkStatus.Unknown
-    } finally {
-        conn.disconnect()
     }
+    @Suppress("UNREACHABLE_CODE")
+    return@withContext LinkStatus.Unknown
+}
+
+/**
+ * 恶意压缩包预检：解压前先扫中央目录核对条目数与解压后大小，超限整包拒绝，
+ * 不先把内容解进内存再查。relevant 决定哪些条目计入大小（规则包只算会读的）。
+ * 中央目录缺失/损坏时返回 true 交给流式限读兜底（单条/总量/条目数仍有硬上限），
+ * 中央目录造假也一样：预检只是先查，流式限读才是最终防线。
+ * ZIP64 哨兵值（条目或大小达 4GB 量级）直接判超限。
+ */
+private fun zipWithinLimits(
+    bytes: ByteArray,
+    maxEntries: Int,
+    maxTotalBytes: Long,
+    maxEntryBytes: Long,
+    relevant: (String) -> Boolean,
+): Boolean {
+    fun u16(off: Int): Int =
+        (bytes[off].toInt() and 0xFF) or ((bytes[off + 1].toInt() and 0xFF) shl 8)
+    fun u32(off: Int): Long =
+        (bytes[off].toLong() and 0xFF) or ((bytes[off + 1].toLong() and 0xFF) shl 8) or
+            ((bytes[off + 2].toLong() and 0xFF) shl 16) or
+            ((bytes[off + 3].toLong() and 0xFF) shl 24)
+    // 找结尾记录 EOCD（注释最长 64KB，从尾往前扫签名）
+    var eocd = -1
+    val scanFrom = maxOf(0, bytes.size - (22 + 65535))
+    for (i in bytes.size - 22 downTo scanFrom) {
+        if (bytes[i] == 'P'.code.toByte() && bytes[i + 1] == 'K'.code.toByte() &&
+            bytes[i + 2] == 5.toByte() && bytes[i + 3] == 6.toByte() &&
+            i + 22 + u16(i + 20) == bytes.size
+        ) {
+            eocd = i
+            break
+        }
+    }
+    if (eocd < 0) return true
+    val totalEntries = u16(eocd + 10)
+    val cdSize = u32(eocd + 12)
+    val cdOffset = u32(eocd + 16)
+    if (totalEntries == 0xFFFF || cdSize == 0xFFFFFFFFL ||
+        cdOffset == 0xFFFFFFFFL
+    ) return false
+    if (totalEntries > maxEntries) return false
+    if (cdOffset + cdSize > bytes.size) return true
+    var off = cdOffset.toInt()
+    var total = 0L
+    repeat(totalEntries) {
+        if (off + 46 > bytes.size ||
+            bytes[off] != 'P'.code.toByte() || bytes[off + 1] != 'K'.code.toByte() ||
+            bytes[off + 2] != 1.toByte() || bytes[off + 3] != 2.toByte()
+        ) return true
+        val uncompressed = u32(off + 24)
+        val nameLen = u16(off + 28)
+        val extraLen = u16(off + 30)
+        val commentLen = u16(off + 32)
+        if (off + 46 + nameLen > bytes.size) return true
+        val name = String(bytes, off + 46, nameLen, Charsets.UTF_8)
+        if (!name.endsWith("/") && relevant(name)) {
+            if (uncompressed == 0xFFFFFFFFL || uncompressed > maxEntryBytes) {
+                return false
+            }
+            total += uncompressed
+            if (total > maxTotalBytes) return false
+        }
+        off += 46 + nameLen + extraLen + commentLen
+    }
+    return true
 }
 
 data class SearchResultUi(
@@ -235,6 +416,7 @@ data class RuleUpdate(
     val file: String = "",
     /** 本地内容与清单不一致（可能改过，更新会覆盖） */
     val localModified: Boolean = false,
+    val hookSha256: String = "",
 )
 
 /** 规则导入结果。 */
@@ -424,6 +606,7 @@ sealed interface UpdateState {
         val apkUrl: String = "",
         val apkSize: Long = 0L,
         val apkName: String = "",
+        val apkSha256: String = "",
         /** 同版本重新下载安装（热修复重传同版本包时用），弹窗标题与跳过按钮据此区分。 */
         val reinstall: Boolean = false,
     ) : UpdateState
@@ -434,7 +617,7 @@ sealed interface UpdateState {
 sealed interface DownloadState {
     data object Idle : DownloadState
     data class Downloading(val downloaded: Long, val total: Long, val source: String = "") : DownloadState
-    data class Done(val filePath: String, val version: String = "", val size: Long = 0L) : DownloadState
+    data class Done(val filePath: String, val version: String = "", val size: Long = 0L, val sha256: String = "") : DownloadState
     data object Error : DownloadState
 }
 
@@ -1189,6 +1372,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
                 var apkUrl = ""
                 var apkSize = 0L
                 var apkName = ""
+                var apkSha256 = ""
                 val assets = json.optJSONArray("assets")
                 if (assets != null) {
                     for (i in 0 until assets.length()) {
@@ -1198,11 +1382,14 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
                             apkName = name
                             apkUrl = asset.optString("browser_download_url", "")
                             apkSize = asset.optLong("size", 0L)
+                            apkSha256 = asset.optString("digest", "")
+                                .removePrefix("sha256:").lowercase()
+                                .takeIf { it.matches(Regex("[0-9a-f]{64}")) } ?: ""
                             break
                         }
                     }
                 }
-                return compareWithCurrent(current, tagName, htmlUrl, notes, apkUrl, apkSize, apkName, allowSameVersion)
+                return compareWithCurrent(current, tagName, htmlUrl, notes, apkUrl, apkSize, apkName, allowSameVersion, apkSha256)
             }
             conn.disconnect()
             // Non-200 non-404 (e.g. 403 rate limit): fall through to web fallback
@@ -1264,6 +1451,8 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
                 json.optLong("apk_size", 0L),
                 json.optString("apk_name", ""),
                 allowSameVersion,
+                json.optString("apk_sha256", "").lowercase()
+                    .takeIf { it.matches(Regex("[0-9a-f]{64}")) } ?: "",
             )
         } catch (e: Exception) {
             UpdateState.Error
@@ -1279,6 +1468,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         apkSize: Long = 0L,
         apkName: String = "",
         allowSameVersion: Boolean = false,
+        apkSha256: String = "",
     ): UpdateState {
         // 记录已知最新版本（菜单/状态卡留痕，重启保留）
         if (knownLatest != tagName) {
@@ -1288,7 +1478,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         val newer = compareVersions(current, tagName) > 0
         return if (newer || allowSameVersion) {
             UpdateState.Available(
-                tagName, htmlUrl, notes, apkUrl, apkSize, apkName,
+                tagName, htmlUrl, notes, apkUrl, apkSize, apkName, apkSha256,
                 reinstall = allowSameVersion && !newer,
             )
         } else {
@@ -1314,18 +1504,24 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
     private var downloadFile: File? = null
 
     /** 下载更新包到 cacheDir/updates/，流式写文件并更新进度。 */
-    fun startDownload(apkUrl: String, apkName: String, apkSize: Long, version: String = "", force: Boolean = false) {
+    fun startDownload(apkUrl: String, apkName: String, apkSize: Long, version: String = "", apkSha256: String = "", force: Boolean = false) {
         if (downloadState is DownloadState.Downloading) return
         val done = downloadState as? DownloadState.Done
         // force=同版本重新下载：旧包可能就是被热修复替换前的那份，必须重下不能复用
         if (!force && done != null && version.isNotBlank() && done.version == version &&
+            (apkSha256.isBlank() || done.sha256 == apkSha256) &&
             File(done.filePath).let { it.isFile && it.length() == done.size && done.size > 0 }
         ) return
         if (done != null) discardDownload()
         val app = getApplication<Application>()
         val dir = File(app.cacheDir, "updates").apply { mkdirs() }
-        val fileName = apkName.ifBlank { "RuleSearch-update.apk" }
+        // 远程文件名不可信：只认约定命名，其余回落固定名，防路径穿越写出更新目录
+        val baseName = apkName.substringAfterLast('/').substringAfterLast('\\')
+        val fileName = baseName.takeIf {
+            it.matches(Regex("RuleSearch-[A-Za-z0-9._-]+\\.apk"))
+        } ?: "RuleSearch-update.apk"
         val target = File(dir, fileName)
+        if (target.canonicalFile.parentFile != dir.canonicalFile) return
         downloadFile = target
         downloadState = DownloadState.Downloading(0L, apkSize)
         downloadJob = viewModelScope.launch(Dispatchers.IO) {
@@ -1342,7 +1538,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
                 if (updateSourceMode == UpdateSourceMode.MIRROR_ONLY) {
                     add("镜像源" to giteeUrl)
                 } else {
-                    if (apkUrl.isNotBlank()) add(primaryLabel to apkUrl)
+                    if (apkUrl.startsWith("https://")) add(primaryLabel to apkUrl)
                     if (giteeUrl.isNotBlank() && none { it.second == giteeUrl }) {
                         add("镜像源" to giteeUrl)
                     }
@@ -1410,10 +1606,24 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
                 if (!magicOk || (expected > 0 && downloaded != expected)) {
                     throw IllegalStateException("下载文件不完整")
                 }
+                // 有哈希必验（GitHub digest / 镜像 apk_sha256）：对不上换下一源，都对不上不给装
+                if (apkSha256.isNotBlank()) {
+                    val digest = java.security.MessageDigest.getInstance("SHA-256")
+                    target.inputStream().use { input ->
+                        val buf = ByteArray(64 * 1024)
+                        while (true) {
+                            val n = input.read(buf)
+                            if (n < 0) break
+                            digest.update(buf, 0, n)
+                        }
+                    }
+                    val actual = digest.digest().joinToString("") { "%02x".format(it) }
+                    if (actual != apkSha256) throw IllegalStateException("更新包校验失败")
+                }
                 withContext(Dispatchers.Main) {
                     if (downloadState is DownloadState.Downloading) {
                         downloadState = DownloadState.Done(
-                            target.absolutePath, version, downloaded,
+                            target.absolutePath, version, downloaded, apkSha256,
                         )
                     } else {
                         target.delete()
@@ -2168,7 +2378,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
                     }
                     var applied = false
                     for (u in updates) {
-                        if (applyRuleUpdate(u.name, u.newYaml, u.file)) applied = true
+                        if (applyRuleUpdate(u.name, u.newYaml, u.file, u.hookSha256)) applied = true
                     }
                     if (applied) {
                         targets = rules.filter {
@@ -2674,6 +2884,15 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
      */
     suspend fun importRuleZip(bytes: ByteArray): ZipImportResult =
         withContext(Dispatchers.IO) {
+            // 先查后解：中央目录核对条目数与将读内容总量，超限整包拒绝不落盘
+            val within = zipWithinLimits(bytes, 200, 20L * 1024 * 1024, Long.MAX_VALUE) {
+                val p = it.replace('\\', '/')
+                p.endsWith(".yaml") || p.endsWith(".yml") ||
+                    (p.endsWith(".py") && (p.startsWith("hooks/") || "/hooks/" in p))
+            }
+            if (!within) {
+                return@withContext ZipImportResult(0, 0, "规则包过大，已停止导入")
+            }
             val mod = Python.getInstance().getModule("engine_bridge")
             var imported = 0
             var skipped = 0
@@ -2909,19 +3128,47 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
             val staging = File(filesDir, "restore_staging")
             val rollback = File(filesDir, "restore_rollback")
             try {
+                // 先查后解：中央目录核对条目数/单条/总量，超限整包拒绝，
+                // 不把恶意压缩包先全量解进内存再查限额
+                if (!zipWithinLimits(
+                        bytes, 1000, 128L * 1024 * 1024, 64L * 1024 * 1024,
+                    ) { true }
+                ) {
+                    return@withContext false to "备份文件异常过大"
+                }
                 val entries = mutableMapOf<String, ByteArray>()
                 var totalSize = 0L
+                var entryCount = 0
                 ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
                     var e = zip.nextEntry
                     while (e != null) {
                         if (!e.isDirectory) {
-                            val data = zip.readBytes()
-                            totalSize += data.size
-                            if (data.size > 64 * 1024 * 1024 ||
-                                totalSize > 128L * 1024 * 1024 || entries.size > 1000
-                            ) {
+                            // 流式限读兜底（中央目录可造假）：边读边查，
+                            // 超限在多分配一个缓冲块内就停，不整条读完
+                            if (++entryCount > 1000) {
                                 return@withContext false to "备份文件异常过大"
                             }
+                            val cap = minOf(
+                                64L * 1024 * 1024,
+                                128L * 1024 * 1024 - totalSize,
+                            )
+                            val out = ByteArrayOutputStream()
+                            val buf = ByteArray(8192)
+                            var over = false
+                            while (true) {
+                                val n = zip.read(buf)
+                                if (n < 0) break
+                                if (out.size() + n > cap) {
+                                    over = true
+                                    break
+                                }
+                                out.write(buf, 0, n)
+                            }
+                            if (over) {
+                                return@withContext false to "备份文件异常过大"
+                            }
+                            val data = out.toByteArray()
+                            totalSize += data.size
                             entries[e.name] = data
                         }
                         e = zip.nextEntry
@@ -2941,17 +3188,64 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
                 val prefsJson = entries["prefs.json"]?.let {
                     JSONObject(it.toString(Charsets.UTF_8))
                 } ?: return@withContext false to "备份缺少设置数据"
-                // 先完整校验 prefs 条目类型，残缺备份不进入替换阶段
+                // prefs 白名单+期望类型：未知键跳过，已知键类型不对整份拒绝，
+                // 防构造备份把布尔键写成字符串致重启后类型化读取崩溃环
+                val prefTypes = mapOf(
+                    "disabled_rules" to "ss", "delisted_rules" to "ss",
+                    "search_history" to "s", "favorites" to "s", "footprints" to "s",
+                    "total_filtered" to "l", "theme_mode" to "s", "ui_style" to "s",
+                    "accent_color" to "s", "glass_effect" to "s", "glass_global" to "b",
+                    "predictive_back" to "b", "home_history_visible" to "b",
+                    "browse_mode" to "b", "browse_standalone" to "b",
+                    "background_mask" to "f", "app_font" to "s",
+                    "auto_check_update" to "b", "mirror_source_enabled" to "b",
+                    "update_source_mode" to "s", "known_latest_version" to "s",
+                    "update_remind_version_b2" to "s", "update_remind_count_b2" to "i",
+                    "update_remind_last_date_b2" to "s", "update_skipped_version_b2" to "s",
+                    "announcement_seen_ids" to "ss", "announcement_important_last" to "s",
+                    "only_reachable" to "b", "app_icon" to "s",
+                )
                 val pkeys = prefsJson.keys()
                 while (pkeys.hasNext()) {
-                    val item = prefsJson.getJSONObject(pkeys.next())
-                    if (item.optString("t") !in setOf("s", "i", "l", "f", "b", "ss")) {
-                        return@withContext false to "备份设置数据损坏"
+                    val key = pkeys.next()
+                    val item = prefsJson.getJSONObject(key)
+                    val want = prefTypes[key] ?: continue
+                    val v = item.opt("v")
+                    val typeOk = item.optString("t") == want && when (want) {
+                        "s" -> v is String
+                        "b" -> v is Boolean
+                        "i", "l" -> v is Number
+                        "f" -> v is Number
+                        "ss" -> v is JSONArray &&
+                            (0 until v.length()).all { v.opt(it) is String }
+                        else -> false
                     }
+                    if (!typeOk) return@withContext false to "备份设置数据损坏"
                 }
                 val allowed = listOf("rules/", "hooks/", "state/", "background/")
+                val shadowHooks = setOf(
+                    "requests", "yaml", "json", "os", "sys", "re", "time",
+                    "hashlib", "bs4", "urllib", "http",
+                )
                 val fileEntries = entries.filterKeys { name ->
-                    allowed.any { name.startsWith(it) } && !name.contains("..")
+                    if (!allowed.any { name.startsWith(it) } || name.contains("..") ||
+                        name.contains("\\")
+                    ) return@filterKeys false
+                    val base = name.substringAfterLast('/')
+                    when {
+                        name.startsWith("rules/") ->
+                            (base.endsWith(".yaml") || base.endsWith(".yml")) &&
+                                !base.startsWith(".")
+                        name.startsWith("hooks/") -> {
+                            val mod = base.removeSuffix(".py")
+                            base.endsWith(".py") &&
+                                mod.matches(Regex("[A-Za-z_][A-Za-z0-9_]*")) &&
+                                mod !in shadowHooks
+                        }
+                        name.startsWith("state/") ->
+                            base in setOf("blocked_words.txt", "rule_health.json")
+                        else -> base == "background.jpg"
+                    }
                 }
                 // 原子恢复：先写暂存区，全部成功才与现目录交换；
                 // 任一步失败回滚旧目录，不出现删光后写一半
@@ -2987,6 +3281,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
                     val keys = prefsJson.keys()
                     while (keys.hasNext()) {
                         val k = keys.next()
+                        if (k !in prefTypes) continue
                         val item = prefsJson.getJSONObject(k)
                         when (item.optString("t")) {
                             "s" -> editor.putString(k, item.optString("v"))
@@ -3122,6 +3417,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
                 isNew = o.optBoolean("is_new", false),
                 file = o.optString("file"),
                 localModified = o.optBoolean("local_modified", false),
+                hookSha256 = o.optString("hook_sha256"),
             )
         }
         }
@@ -3132,11 +3428,11 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** 写入新版规则并重载；写进用户规则目录（装下来的规则 source 为 user、才可删）。 */
-    suspend fun applyRuleUpdate(name: String, newYaml: String, file: String = ""): Boolean = try {
+    suspend fun applyRuleUpdate(name: String, newYaml: String, file: String = "", hookSha256: String = ""): Boolean = try {
         withContext(Dispatchers.IO) {
             val ok = Python.getInstance()
                 .getModule("engine_bridge")
-                .callAttr("apply_rule_update", name, newYaml, file)
+                .callAttr("apply_rule_update", name, newYaml, file, hookSha256)
                 .toString().toBoolean()
             if (ok) {
                 loadRules()

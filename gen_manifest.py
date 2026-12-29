@@ -53,8 +53,7 @@ def build_manifest() -> dict:
             raise SystemExit(f"{os.path.basename(path)}：缺少 version/update_url")
         with open(path, "rb") as bf:
             digest = hashlib.sha256(bf.read()).hexdigest()
-        rules.append(
-            {
+        entry = {
                 "name": name,
                 "type": "magnet" if str(data.get("type", "pan")).lower() == "magnet" else "pan",
                 "version": str(data.get("version") or ""),
@@ -63,7 +62,16 @@ def build_manifest() -> dict:
                 # 内容哈希：同版本修内容也能被 App 发现并重装
                 "sha256": digest,
             }
-        )
+        # hook 是可执行代码：清单带其哈希，App 下载后验不过不落盘
+        hook = str(data.get("hook") or "")
+        if ":" in hook:
+            module = hook.split(":", 1)[0].strip()
+            hook_path = os.path.join(ROOT, "hooks", module + ".py")
+            if os.path.isfile(hook_path):
+                with open(hook_path, "rb") as hf:
+                    entry["hook"] = module
+                    entry["hook_sha256"] = hashlib.sha256(hf.read()).hexdigest()
+        rules.append(entry)
     return {
         "version": 1,
         "updated_at": datetime.date.today().isoformat(),
