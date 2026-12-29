@@ -364,6 +364,12 @@ check("browse-switch-animation",
       and "fun closeMenu()" in fav and fav.count("closeMenu()") >= 4,
       "收藏/浏览三角顺时针旋转/弹出/连点整活Toast/收回倒三角被改回")
 
+check("browse-menu-close-on-tab-switch",
+      "LaunchedEffect(pageActive, browsePage, menuOpen)" in fav
+      and "if ((!pageActive || browsePage != null) && menuOpen)" in fav
+      and "visible = menuOpen && browsePage == null && LocalPageActive.current" in fav,
+      "收藏下拉切标签页自动收回被改回（三页保活切回菜单还开着）")
+
 check("orchid-bubble",
       "送你的小花花🌸" in app and "Toast.makeText(" in app
       and "showOrchidBubble" not in app and "showTrickBubble" not in fav,

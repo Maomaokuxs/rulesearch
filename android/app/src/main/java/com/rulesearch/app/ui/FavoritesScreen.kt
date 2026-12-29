@@ -124,6 +124,16 @@ fun FavoritesTab(vm: SearchViewModel, browsePage: Boolean? = null) {
     // 收藏/浏览菜单开时返回先关菜单，不切页（2026-12-27 预测性返回适配）
     BackHandler(enabled = LocalPageActive.current && menuOpen) { closeMenu() }
 
+    // 切到其他标签页（或切独立形态）时下拉自动收回：三页全保活，
+    // 不收回的话切回来菜单还开着（2026-12-29 用户反馈）
+    val pageActive = LocalPageActive.current
+    LaunchedEffect(pageActive, browsePage, menuOpen) {
+        if ((!pageActive || browsePage != null) && menuOpen) {
+            closeMenu()
+            switchClickStreak = 0
+        }
+    }
+
     val allUrls = vm.favorites.map { it.url }.toSet()
     val allSelected = allUrls.isNotEmpty() && allUrls.all { it in selectedUrls }
     val selectedFavorites = vm.favorites.filter { it.url in selectedUrls }
@@ -465,7 +475,7 @@ fun FavoritesTab(vm: SearchViewModel, browsePage: Boolean? = null) {
         label = "browseSwitchMenuSpin",
     )
     AnimatedVisibility(
-        visible = menuOpen && browsePage == null,
+        visible = menuOpen && browsePage == null && LocalPageActive.current,
         enter = fadeIn(animationSpec = tween(durationMillis = 160)) +
             scaleIn(
                 initialScale = 0.88f,

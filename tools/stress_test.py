@@ -15,7 +15,7 @@ rulesearch://search?stress=1 触发，钩子在应用内循环切换全部设置
 搜索页、结果详情弹层、收藏/足迹增删、镜像开关、品牌筛选，HYPER+经典各一轮）、
 页面/设置循环、已下线提示、失效解封（过期/版本变化）、
 备份恢复（坏包拒绝+往返）、更新下载校验、搜索改词打断、
-零规则导入入口的导入路径、内置过滤强制生效、浏览页切换/筛选/热门最新/独立页、主页历史开关等新逻辑。
+零规则导入入口的导入路径、内置过滤强制生效、浏览页切换/筛选/热门最新/独立页/下拉切标签收回、主页历史开关等新逻辑。
 """
 import os
 import shutil
@@ -65,6 +65,9 @@ HARNESS = r'''
     var stressCapsuleSignature by mutableStateOf<String?>(null)
     var stressCapsuleBarVisible by mutableStateOf(false)
     var stressCapsuleOverlayVisible by mutableStateOf(false)
+    // 收藏下拉切标签收回钩子：request 触发开菜单，open 回写实际状态
+    var stressBrowseMenuRequest by mutableIntStateOf(0)
+    var stressBrowseMenuOpen by mutableStateOf(false)
     fun runStressTest(goTab: (Int) -> Unit, selectionOnly: Boolean = false) {
         if (stressRunning) return
         stressRunning = true
@@ -226,6 +229,25 @@ HARNESS = r'''
                 waitBrowse("全部")
                 check(browseResults.isNotEmpty()) { "浏览无结果 err=$browseError" }
                 "browse=${browseResults.size} visibleZH=${browseVisibleResults.size} sources=${browseSources.size}"
+            }
+            step("browseMenuCloseOnTabSwitch") {
+                // 下拉开着切到其他标签再切回，菜单须已收回（2026-12-29）
+                updateBrowseStandalone(false); delay(400)
+                suspend fun openMenuAndLeave(target: Int) {
+                    goTab(1); delay(600)
+                    stressBrowseMenuRequest++
+                    var waited = 0
+                    while (!stressBrowseMenuOpen && waited < 40) { delay(100); waited++ }
+                    check(stressBrowseMenuOpen) { "下拉菜单未打开" }
+                    goTab(target); delay(800)
+                    check(!stressBrowseMenuOpen) { "切到标签$target 后下拉未收回" }
+                    goTab(1); delay(600)
+                    check(!stressBrowseMenuOpen) { "切回收藏后下拉又出现" }
+                }
+                openMenuAndLeave(0)
+                openMenuAndLeave(2)
+                goTab(1); delay(400)
+                "menu closed on tab switch both ways"
             }
             step("browseFilters") {
                 val total = browseResults.size
@@ -734,6 +756,20 @@ def patch_in():
             "        }\n"
             "    }\n"
         )
+        if key == "favorites":
+            hook += (
+                "    // 压力测试钩子（tools/stress_test.py 临时打入，测完撤掉）\n"
+                "    androidx.compose.runtime.LaunchedEffect(vm.stressBrowseMenuRequest) {\n"
+                "        if (vm.stressBrowseMenuRequest > 0 && browsePage == null) {\n"
+                "            menuOpen = true\n"
+                "        }\n"
+                "    }\n"
+                "    if (browsePage == null) {\n"
+                "        androidx.compose.runtime.SideEffect {\n"
+                "            vm.stressBrowseMenuOpen = menuOpen\n"
+                "        }\n"
+                "    }\n"
+            )
         path.write_text(text.replace(anchor_sel, hook + anchor_sel, 1))
 
     mine = MINE.read_text()
